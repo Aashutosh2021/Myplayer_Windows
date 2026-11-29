@@ -323,6 +323,7 @@ class DownloadRepository @Inject constructor(
                         val lrcText = lyricsResult.syncedLyrics?.takeIf { it.isNotBlank() }
                             ?: lyricsResult.plainLyrics?.takeIf { it.isNotBlank() }
                         if (!lrcText.isNullOrBlank()) {
+                            lyricsRepository.saveOfflineLrcFile(song.videoId, lrcText)
                             val lrcFile = File(destFile.parentFile, "${destFile.nameWithoutExtension}.lrc")
                             lrcFile.writeText(lrcText, Charsets.UTF_8)
                             Log.i("DownloadRepository", "[DOWNLOAD] Saved offline companion .lrc: ${lrcFile.absolutePath}")
@@ -593,6 +594,38 @@ class DownloadRepository @Inject constructor(
             val finalFile = primarySavedFile ?: throw IOException("Could not write file to Downloads/MyPlayer")
             val songId = "local_${java.security.MessageDigest.getInstance("MD5").digest(finalFile.absolutePath.toByteArray()).joinToString("") { "%02x".format(it) }.take(16)}"
 
+            val localArtUri = runCatching {
+                val cachedArtFile = File(File(context.filesDir, "artwork"), "${song.videoId}.jpg")
+                if (cachedArtFile.exists() && cachedArtFile.length() > 512L) {
+                    val companionJpg = File(finalFile.parentFile, "${finalFile.nameWithoutExtension}.jpg")
+                    runCatching { cachedArtFile.copyTo(companionJpg, overwrite = true) }
+                    cachedArtFile.absolutePath
+                } else {
+                    downloadAndSaveLocalArtwork(
+                        videoId = song.videoId,
+                        thumbnailUrl = song.thumbnailUrl,
+                        audioDestFile = finalFile
+                    )
+                }
+            }.getOrNull()
+
+            runCatching {
+                val lyricsResult = lyricsRepository.fetchLyrics(
+                    songId = song.videoId,
+                    trackName = song.title,
+                    artistName = song.artist,
+                    durationSeconds = (song.durationMs / 1000L).toInt(),
+                    localPath = finalFile.absolutePath
+                )
+                val lrcText = lyricsResult?.syncedLyrics?.takeIf { it.isNotBlank() }
+                    ?: lyricsResult?.plainLyrics?.takeIf { it.isNotBlank() }
+                if (!lrcText.isNullOrBlank()) {
+                    lyricsRepository.saveOfflineLrcFile(song.videoId, lrcText)
+                    val companionLrc = File(finalFile.parentFile, "${finalFile.nameWithoutExtension}.lrc")
+                    companionLrc.writeText(lrcText, Charsets.UTF_8)
+                }
+            }
+
             songDao.insertSongs(
                 listOf(
                     com.example.myplayer.data.local.entity.SongEntity(
@@ -602,7 +635,7 @@ class DownloadRepository @Inject constructor(
                         album = "MyPlayer (${ext.uppercase()})",
                         duration = song.durationMs,
                         path = finalFile.absolutePath,
-                        albumArt = song.thumbnailUrl.ifBlank { null },
+                        albumArt = localArtUri ?: song.thumbnailUrl.ifBlank { null },
                         dateAdded = System.currentTimeMillis(),
                         playCount = 0,
                         videoId = song.videoId.takeIf { it.length == 11 }

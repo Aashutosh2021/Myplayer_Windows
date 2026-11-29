@@ -28,16 +28,20 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -52,6 +56,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import com.example.myplayer.data.local.entity.PlaylistEntity
+import com.example.myplayer.data.local.entity.sourceDisplayLabel
+import com.example.myplayer.data.local.entity.sourceSortPriority
 import com.example.myplayer.playback.AudioQualityInfo
 import com.example.myplayer.playback.PlaybackSourceContext
 import com.example.myplayer.ui.common.AlbumArtImage
@@ -69,7 +75,7 @@ import kotlin.math.sin
  * - Right Half (~54% width): Active NowPlaying Player Style (Signature Radial Dial & Aura Console,
  *   Turntable, Poster, Timeline, Lyrics Stage, or Default) bounded responsively so elements never overlap.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun NowPlayingScreen(
     title: String?,
@@ -125,6 +131,31 @@ fun NowPlayingScreen(
     var showLyricsView by remember { mutableStateOf(false) }
     var selectedSideTrackForPlaylist by remember { mutableStateOf<SideTrackItem?>(null) }
     var lastNonZeroVolume by remember { mutableFloatStateOf(if (playerVolume > 0f) playerVolume else 1.0f) }
+
+    val shortcutState = com.example.myplayer.ui.screens.main.LocalDesktopShortcutState.current
+    val hasAnyNowPlayingModal = showSleepTimer || showRemoveConfirm || showQualityDetails ||
+        showCustomLyricsDialog || showMoreSheet || showContextDropdown || showAddToPlaylistDialog
+    LaunchedEffect(shortcutState, hasAnyNowPlayingModal) {
+        shortcutState?.hasNowPlayingModal = hasAnyNowPlayingModal
+    }
+    DisposableEffect(shortcutState) {
+        shortcutState?.onNowPlayingEscape = {
+            when {
+                showAddToPlaylistDialog -> { showAddToPlaylistDialog = false; selectedSideTrackForPlaylist = null; true }
+                showCustomLyricsDialog -> { showCustomLyricsDialog = false; true }
+                showQualityDetails -> { showQualityDetails = false; true }
+                showSleepTimer -> { showSleepTimer = false; true }
+                showRemoveConfirm -> { showRemoveConfirm = false; true }
+                showMoreSheet -> { showMoreSheet = false; true }
+                showContextDropdown -> { showContextDropdown = false; true }
+                else -> false
+            }
+        }
+        onDispose {
+            shortcutState?.hasNowPlayingModal = false
+            shortcutState?.onNowPlayingEscape = null
+        }
+    }
 
     // ── Unified Day Mode / Dark Mode Palette across BOTH split-screen panes ──
     val isDark = ThemeState.isDarkMode
@@ -221,27 +252,12 @@ fun NowPlayingScreen(
     }
 
     if (showQualityDetails) {
-        AlertDialog(
-            onDismissRequest = { showQualityDetails = false },
-            title = { Text("Audio Quality Details", color = textPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Quality Badge: ${audioQuality.displayBadge}", color = accentBlue, fontWeight = FontWeight.SemiBold)
-                    Text("Format / Source: ${audioQuality.format.ifBlank { "High-Definition Audio" }}", color = textSecondary)
-                    if ((audioQuality.bitrateKbps ?: 0) > 0) {
-                        Text("Bitrate: ${audioQuality.bitrateKbps} kbps", color = textSecondary)
-                    }
-                    if ((audioQuality.sampleRateHz ?: 0) > 0) {
-                        Text("Sample Rate: ${audioQuality.sampleRateHz} Hz", color = textSecondary)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showQualityDetails = false }) {
-                    Text("OK", color = accentBlue)
-                }
-            },
-            containerColor = surfaceCard
+        SignalPathInspectorDialog(
+            qualityInfo = audioQuality,
+            eqEnabled = myplayerState.eqEnabled,
+            spatialEnabled = myplayerState.spatialAudioEnabled,
+            autoEqModel = myplayerState.selectedAutoEqModel,
+            onDismiss = { showQualityDetails = false }
         )
     }
 
@@ -851,6 +867,7 @@ fun NowPlayingScreen(
                                     positionMs = lyricsPositionState,
                                     onSeek = onSeek,
                                     onAddCustomLyrics = { showCustomLyricsDialog = true },
+                                    onRetryLyrics = { lyricsViewModel.retryLyrics() },
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .clip(RoundedCornerShape(20.dp))
@@ -1194,12 +1211,22 @@ fun NowPlayingScreen(
 
                             Spacer(Modifier.height(4.dp))
 
-                            // Direct Volume Control Console Bar
+                            // Direct Volume Control Console Bar (with mouse-wheel scroll)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .widthIn(max = 360.dp)
-                                    .padding(horizontal = 20.dp),
+                                    .padding(horizontal = 20.dp)
+                                    .onPointerEvent(PointerEventType.Scroll) { event ->
+                                        val scrollY = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+                                        if (scrollY != 0f) {
+                                            val delta = if (scrollY < 0f) 0.05f else -0.05f
+                                            val currentVol = if (playerVolume.isNaN() || playerVolume.isInfinite()) 1f else playerVolume
+                                            val updated = (currentVol + delta).coerceIn(0f, 1f)
+                                            if (updated > 0f) lastNonZeroVolume = updated
+                                            onVolumeChange(updated)
+                                        }
+                                    },
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -1291,14 +1318,24 @@ fun AddToPlaylistDialog(
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(Modifier.height(6.dp))
+                    val orderedPlaylists = remember(playlists) {
+                        playlists.sortedWith(
+                            compareBy<PlaylistEntity> { it.sourceSortPriority() }.thenByDescending { it.createdAt }
+                        )
+                    }
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 180.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        items(playlists.size) { idx ->
-                            val playlist = playlists[idx]
+                        items(orderedPlaylists.size, key = { orderedPlaylists[it].id }) { idx ->
+                            val playlist = orderedPlaylists[idx]
+                            val badgeColor = when (playlist.source) {
+                                PlaylistEntity.SOURCE_YOUTUBE -> Color(0xFFFF0033)
+                                PlaylistEntity.SOURCE_SPOTIFY -> Color(0xFF1DB954)
+                                else -> Color(0xFF4C8DFF)
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1310,16 +1347,22 @@ fun AddToPlaylistDialog(
                                 Icon(
                                     Icons.Filled.QueueMusic,
                                     contentDescription = null,
-                                    tint = Color(0xFF4C8DFF),
+                                    tint = badgeColor,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(Modifier.width(10.dp))
-                                Text(
-                                    text = playlist.name,
-                                    color = textPrimary,
-                                    fontSize = 14.sp,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = playlist.name,
+                                        color = textPrimary,
+                                        fontSize = 14.sp
+                                    )
+                                    Text(
+                                        text = playlist.sourceDisplayLabel(),
+                                        color = textSec,
+                                        fontSize = 11.sp
+                                    )
+                                }
                             }
                         }
                     }

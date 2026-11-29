@@ -678,7 +678,7 @@ fun TrendingScreen(
             else -> {
                 // ── OpenTune Pinterest-Style Staggered Masonry Explore Board ──
                 LazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Fixed(2),
+                    columns = StaggeredGridCells.Adaptive(180.dp),
                     contentPadding = PaddingValues(
                         start = 14.dp,
                         end = 14.dp,

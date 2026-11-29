@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -20,6 +21,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -85,12 +88,22 @@ fun FloatingNavBar(
                     Screen.MyPlayerAppearance.route, Screen.RemoteNotifications.route
                 )) ||
                 (item.route == Screen.Library.route && currentRoute?.startsWith("playlist_detail") == true)
+            val itemInteraction = remember { MutableInteractionSource() }
+            val isHovered by itemInteraction.collectIsHoveredAsState()
             val tint by animateColorAsState(
-                targetValue = if (isSelected) CharcoalPrimary else SilverMuted,
+                targetValue = if (isSelected || isHovered) CharcoalPrimary else SilverMuted,
                 animationSpec = tween(180),
                 label = "navTint_${item.route}"
             )
-            val bg = if (isSelected) CloudBlueBackground else Color.Transparent
+            val bg by animateColorAsState(
+                targetValue = when {
+                    isSelected -> CloudBlueBackground
+                    isHovered -> CloudBlueBackground.copy(alpha = 0.55f)
+                    else -> Color.Transparent
+                },
+                animationSpec = tween(140),
+                label = "navBg_${item.route}"
+            )
 
             Row(
                 modifier = Modifier
@@ -98,8 +111,9 @@ fun FloatingNavBar(
                     .padding(vertical = 3.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(bg)
+                    .pointerHoverIcon(PointerIcon.Hand)
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = itemInteraction,
                         indication = null,
                         onClick = { onNavigate(item.route) }
                     )
@@ -124,13 +138,17 @@ fun FloatingNavBar(
 
         Spacer(Modifier.weight(1f))
 
+        val themeInteraction = remember { MutableInteractionSource() }
+        val isThemeHovered by themeInteraction.collectIsHoveredAsState()
+        val themeBaseBg = if (ThemeManager.isDark) Color(0xFF1F2532) else SoftGraySurface
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(if (ThemeManager.isDark) Color(0xFF1F2532) else SoftGraySurface)
+                .background(if (isThemeHovered) themeBaseBg.copy(alpha = 0.78f) else themeBaseBg)
+                .pointerHoverIcon(PointerIcon.Hand)
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = themeInteraction,
                     indication = null,
                     onClick = { ThemeManager.toggle() }
                 )

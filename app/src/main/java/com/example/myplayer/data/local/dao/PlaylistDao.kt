@@ -14,6 +14,18 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlists WHERE name = :name LIMIT 1")
     suspend fun getPlaylistByName(name: String): PlaylistEntity?
 
+    @Query("SELECT * FROM playlists WHERE name = :name AND source = :source LIMIT 1")
+    suspend fun getPlaylistByNameAndSource(name: String, source: String): PlaylistEntity?
+
+    @Query("SELECT * FROM playlists WHERE source = :source AND externalId = :externalId LIMIT 1")
+    suspend fun getPlaylistByExternalId(source: String, externalId: String): PlaylistEntity?
+
+    @Query("SELECT * FROM playlists WHERE source = :source ORDER BY createdAt DESC")
+    suspend fun getPlaylistsBySourceSync(source: String): List<PlaylistEntity>
+
+    @Query("UPDATE playlists SET name = :name, source = :source, externalId = :externalId WHERE id = :playlistId")
+    suspend fun updatePlaylistMetadata(playlistId: Long, name: String, source: String, externalId: String?)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insertPlaylist(playlist: PlaylistEntity): Long
 

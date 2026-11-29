@@ -31,8 +31,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.myplayer.ui.components.FloatingNavBar
-import com.example.myplayer.ui.components.WhatsNewDialog
-import com.example.myplayer.ui.components.WhatsNewRepository
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.myplayer.ui.myplayer.*
@@ -47,14 +45,35 @@ import com.example.myplayer.ui.screens.search.SearchScreen
 import com.example.myplayer.ui.screens.settings.SettingsScreen
 import com.example.myplayer.ui.theme.CloudBlueBackground
 
+@Stable
+class DesktopShortcutState {
+    var isOnNowPlaying by mutableStateOf(false)
+    var hasActiveModal by mutableStateOf(false)
+    var hasNowPlayingModal by mutableStateOf(false)
+    var isTextFieldFocused by mutableStateOf(false)
+    var onPlayPause: (() -> Unit)? = null
+    var onNext: (() -> Unit)? = null
+    var onPrevious: (() -> Unit)? = null
+    var onVolumeDelta: ((Float) -> Unit)? = null
+    var onToggleMute: (() -> Unit)? = null
+    var onSeekDeltaMs: ((Long) -> Unit)? = null
+    var onNavigateToSearch: (() -> Unit)? = null
+    var onEscape: (() -> Boolean)? = null
+    var onNowPlayingEscape: (() -> Boolean)? = null
+}
+
+val LocalDesktopShortcutState = staticCompositionLocalOf<DesktopShortcutState?> { null }
+
 @Composable
-fun MainScreen(viewModel: MainViewModel = hiltViewModel()) {
+fun MainScreen(
+    viewModel: MainViewModel = hiltViewModel(),
+    shortcutState: DesktopShortcutState? = LocalDesktopShortcutState.current
+) {
     val homeViewModel: HomeViewModel = hiltViewModel()
     val myplayerState = rememberMyPlayerUiStateHolder()
     // Audio Lab -> real DSP for the whole UI lifetime (restores saved settings at app start).
     MyPlayerAudioLabEngineSync(myplayerState)
     var showStylePicker by remember { mutableStateOf(false) }
-    var showWhatsNew by remember { mutableStateOf(false) }
 
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -64,6 +83,86 @@ fun MainScreen(viewModel: MainViewModel = hiltViewModel()) {
     val currentSong by viewModel.currentSong.collectAsStateWithLifecycle()
     val currentOnlineSong by viewModel.currentOnlineSong.collectAsStateWithLifecycle()
     val isPlaying by viewModel.isPlaying.collectAsStateWithLifecycle()
+    val playerVolume by viewModel.playerVolume.collectAsStateWithLifecycle()
+    var lastNonZeroVolume by remember { mutableFloatStateOf(if (playerVolume > 0f) playerVolume else 1.0f) }
+
+    val isOnNowPlaying = currentRoute == Screen.NowPlaying.route
+    val hasActiveMainModal = showStylePicker ||
+        MyPlayerVibeCheckManager.activePopup != null ||
+        (shortcutState?.hasNowPlayingModal == true)
+
+    DisposableEffect(shortcutState) {
+        if (shortcutState != null) {
+            shortcutState.onPlayPause = { viewModel.playPause() }
+            shortcutState.onNext = { viewModel.skipToNext() }
+            shortcutState.onPrevious = { viewModel.skipToPrevious() }
+            shortcutState.onVolumeDelta = { delta ->
+                val updated = (viewModel.playerVolume.value + delta).coerceIn(0f, 1f)
+                if (updated > 0f) lastNonZeroVolume = updated
+                viewModel.setPlayerVolume(updated)
+            }
+            shortcutState.onToggleMute = {
+                val curr = viewModel.playerVolume.value
+                if (curr > 0f) {
+                    lastNonZeroVolume = curr
+                    viewModel.setPlayerVolume(0f)
+                } else {
+                    viewModel.setPlayerVolume(if (lastNonZeroVolume > 0f) lastNonZeroVolume else 1.0f)
+                }
+            }
+            shortcutState.onSeekDeltaMs = { deltaMs ->
+                val dur = viewModel.currentDuration.value
+                val target = (viewModel.currentPosition.value + deltaMs).let { pos ->
+                    if (dur > 0L) pos.coerceIn(0L, dur) else pos.coerceAtLeast(0L)
+                }
+                viewModel.seekTo(target)
+            }
+            shortcutState.onNavigateToSearch = {
+                navController.navigate(Screen.Search.route) {
+                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+        }
+        onDispose {
+            if (shortcutState != null) {
+                shortcutState.onPlayPause = null
+                shortcutState.onNext = null
+                shortcutState.onPrevious = null
+                shortcutState.onVolumeDelta = null
+                shortcutState.onToggleMute = null
+                shortcutState.onSeekDeltaMs = null
+                shortcutState.onNavigateToSearch = null
+                shortcutState.onEscape = null
+            }
+        }
+    }
+
+    LaunchedEffect(shortcutState, isOnNowPlaying, hasActiveMainModal, showStylePicker) {
+        if (shortcutState != null) {
+            shortcutState.isOnNowPlaying = isOnNowPlaying
+            shortcutState.hasActiveModal = hasActiveMainModal
+            shortcutState.onEscape = {
+                when {
+                    showStylePicker -> {
+                        showStylePicker = false
+                        true
+                    }
+                    MyPlayerVibeCheckManager.activePopup != null -> {
+                        MyPlayerVibeCheckManager.dismissPopup()
+                        true
+                    }
+                    shortcutState.onNowPlayingEscape?.invoke() == true -> true
+                    currentRoute == Screen.NowPlaying.route -> {
+                        navController.popBackStack()
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+    }
 
     val context = LocalContext.current
     val playbackError by viewModel.playbackError.collectAsStateWithLifecycle()
@@ -86,8 +185,6 @@ fun MainScreen(viewModel: MainViewModel = hiltViewModel()) {
     val displayTitle = currentSong?.title ?: currentOnlineSong?.title
     val displayArtist = currentSong?.artist ?: currentOnlineSong?.artist
     val displayArt = currentSong?.albumArt ?: currentOnlineSong?.thumbnailUrl
-
-    val isOnNowPlaying = currentRoute == Screen.NowPlaying.route
 
     // 1. Onboarding runs as a full-window gate before any nav surface is shown.
     if (!myplayerState.onboardingDone) {
@@ -118,19 +215,9 @@ fun MainScreen(viewModel: MainViewModel = hiltViewModel()) {
             },
             onFinishTour = {
                 myplayerState.completeFeatureTour()
-                if (WhatsNewRepository.shouldShow(context)) showWhatsNew = true
             }
         )
         return
-    }
-
-    if (showWhatsNew) {
-        WhatsNewDialog(
-            onDismiss = {
-                showWhatsNew = false
-                WhatsNewRepository.markSeen(context)
-            }
-        )
     }
 
     if (showStylePicker) {
@@ -148,27 +235,11 @@ fun MainScreen(viewModel: MainViewModel = hiltViewModel()) {
         }
     }
 
-    // Remote push notification handling & deep redirect to settings
-    LaunchedEffect(Unit) {
-        MyPlayerRemoteNotificationManager.startAutoPolling(context)
-    }
-
     LaunchedEffect(MyPlayerRemoteNotificationManager.pendingNavigateToSettings) {
         if (MyPlayerRemoteNotificationManager.pendingNavigateToSettings) {
             MyPlayerRemoteNotificationManager.pendingNavigateToSettings = false
             navController.navigate(Screen.Settings.route) { launchSingleTop = true }
         }
-    }
-
-    MyPlayerRemoteNotificationManager.activeRemotePopup?.let { remoteNotif ->
-        MyPlayerRemoteNotificationPopupDialog(
-            notification = remoteNotif,
-            onDismiss = { MyPlayerRemoteNotificationManager.dismissActivePopup() },
-            onNavigateToSettings = {
-                MyPlayerRemoteNotificationManager.dismissActivePopup()
-                navController.navigate(Screen.Settings.route) { launchSingleTop = true }
-            }
-        )
     }
 
     // Funny mood / vibe-check streak tracker + its popup (hoisted so active even when MiniPlayer is hidden)

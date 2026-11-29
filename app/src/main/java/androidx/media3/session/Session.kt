@@ -170,7 +170,7 @@ class MediaController : Player {
     override fun seekToPrevious() {
         if (hasPreviousMediaItem()) {
             currentIndex--
-            com.example.myplayer.playback.DesktopAudioBackend.stop()
+            com.example.myplayer.playback.DesktopAudioBackend.prepareForTrackSwitch()
             notifyMediaItemTransition(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
             play()
         } else {

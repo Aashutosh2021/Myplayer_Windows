@@ -5,6 +5,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -21,6 +29,8 @@ import com.example.myplayer.ui.components.WhatsNewDialog
 import com.example.myplayer.ui.components.WhatsNewRepository
 import com.example.myplayer.ui.myplayer.MyPlayerRemoteNotificationManager
 import com.example.myplayer.ui.myplayer.MyPlayerRemoteNotificationPopupDialog
+import com.example.myplayer.ui.screens.main.DesktopShortcutState
+import com.example.myplayer.ui.screens.main.LocalDesktopShortcutState
 import com.example.myplayer.ui.screens.main.MainScreen
 import com.example.myplayer.ui.theme.MyPlayerTheme
 import kotlinx.coroutines.delay
@@ -43,6 +53,12 @@ fun main() {
     }
 
     application {
+        val shortcutState = remember { DesktopShortcutState() }
+        var showWhatsNewState by remember { mutableStateOf<Boolean?>(null) }
+        var availableUpdateState by remember { mutableStateOf<UpdateInfo?>(null) }
+        var markWhatsNewSeen: (() -> Unit)? by remember { mutableStateOf(null) }
+        var dismissUpdateDialog: (() -> Unit)? by remember { mutableStateOf(null) }
+
         Window(
             onCloseRequest = {
                 try {
@@ -53,7 +69,94 @@ fun main() {
             },
             title = "MyPlayer",
             icon = painterResource(R.drawable.app_icon_spark),
-            state = rememberWindowState(width = 1200.dp, height = 800.dp)
+            state = rememberWindowState(width = 1200.dp, height = 800.dp),
+            onPreviewKeyEvent = { event ->
+                if (event.type != KeyEventType.KeyDown) {
+                    false
+                } else {
+                    val isCtrl = event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed
+                    val isAlt = event.isAltPressed && !event.isCtrlPressed && !event.isMetaPressed
+                    val textFocused = shortcutState.isTextFieldFocused
+                    val hasWindowModal = (showWhatsNewState == true) ||
+                        availableUpdateState != null ||
+                        MyPlayerRemoteNotificationManager.activeRemotePopup != null
+                    val modalActive = hasWindowModal || shortcutState.hasActiveModal
+
+                    when {
+                        event.key == Key.Escape -> {
+                            when {
+                                showWhatsNewState == true -> {
+                                    markWhatsNewSeen?.invoke()
+                                    true
+                                }
+                                MyPlayerRemoteNotificationManager.activeRemotePopup != null -> {
+                                    MyPlayerRemoteNotificationManager.dismissActivePopup()
+                                    true
+                                }
+                                availableUpdateState != null -> {
+                                    dismissUpdateDialog?.invoke()
+                                    true
+                                }
+                                else -> shortcutState.onEscape?.invoke() ?: false
+                            }
+                        }
+                        event.key == Key.MediaNext -> {
+                            shortcutState.onNext?.invoke()
+                            true
+                        }
+                        event.key == Key.MediaPrevious -> {
+                            shortcutState.onPrevious?.invoke()
+                            true
+                        }
+                        event.key == Key.MediaPlayPause || event.key == Key.MediaPlay || event.key == Key.MediaPause -> {
+                            shortcutState.onPlayPause?.invoke()
+                            true
+                        }
+                        isCtrl && event.key == Key.DirectionRight && !textFocused -> {
+                            shortcutState.onNext?.invoke()
+                            true
+                        }
+                        isCtrl && event.key == Key.DirectionLeft && !textFocused -> {
+                            shortcutState.onPrevious?.invoke()
+                            true
+                        }
+                        isCtrl && event.key == Key.DirectionUp -> {
+                            shortcutState.onVolumeDelta?.invoke(0.05f)
+                            true
+                        }
+                        isCtrl && event.key == Key.DirectionDown -> {
+                            shortcutState.onVolumeDelta?.invoke(-0.05f)
+                            true
+                        }
+                        isCtrl && event.key == Key.M -> {
+                            shortcutState.onToggleMute?.invoke()
+                            true
+                        }
+                        isCtrl && event.key == Key.Spacebar -> {
+                            shortcutState.onPlayPause?.invoke()
+                            true
+                        }
+                        isCtrl && event.key == Key.F -> {
+                            shortcutState.onNavigateToSearch?.invoke()
+                            true
+                        }
+                        isAlt && event.key == Key.DirectionRight -> {
+                            shortcutState.onSeekDeltaMs?.invoke(10_000L)
+                            true
+                        }
+                        isAlt && event.key == Key.DirectionLeft -> {
+                            shortcutState.onSeekDeltaMs?.invoke(-10_000L)
+                            true
+                        }
+                        !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed && !event.isShiftPressed &&
+                            event.key == Key.Spacebar && shortcutState.isOnNowPlaying && !modalActive && !textFocused -> {
+                            shortcutState.onPlayPause?.invoke()
+                            true
+                        }
+                        else -> false
+                    }
+                }
+            }
         ) {
             // Ensure fast non-blocking DI graph is ready before first composition frame
             remember {
@@ -67,10 +170,11 @@ fun main() {
                 LocalDensity provides Density(
                     density = density.density * 1.25f,
                     fontScale = density.fontScale
-                )
+                ),
+                LocalDesktopShortcutState provides shortcutState
             ) {
                 MyPlayerTheme {
-                    MainScreen()
+                    MainScreen(shortcutState = shortcutState)
 
                     val context = LocalContext.current
 
@@ -83,6 +187,19 @@ fun main() {
                     var showWhatsNew by remember { mutableStateOf(WhatsNewRepository.shouldShow(context)) }
                     var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
 
+                    LaunchedEffect(showWhatsNew, availableUpdate) {
+                        showWhatsNewState = showWhatsNew
+                        availableUpdateState = availableUpdate
+                        markWhatsNewSeen = {
+                            showWhatsNew = false
+                            WhatsNewRepository.markSeen(context)
+                        }
+                        dismissUpdateDialog = {
+                            availableUpdate?.let { AppContainer.get(UpdateChecker::class.java)?.markNotified(it) }
+                            availableUpdate = null
+                        }
+                    }
+
                     if (showWhatsNew) {
                         WhatsNewDialog(
                             onDismiss = {
@@ -93,11 +210,14 @@ fun main() {
                     }
 
                     val remotePopup = MyPlayerRemoteNotificationManager.activeRemotePopup
-                    if (remotePopup != null && !showWhatsNew && availableUpdate == null) {
+                    if (!showWhatsNew && remotePopup != null) {
                         MyPlayerRemoteNotificationPopupDialog(
                             notification = remotePopup,
-                            onDismiss = { MyPlayerRemoteNotificationManager.dismissActivePopup() },
-                            onNavigateToSettings = { MyPlayerRemoteNotificationManager.dismissActivePopup() }
+                            onDismiss = { MyPlayerRemoteNotificationManager.dismissActivePopup(context) },
+                            onNavigateToSettings = {
+                                MyPlayerRemoteNotificationManager.dismissActivePopup(context)
+                                MyPlayerRemoteNotificationManager.pendingNavigateToSettings = true
+                            }
                         )
                     }
 
@@ -116,7 +236,7 @@ fun main() {
                         }
                     }
 
-                    if (!showWhatsNew && availableUpdate != null) {
+                    if (!showWhatsNew && remotePopup == null && availableUpdate != null) {
                         val update = availableUpdate!!
                         val inAppUpdater = AppContainer.get(com.example.myplayer.data.update.InAppUpdateManager::class.java)
                         if (inAppUpdater != null) {

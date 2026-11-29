@@ -79,7 +79,13 @@ data class BackupDownload(
 data class BackupFavorite(val songId: String, val addedAt: Long)
 
 @Serializable
-data class BackupPlaylist(val id: Long, val name: String, val createdAt: Long)
+data class BackupPlaylist(
+    val id: Long,
+    val name: String,
+    val createdAt: Long,
+    val source: String = PlaylistEntity.SOURCE_MANUAL,
+    val externalId: String? = null
+)
 
 @Serializable
 data class BackupPlaylistSong(val playlistId: Long, val songId: String, val position: Int)
@@ -284,7 +290,7 @@ class BackupRestoreManager @Inject constructor(
         val favorites = db.favoriteDao().getAllFavoritesSync().map { BackupFavorite(it.songId, it.addedAt) }
 
         val playlistsList = db.playlistDao().getAllPlaylists().firstOrNull() ?: emptyList()
-        val playlists = playlistsList.map { BackupPlaylist(it.id, it.name, it.createdAt) }
+        val playlists = playlistsList.map { BackupPlaylist(it.id, it.name, it.createdAt, it.source, it.externalId) }
 
         val playlistSongs = playlistSongsRaw.map {
             BackupPlaylistSong(it.playlistId, it.songId, it.position)
@@ -430,7 +436,9 @@ class BackupRestoreManager @Inject constructor(
                     PlaylistEntity(
                         id = it.id,
                         name = it.name,
-                        createdAt = it.createdAt
+                        createdAt = it.createdAt,
+                        source = it.source,
+                        externalId = it.externalId
                     )
                 )
             }

@@ -82,9 +82,59 @@ class DesktopAppDatabase : AppDatabase() {
                 CREATE TABLE IF NOT EXISTS playlists (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     name TEXT NOT NULL,
-                    createdAt INTEGER NOT NULL
+                    createdAt INTEGER NOT NULL,
+                    source TEXT NOT NULL DEFAULT 'MANUAL',
+                    externalId TEXT
                 );
             """.trimIndent())
+
+            val existingPlaylistCols = mutableSetOf<String>()
+            stmt.executeQuery("PRAGMA table_info(playlists);").use { rs ->
+                while (rs.next()) {
+                    existingPlaylistCols.add(rs.getString("name"))
+                }
+            }
+            val addedSourceCol = "source" !in existingPlaylistCols
+            if (addedSourceCol) {
+                stmt.execute("ALTER TABLE playlists ADD COLUMN source TEXT NOT NULL DEFAULT 'MANUAL';")
+            }
+            if ("externalId" !in existingPlaylistCols) {
+                stmt.execute("ALTER TABLE playlists ADD COLUMN externalId TEXT;")
+            }
+            if (addedSourceCol) {
+                stmt.execute("""
+                    UPDATE playlists SET source = 'SPOTIFY'
+                    WHERE name = 'Spotify Liked Songs'
+                       OR (
+                           EXISTS (SELECT 1 FROM playlist_songs ps WHERE ps.playlistId = playlists.id)
+                           AND NOT EXISTS (
+                               SELECT 1 FROM playlist_songs ps
+                               WHERE ps.playlistId = playlists.id AND ps.songId NOT LIKE 'spotify:%'
+                           )
+                       );
+                """.trimIndent())
+                stmt.execute("""
+                    UPDATE playlists SET source = 'YOUTUBE'
+                    WHERE source = 'MANUAL'
+                      AND (
+                          name = 'YouTube Liked Songs'
+                          OR (
+                              EXISTS (SELECT 1 FROM playlist_songs ps WHERE ps.playlistId = playlists.id)
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM playlist_songs ps
+                                  LEFT JOIN songs s ON s.id = ps.songId
+                                  WHERE ps.playlistId = playlists.id
+                                    AND (
+                                        ps.songId LIKE 'local_%'
+                                        OR ps.songId LIKE 'spotify:%'
+                                        OR s.id IS NULL
+                                        OR (s.album != playlists.name AND s.album != 'YouTube Liked Music')
+                                    )
+                              )
+                          )
+                      );
+                """.trimIndent())
+            }
 
             stmt.execute("""
                 CREATE TABLE IF NOT EXISTS playlist_songs (
@@ -392,13 +442,21 @@ class DesktopAppDatabase : AppDatabase() {
     }
 
     override fun playlistDao(): PlaylistDao = object : PlaylistDao {
+        private fun readPlaylist(rs: ResultSet): PlaylistEntity = PlaylistEntity(
+            id = rs.getLong("id"),
+            name = rs.getString("name"),
+            createdAt = rs.getLong("createdAt"),
+            source = rs.getString("source") ?: PlaylistEntity.SOURCE_MANUAL,
+            externalId = rs.getString("externalId")
+        )
+
         override fun getAllPlaylists(): Flow<List<PlaylistEntity>> = tableFlow("playlists") {
             synchronized(connection) {
                 connection.createStatement().use { stmt ->
                     stmt.executeQuery("SELECT * FROM playlists ORDER BY createdAt DESC").use { rs ->
                         val list = mutableListOf<PlaylistEntity>()
                         while (rs.next()) {
-                            list.add(PlaylistEntity(rs.getLong("id"), rs.getString("name"), rs.getLong("createdAt")))
+                            list.add(readPlaylist(rs))
                         }
                         list
                     }
@@ -410,31 +468,77 @@ class DesktopAppDatabase : AppDatabase() {
             connection.prepareStatement("SELECT * FROM playlists WHERE name = ? LIMIT 1").use { ps ->
                 ps.setString(1, name)
                 ps.executeQuery().use { rs ->
-                    if (rs.next()) {
-                        PlaylistEntity(rs.getLong("id"), rs.getString("name"), rs.getLong("createdAt"))
-                    } else {
-                        null
-                    }
+                    if (rs.next()) readPlaylist(rs) else null
                 }
             }
         }
 
+        override suspend fun getPlaylistByNameAndSource(name: String, source: String): PlaylistEntity? = synchronized(connection) {
+            connection.prepareStatement("SELECT * FROM playlists WHERE name = ? AND source = ? LIMIT 1").use { ps ->
+                ps.setString(1, name)
+                ps.setString(2, source)
+                ps.executeQuery().use { rs ->
+                    if (rs.next()) readPlaylist(rs) else null
+                }
+            }
+        }
+
+        override suspend fun getPlaylistByExternalId(source: String, externalId: String): PlaylistEntity? = synchronized(connection) {
+            connection.prepareStatement("SELECT * FROM playlists WHERE source = ? AND externalId = ? LIMIT 1").use { ps ->
+                ps.setString(1, source)
+                ps.setString(2, externalId)
+                ps.executeQuery().use { rs ->
+                    if (rs.next()) readPlaylist(rs) else null
+                }
+            }
+        }
+
+        override suspend fun getPlaylistsBySourceSync(source: String): List<PlaylistEntity> = synchronized(connection) {
+            connection.prepareStatement("SELECT * FROM playlists WHERE source = ? ORDER BY createdAt DESC").use { ps ->
+                ps.setString(1, source)
+                ps.executeQuery().use { rs ->
+                    val list = mutableListOf<PlaylistEntity>()
+                    while (rs.next()) {
+                        list.add(readPlaylist(rs))
+                    }
+                    list
+                }
+            }
+        }
+
+        override suspend fun updatePlaylistMetadata(playlistId: Long, name: String, source: String, externalId: String?) {
+            synchronized(connection) {
+                connection.prepareStatement("UPDATE playlists SET name = ?, source = ?, externalId = ? WHERE id = ?").use { ps ->
+                    ps.setString(1, name)
+                    ps.setString(2, source)
+                    ps.setString(3, externalId)
+                    ps.setLong(4, playlistId)
+                    ps.executeUpdate()
+                }
+            }
+            notifyChange("playlists")
+        }
+
         override fun insertPlaylist(playlist: PlaylistEntity): Long = synchronized(connection) {
             val id = if (playlist.id > 0L) {
-                connection.prepareStatement("INSERT OR REPLACE INTO playlists (id, name, createdAt) VALUES (?, ?, ?)").use { ps ->
+                connection.prepareStatement("INSERT OR REPLACE INTO playlists (id, name, createdAt, source, externalId) VALUES (?, ?, ?, ?, ?)").use { ps ->
                     ps.setLong(1, playlist.id)
                     ps.setString(2, playlist.name)
                     ps.setLong(3, playlist.createdAt)
+                    ps.setString(4, playlist.source)
+                    ps.setString(5, playlist.externalId)
                     ps.executeUpdate()
                 }
                 playlist.id
             } else {
                 connection.prepareStatement(
-                    "INSERT INTO playlists (name, createdAt) VALUES (?, ?)",
+                    "INSERT INTO playlists (name, createdAt, source, externalId) VALUES (?, ?, ?, ?)",
                     java.sql.Statement.RETURN_GENERATED_KEYS
                 ).use { ps ->
                     ps.setString(1, playlist.name)
                     ps.setLong(2, playlist.createdAt)
+                    ps.setString(3, playlist.source)
+                    ps.setString(4, playlist.externalId)
                     ps.executeUpdate()
                     ps.generatedKeys.use { keys ->
                         if (keys.next()) keys.getLong(1) else 0L
@@ -666,11 +770,13 @@ class DesktopAppDatabase : AppDatabase() {
 
         override fun insertPlaylists(playlists: List<PlaylistEntity>) {
             synchronized(connection) {
-                connection.prepareStatement("INSERT OR REPLACE INTO playlists (id, name, createdAt) VALUES (?, ?, ?)").use { ps ->
+                connection.prepareStatement("INSERT OR REPLACE INTO playlists (id, name, createdAt, source, externalId) VALUES (?, ?, ?, ?, ?)").use { ps ->
                     for (p in playlists) {
                         ps.setLong(1, p.id)
                         ps.setString(2, p.name)
                         ps.setLong(3, p.createdAt)
+                        ps.setString(4, p.source)
+                        ps.setString(5, p.externalId)
                         ps.addBatch()
                     }
                     ps.executeBatch()

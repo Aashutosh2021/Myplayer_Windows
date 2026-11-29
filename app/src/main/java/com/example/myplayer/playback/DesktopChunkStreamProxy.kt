@@ -65,6 +65,7 @@ object DesktopChunkStreamProxy {
     }
 
     private val urlToSongKey = ConcurrentHashMap<String, String>()
+    private val activeUpstreamUrls = ConcurrentHashMap<String, String>()
     private val totalLengthCache = ConcurrentHashMap<String, Long>()
     private val contentTypeCache = ConcurrentHashMap<String, String>()
     private val inFlightChunks = ConcurrentHashMap<String, Any>()
@@ -105,6 +106,7 @@ object DesktopChunkStreamProxy {
         val cleanKey = sanitizeKey(songId)
         if (cleanKey.isNotBlank() && streamUrl.startsWith("http")) {
             urlToSongKey[streamUrl] = cleanKey
+            activeUpstreamUrls[cleanKey] = streamUrl
         }
     }
 
@@ -190,12 +192,13 @@ object DesktopChunkStreamProxy {
             // Route 2: Online 9-Second Chunk Streaming (`/stream?id=...&url=...`)
             val upstreamUrl = params["url"] ?: return
             val songKey = sanitizeKey(params["id"] ?: extractVideoIdOrHash(upstreamUrl))
+            activeUpstreamUrls.putIfAbsent(songKey, upstreamUrl)
 
             // Ensure metadata (total size & content-type) is known by fetching chunk 0 if needed
             val songDir = File(cacheRootDir, songKey).apply { mkdirs() }
             loadCachedMeta(songKey, songDir)
 
-            if (getOrFetchChunk(songKey, upstreamUrl, songDir, 0L) == null && totalLengthCache[songKey] == null) {
+            if (getOrFetchChunk(songKey, activeUpstreamUrls[songKey] ?: upstreamUrl, songDir, 0L) == null && totalLengthCache[songKey] == null) {
                 writeErrorResponse(client.getOutputStream(), 502, "Bad Gateway")
                 return
             }
@@ -264,12 +267,12 @@ object DesktopChunkStreamProxy {
                     val knownTotal = totalLengthCache[songKey] ?: -1L
                     if (knownTotal <= 0L || nextStart < knownTotal) {
                         proxyScope.launch {
-                            getOrFetchChunk(songKey, upstreamUrl, songDir, nextIdx)
+                            getOrFetchChunk(songKey, activeUpstreamUrls[songKey] ?: upstreamUrl, songDir, nextIdx)
                         }
                     }
                 }
 
-                val chunkBytes = getOrFetchChunk(songKey, upstreamUrl, songDir, chunkIndex)
+                val chunkBytes = getOrFetchChunk(songKey, activeUpstreamUrls[songKey] ?: upstreamUrl, songDir, chunkIndex)
                     ?: break
                 if (chunkBytes.isEmpty() || chunkOffset >= chunkBytes.size) break
 
@@ -424,11 +427,14 @@ object DesktopChunkStreamProxy {
             }
 
             var attempt = 0
+            var currentUrl = activeUpstreamUrls[songKey] ?: upstreamUrl
+            var renewedOnce = false
             val backoffDelays = longArrayOf(350L, 700L, 1400L, 2500L)
             while (attempt < MAX_CHUNK_RETRIES) {
+                var customDelayMs: Long? = null
                 try {
                     val req = Request.Builder()
-                        .url(upstreamUrl)
+                        .url(currentUrl)
                         .addHeader("User-Agent", USER_AGENT)
                         .addHeader("Range", "bytes=$startByte-$endByte")
                         .build()
@@ -436,6 +442,32 @@ object DesktopChunkStreamProxy {
                     httpClient.newCall(req).execute().use { response ->
                         if (response.code == 416) {
                             return ByteArray(0)
+                        }
+                        if ((response.code == 403 || response.code == 410) && !renewedOnce) {
+                            renewedOnce = true
+                            val videoId = songKey.takeIf { it.matches(Regex("^[a-zA-Z0-9_-]{11}$")) }
+                                ?: extractVideoIdOrHash(currentUrl).takeIf { it.matches(Regex("^[a-zA-Z0-9_-]{11}$")) }
+                            val resolver = com.example.myplayer.di.AppContainer.get(PlaybackSourceResolver::class.java)
+                            val freshUrl = if (videoId != null && resolver != null) {
+                                runCatching { resolver.resolveFreshStreamUrl(videoId) }.getOrNull()
+                            } else null
+                            if (!freshUrl.isNullOrBlank()) {
+                                Log.i(TAG, "Renewed expired stream URL (HTTP ${response.code}) for $songKey on chunk $chunkIndex")
+                                currentUrl = freshUrl
+                                activeUpstreamUrls[songKey] = freshUrl
+                                urlToSongKey[freshUrl] = songKey
+                                customDelayMs = 0L
+                            }
+                            throw IOException("HTTP ${response.code} stream URL expired")
+                        }
+                        if (response.code == 429) {
+                            val retryAfterSec = response.header("Retry-After")?.trim()?.toLongOrNull()
+                            customDelayMs = if (retryAfterSec != null && retryAfterSec > 0L) {
+                                (retryAfterSec.coerceIn(1L, 5L)) * 1000L
+                            } else {
+                                1_500L
+                            }
+                            throw IOException("HTTP 429 rate limited")
                         }
                         if (!response.isSuccessful && response.code != 206) {
                             throw IOException("HTTP ${response.code}")
@@ -480,10 +512,14 @@ object DesktopChunkStreamProxy {
                         return bytes
                     }
                 } catch (e: Exception) {
+                    if (customDelayMs == 0L) {
+                        continue
+                    }
                     attempt++
                     Log.w(TAG, "Chunk $chunkIndex for $songKey failed (attempt $attempt/$MAX_CHUNK_RETRIES): ${e.message}")
                     if (attempt < MAX_CHUNK_RETRIES) {
-                        delay(backoffDelays[(attempt - 1).coerceAtMost(backoffDelays.lastIndex)])
+                        val waitMs = customDelayMs ?: backoffDelays[(attempt - 1).coerceAtMost(backoffDelays.lastIndex)]
+                        delay(waitMs)
                     }
                 }
             }

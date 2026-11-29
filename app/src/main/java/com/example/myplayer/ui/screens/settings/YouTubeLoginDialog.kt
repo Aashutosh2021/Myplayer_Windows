@@ -32,11 +32,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 fun YouTubeLoginDialog(
     youtubeManager: YouTubeIntegrationManager,
     onDismiss: () -> Unit,
-    onLoginSuccess: (String) -> Unit
+    onLoginSuccess: (String) -> Unit,
+    initialTab: Int = 0
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Login via Browser, 1 = Import Playlist Link, 2 = Paste Cookie
+    var selectedTab by remember { mutableIntStateOf(initialTab.coerceIn(0, 2)) } // 0 = Login via Browser, 1 = Import Playlist Link, 2 = Paste Cookie
     var statusText by remember { mutableStateOf<String?>(null) }
     val tokenFetchStarted = remember { AtomicBoolean(false) }
 
@@ -45,6 +46,8 @@ fun YouTubeLoginDialog(
     var browserLaunchFailed by remember { mutableStateOf(false) }
 
     var cookieInput by remember { mutableStateOf("") }
+    var delegatedSessionIdInput by remember { mutableStateOf("") }
+    var sessionIndexInput by remember { mutableStateOf("0") }
     var playlistUrlInput by remember { mutableStateOf("") }
     val clipboardManager = LocalClipboardManager.current
 
@@ -52,13 +55,22 @@ fun YouTubeLoginDialog(
     val surfaceColor = MaterialTheme.colorScheme.surface
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface
 
-    fun startCookieLogin(rawCookies: String, loadingMessage: String) {
+    fun startCookieLogin(
+        rawCookies: String,
+        loadingMessage: String,
+        delegatedSessionId: String? = delegatedSessionIdInput.trim().ifBlank { null },
+        sessionIndex: String? = sessionIndexInput.trim().ifBlank { null }
+    ) {
         if (!tokenFetchStarted.compareAndSet(false, true)) return
         loginError = null
         statusText = loadingMessage
         scope.launch {
             try {
-                youtubeManager.completeLoginWithCookies(rawCookies)
+                youtubeManager.completeLoginWithCookies(
+                    rawCookieInput = rawCookies,
+                    delegatedSessionId = delegatedSessionId,
+                    sessionIndex = sessionIndex
+                )
                     .onSuccess { accountName ->
                         Toast.makeText(
                             context,
@@ -70,16 +82,23 @@ fun YouTubeLoginDialog(
                     }
                     .onFailure { err ->
                         statusText = null
-                        loginError = err.message ?: "YouTube login failed"
+                        val userMsg = com.example.myplayer.playback.userErrorMessage(
+                            "Couldn't sign in to YouTube Music. Please try again.",
+                            err
+                        )
+                        loginError = userMsg
                         Toast.makeText(
                             context,
-                            "Login error: ${err.message ?: "Unknown"}",
+                            userMsg,
                             Toast.LENGTH_SHORT
                         ).show()
                     }
             } catch (e: Exception) {
                 statusText = null
-                loginError = e.message ?: "Unknown login error"
+                loginError = com.example.myplayer.playback.userErrorMessage(
+                    "Couldn't sign in to YouTube Music. Please try again.",
+                    e
+                )
             } finally {
                 tokenFetchStarted.set(false)
             }
@@ -104,11 +123,17 @@ fun YouTubeLoginDialog(
                     }
                     .onFailure { err ->
                         statusText = null
-                        loginError = err.message ?: "Playlist import failed"
+                        loginError = com.example.myplayer.playback.userErrorMessage(
+                            "Couldn't import YouTube playlist. Check the link and try again.",
+                            err
+                        )
                     }
             } catch (e: Exception) {
                 statusText = null
-                loginError = e.message ?: "Playlist import failed"
+                loginError = com.example.myplayer.playback.userErrorMessage(
+                    "Couldn't import YouTube playlist. Check the link and try again.",
+                    e
+                )
             } finally {
                 tokenFetchStarted.set(false)
             }
@@ -508,6 +533,36 @@ fun YouTubeLoginDialog(
                                 cursorColor = ytRed
                             )
                         )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = delegatedSessionIdInput,
+                                onValueChange = { delegatedSessionIdInput = it },
+                                modifier = Modifier.weight(1.4f),
+                                label = { Text("Brand Account Page ID (optional)") },
+                                placeholder = { Text("X-Goog-PageId") },
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = ytRed,
+                                    cursorColor = ytRed
+                                )
+                            )
+                            OutlinedTextField(
+                                value = sessionIndexInput,
+                                onValueChange = { sessionIndexInput = it },
+                                modifier = Modifier.weight(0.6f),
+                                label = { Text("Auth User Index") },
+                                placeholder = { Text("0") },
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = ytRed,
+                                    cursorColor = ytRed
+                                )
+                            )
+                        }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),

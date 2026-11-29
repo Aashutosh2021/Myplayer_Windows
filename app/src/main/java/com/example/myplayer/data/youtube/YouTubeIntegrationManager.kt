@@ -92,10 +92,15 @@ class YouTubeIntegrationManager internal constructor(
         private const val TAG = "YouTubeIntegration"
         private const val PREFS_NAME = "youtube_integration_prefs"
 
-        const val LOGIN_URL = "https://music.youtube.com/"
+        const val LOGIN_URL =
+            "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fmusic.youtube.com%2F"
         const val YTM_ORIGIN = "https://music.youtube.com"
+        const val YT_WEB_ORIGIN = "https://www.youtube.com"
+        private const val YT_WEB_BASE_URL = "https://www.youtube.com/youtubei/v1"
+        private const val YT_WEB_CLIENT_VERSION = "2.20250301.00.00"
+        private const val YTM_FRESH_CLIENT_VERSION = "1.20250301.01.00"
         const val USER_AGENT_DESKTOP =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
 
         private val MEDIA_TYPE_JSON = "application/json; charset=utf-8".toMediaType()
 
@@ -143,7 +148,11 @@ class YouTubeIntegrationManager internal constructor(
         _username.value = prefs?.getString("yt_username", null)
     }
 
-    suspend fun completeLoginWithCookies(rawCookieInput: String): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun completeLoginWithCookies(
+        rawCookieInput: String,
+        delegatedSessionId: String? = null,
+        sessionIndex: String? = null
+    ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val normalizedCookies = normalizeCookieString(rawCookieInput)
             val sapisid = extractSapIsid(normalizedCookies)
@@ -152,6 +161,18 @@ class YouTubeIntegrationManager internal constructor(
             prefs?.edit()
                 ?.putString("yt_cookies", normalizedCookies)
                 ?.putString("yt_sapisid", sapisid)
+                ?.apply {
+                    if (!delegatedSessionId.isNullOrBlank()) {
+                        putString("yt_page_id", delegatedSessionId.trim())
+                    } else {
+                        remove("yt_page_id")
+                    }
+                    if (!sessionIndex.isNullOrBlank()) {
+                        putString("yt_auth_user", sessionIndex.trim())
+                    } else {
+                        putString("yt_auth_user", "0")
+                    }
+                }
                 ?.apply()
 
             _isLoggedIn.value = true
@@ -167,11 +188,10 @@ class YouTubeIntegrationManager internal constructor(
             _username.value = accountName
 
             backgroundSyncScope.launch {
-                try {
-                    syncYouTubeTasteIntoAi()
-                } catch (e: Exception) {
-                    Log.w(TAG, "Background YouTube taste sync error", e)
-                }
+                runCatching { syncAllYouTubeLibraryAndPlaylists() }
+                    .onFailure { Log.w(TAG, "Background YouTube playlist sync error", it) }
+                runCatching { syncYouTubeTasteIntoAi() }
+                    .onFailure { Log.w(TAG, "Background YouTube taste sync error", it) }
             }
 
             accountName
@@ -185,6 +205,22 @@ class YouTubeIntegrationManager internal constructor(
         aiModel?.clearYouTubePersonalizedSeeds()
     }
 
+    private fun parseCookieMap(cookieHeader: String?): LinkedHashMap<String, String> {
+        val map = LinkedHashMap<String, String>()
+        if (cookieHeader.isNullOrBlank()) return map
+        cookieHeader.split(";").forEach { part ->
+            val kv = part.trim().split("=", limit = 2)
+            if (kv.size == 2) {
+                val k = kv[0].trim()
+                val v = kv[1].trim()
+                if (k.isNotEmpty() && v.isNotEmpty()) {
+                    map[k] = v
+                }
+            }
+        }
+        return map
+    }
+
     private fun normalizeCookieString(input: String): String {
         val trimmed = input.trim()
             .removePrefix("Cookie:")
@@ -193,30 +229,46 @@ class YouTubeIntegrationManager internal constructor(
         if (!trimmed.contains("=") && trimmed.length >= 16 && !trimmed.contains(" ")) {
             return "SAPISID=$trimmed; __Secure-3PAPISID=$trimmed; CONSENT=YES+"
         }
-        return trimmed
+        val deduped = parseCookieMap(trimmed)
+        if (deduped.isEmpty()) return trimmed
+        return deduped.entries.joinToString("; ") { "${it.key}=${it.value}" }
     }
 
     fun extractSapIsid(cookieHeader: String?): String? {
-        if (cookieHeader.isNullOrBlank()) return null
-        val map = cookieHeader.split(";").mapNotNull { part ->
-            val kv = part.trim().split("=", limit = 2)
-            if (kv.size == 2 && kv[0].trim().isNotEmpty() && kv[1].trim().isNotEmpty()) {
-                kv[0].trim() to kv[1].trim()
-            } else null
-        }.toMap()
-
+        val map = parseCookieMap(cookieHeader)
         return map["SAPISID"]
             ?: map["__Secure-3PAPISID"]
             ?: map["__Secure-1PAPISID"]
     }
 
-    private fun buildSapisidHashHeader(sapisid: String, origin: String = YTM_ORIGIN): String {
-        val timestampSec = System.currentTimeMillis() / 1000L
-        val payload = "$timestampSec $sapisid $origin"
-        val sha1 = MessageDigest.getInstance("SHA-1")
-            .digest(payload.toByteArray(Charsets.UTF_8))
+    private fun sha1Hex(input: String): String {
+        return MessageDigest.getInstance("SHA-1")
+            .digest(input.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
-        return "SAPISIDHASH ${timestampSec}_$sha1 SAPISID1PHASH ${timestampSec}_$sha1 SAPISID3PHASH ${timestampSec}_$sha1"
+    }
+
+    private fun buildSapisidHashHeader(
+        cookies: String?,
+        fallbackSapisid: String,
+        origin: String = YTM_ORIGIN
+    ): String {
+        val timestampSec = System.currentTimeMillis() / 1000L
+        val map = parseCookieMap(cookies)
+        val sapisid0 = map["SAPISID"] ?: map["__Secure-3PAPISID"] ?: fallbackSapisid
+        val sapisid1p = map["__Secure-1PAPISID"]
+        val sapisid3p = map["__Secure-3PAPISID"]
+
+        val parts = mutableListOf<String>()
+        if (sapisid0.isNotBlank()) {
+            parts.add("SAPISIDHASH ${timestampSec}_${sha1Hex("$timestampSec $sapisid0 $origin")}")
+        }
+        if (!sapisid1p.isNullOrBlank()) {
+            parts.add("SAPISID1PHASH ${timestampSec}_${sha1Hex("$timestampSec $sapisid1p $origin")}")
+        }
+        if (!sapisid3p.isNullOrBlank()) {
+            parts.add("SAPISID3PHASH ${timestampSec}_${sha1Hex("$timestampSec $sapisid3p $origin")}")
+        }
+        return parts.joinToString(" ")
     }
 
     suspend fun syncYouTubeTasteIntoAi(): List<YouTubeTrackSeed> = withContext(Dispatchers.IO) {
@@ -348,23 +400,77 @@ class YouTubeIntegrationManager internal constructor(
                     favoriteDao?.insertFavorites(
                         songEntities.map { FavoriteEntity(songId = it.id, addedAt = System.currentTimeMillis()) }
                     )
+                    // Also create/update a dedicated "YouTube Liked Songs" playlist in Library
+                    val likedPlName = "YouTube Liked Songs"
+                    val likedExtId = "yt_sync:LM"
+                    val existingLikedPl = playlistDao?.getPlaylistByExternalId(PlaylistEntity.SOURCE_YOUTUBE, likedExtId)
+                        ?: playlistDao?.getPlaylistByNameAndSource(likedPlName, PlaylistEntity.SOURCE_YOUTUBE)
+                    val likedPlId = if (existingLikedPl != null) {
+                        playlistDao?.updatePlaylistMetadata(existingLikedPl.id, likedPlName, PlaylistEntity.SOURCE_YOUTUBE, likedExtId)
+                        playlistDao?.deleteAllSongsFromPlaylist(existingLikedPl.id)
+                        existingLikedPl.id
+                    } else {
+                        playlistDao?.insertPlaylist(
+                            PlaylistEntity(
+                                name = likedPlName,
+                                source = PlaylistEntity.SOURCE_YOUTUBE,
+                                externalId = likedExtId
+                            )
+                        ) ?: 0L
+                    }
+                    if (likedPlId > 0L) {
+                        val likedCrossRefs = songEntities.mapIndexed { pos, entity ->
+                            PlaylistSongCrossReference(playlistId = likedPlId, songId = entity.id, position = pos)
+                        }
+                        playlistDao?.insertPlaylistSongs(likedCrossRefs)
+                    }
                     allCollectedSeeds.addAll(likedTracks)
                     totalTracks += likedTracks.size
-                    Log.d(TAG, "Synced ${likedTracks.size} YouTube Liked Songs to Favorites")
+                    Log.d(TAG, "Synced ${likedTracks.size} YouTube Liked Songs to Favorites & '$likedPlName' playlist")
                 }
 
                 delay(150L)
 
                 val playlists = fetchUserPlaylists(cookies, sapisid)
                 var playlistsSynced = 0
+                val keptYouTubePlaylistIds = mutableSetOf<Long>()
+                playlistDao?.getPlaylistByExternalId(PlaylistEntity.SOURCE_YOUTUBE, "yt_sync:LM")?.id?.let {
+                    keptYouTubePlaylistIds.add(it)
+                }
+
                 for (pl in playlists) {
                     delay(150L)
                     try {
-                        val tracks = fetchPlaylistTracks(pl.playlistId, cookies, sapisid)
-                        if (tracks.isEmpty()) continue
+                        val extId = "yt_sync:${pl.playlistId}"
+                        val tracks = fetchPlaylistTracks(pl.playlistId, cookies, sapisid, musicOnly = true)
+                        if (tracks.isEmpty()) {
+                            val staleVideoPl = playlistDao?.getPlaylistByExternalId(PlaylistEntity.SOURCE_YOUTUBE, extId)
+                                ?: playlistDao?.getPlaylistByNameAndSource(pl.title, PlaylistEntity.SOURCE_YOUTUBE)
+                                    ?.takeIf { it.externalId == null }
+                            if (staleVideoPl != null) {
+                                playlistDao?.deleteAllSongsFromPlaylist(staleVideoPl.id)
+                                playlistDao?.deletePlaylist(staleVideoPl)
+                                Log.d(TAG, "Removed non-music YouTube video playlist '${pl.title}'")
+                            }
+                            continue
+                        }
 
-                        val existingPl = playlistDao?.getPlaylistByName(pl.title)
-                        val plId = existingPl?.id ?: playlistDao?.insertPlaylist(PlaylistEntity(name = pl.title)) ?: 0L
+                        val existingPl = playlistDao?.getPlaylistByExternalId(PlaylistEntity.SOURCE_YOUTUBE, extId)
+                            ?: playlistDao?.getPlaylistByNameAndSource(pl.title, PlaylistEntity.SOURCE_YOUTUBE)
+                        val plId = if (existingPl != null) {
+                            playlistDao?.updatePlaylistMetadata(existingPl.id, pl.title, PlaylistEntity.SOURCE_YOUTUBE, extId)
+                            playlistDao?.deleteAllSongsFromPlaylist(existingPl.id)
+                            existingPl.id
+                        } else {
+                            playlistDao?.insertPlaylist(
+                                PlaylistEntity(
+                                    name = pl.title,
+                                    source = PlaylistEntity.SOURCE_YOUTUBE,
+                                    externalId = extId
+                                )
+                            ) ?: 0L
+                        }
+                        if (plId > 0L) keptYouTubePlaylistIds.add(plId)
 
                         val trackEntities = mutableListOf<SongEntity>()
                         val crossRefs = mutableListOf<PlaylistSongCrossReference>()
@@ -397,9 +503,24 @@ class YouTubeIntegrationManager internal constructor(
                         allCollectedSeeds.addAll(tracks)
                         totalTracks += tracks.size
                         playlistsSynced++
-                        Log.d(TAG, "Synced YouTube playlist '${pl.title}' (${tracks.size} tracks)")
+                        Log.d(TAG, "Synced YouTube Music playlist '${pl.title}' (${tracks.size} tracks)")
                     } catch (e: Exception) {
                         Log.w(TAG, "Failed to sync YouTube playlist '${pl.title}'", e)
+                    }
+                }
+
+                // Clean up legacy standard-YouTube video playlists synced before source/music filtering
+                if (playlists.isNotEmpty() || likedTracks.isNotEmpty()) {
+                    val existingYtPlaylists = playlistDao?.getPlaylistsBySourceSync(PlaylistEntity.SOURCE_YOUTUBE).orEmpty()
+                    for (legacyPl in existingYtPlaylists) {
+                        if (legacyPl.id !in keptYouTubePlaylistIds &&
+                            legacyPl.externalId == null &&
+                            legacyPl.name != "YouTube Liked Songs"
+                        ) {
+                            playlistDao?.deleteAllSongsFromPlaylist(legacyPl.id)
+                            playlistDao?.deletePlaylist(legacyPl)
+                            Log.d(TAG, "Removed legacy non-YTM video playlist '${legacyPl.name}'")
+                        }
                     }
                 }
 
@@ -435,13 +556,27 @@ class YouTubeIntegrationManager internal constructor(
             val cookies = prefs?.getString("yt_cookies", null)
             val sapisid = extractSapIsid(cookies)
 
-            val (playlistTitle, tracks) = fetchPlaylistDetailsAndTracks(playlistId, cookies, sapisid)
+            val (playlistTitle, tracks) = fetchPlaylistDetailsAndTracks(playlistId, cookies, sapisid, musicOnly = false)
             if (tracks.isEmpty()) {
                 throw IllegalStateException("Playlist is empty or private (sign in to YouTube Music if it's a private playlist)")
             }
 
-            val existingPl = playlistDao?.getPlaylistByName(playlistTitle)
-            val plId = existingPl?.id ?: playlistDao?.insertPlaylist(PlaylistEntity(name = playlistTitle)) ?: 0L
+            val extId = "yt_url:${playlistId.removePrefix("VL")}"
+            val existingPl = playlistDao?.getPlaylistByExternalId(PlaylistEntity.SOURCE_YOUTUBE, extId)
+                ?: playlistDao?.getPlaylistByNameAndSource(playlistTitle, PlaylistEntity.SOURCE_YOUTUBE)
+            val plId = if (existingPl != null) {
+                playlistDao?.updatePlaylistMetadata(existingPl.id, playlistTitle, PlaylistEntity.SOURCE_YOUTUBE, extId)
+                playlistDao?.deleteAllSongsFromPlaylist(existingPl.id)
+                existingPl.id
+            } else {
+                playlistDao?.insertPlaylist(
+                    PlaylistEntity(
+                        name = playlistTitle,
+                        source = PlaylistEntity.SOURCE_YOUTUBE,
+                        externalId = extId
+                    )
+                ) ?: 0L
+            }
 
             val trackEntities = tracks.map { seed ->
                 SongEntity(
@@ -651,26 +786,62 @@ class YouTubeIntegrationManager internal constructor(
                 put("browseId", "FEmusic_liked_playlists")
             }
             val resp = innertubePost("browse", bodyJson, cookies, sapisid)
-            extractPlaylistsRecursively(JSONObject(resp), out)
+            var root = JSONObject(resp)
+            extractPlaylistsRecursively(root, out)
+
+            var contCount = 0
+            while (contCount < 3) {
+                val token = findContinuationToken(root) ?: break
+                val contBody = buildClientContextJson().apply {
+                    put("continuation", token)
+                }
+                val contResp = innertubePost("browse", contBody, cookies, sapisid)
+                root = JSONObject(contResp)
+                val before = out.size
+                extractPlaylistsRecursively(root, out)
+                if (out.size == before) break
+                contCount++
+            }
         } catch (e: Exception) {
-            Log.w(TAG, "fetchUserPlaylists failed", e)
+            Log.w(TAG, "fetchUserPlaylists YTM (FEmusic_liked_playlists) failed: ${e.message}")
         }
-        out.distinctBy { it.playlistId }
-            .filter { it.playlistId != "LM" && it.playlistId != "VLLM" && !it.playlistId.startsWith("SE") }
+
+        val filtered = out
+            .filter { pl ->
+                val id = pl.playlistId.trim()
+                val sub = pl.subtitle.orEmpty()
+                id.isNotBlank() &&
+                    id != "LM" &&
+                    id != "VLLM" &&
+                    id != "LL" &&
+                    id != "WL" &&
+                    !id.startsWith("SE") &&
+                    !id.startsWith("FE") &&
+                    !id.startsWith("MPSPP") &&
+                    !id.startsWith("RDTMAK") &&
+                    !id.startsWith("RDCLAK") &&
+                    !sub.contains("Podcast", ignoreCase = true) &&
+                    !sub.contains("Episode", ignoreCase = true)
+            }
+            .distinctBy { it.playlistId }
+        Log.d(TAG, "fetchUserPlaylists discovered ${filtered.size} YTM playlists")
+        filtered
     }
 
     suspend fun fetchPlaylistTracks(
         playlistId: String,
         cookies: String? = prefs?.getString("yt_cookies", null),
-        sapisid: String? = extractSapIsid(cookies)
+        sapisid: String? = extractSapIsid(cookies),
+        musicOnly: Boolean = false
     ): List<YouTubeTrackSeed> {
-        return fetchPlaylistDetailsAndTracks(playlistId, cookies, sapisid).second
+        return fetchPlaylistDetailsAndTracks(playlistId, cookies, sapisid, musicOnly).second
     }
 
     private suspend fun fetchPlaylistDetailsAndTracks(
         rawPlaylistId: String,
         cookies: String?,
-        sapisid: String?
+        sapisid: String?,
+        musicOnly: Boolean = false
     ): Pair<String, List<YouTubeTrackSeed>> = withContext(Dispatchers.IO) {
         val cleanId = rawPlaylistId.removePrefix("VL").trim()
         val browseId = if (cleanId.startsWith("VL")) cleanId else "VL$cleanId"
@@ -682,14 +853,44 @@ class YouTubeIntegrationManager internal constructor(
                 put("browseId", browseId)
             }
             val resp = innertubePost("browse", bodyJson, cookies, sapisid)
-            val root = JSONObject(resp)
+            var root = JSONObject(resp)
             playlistTitle = extractPlaylistHeaderTitle(root) ?: ""
-            extractSongsRecursively(root, collected, 200)
+            extractSongsRecursively(root, collected, 300, musicOnly = musicOnly)
+
+            var contCount = 0
+            while (collected.size < 300 && contCount < 3) {
+                val token = findContinuationToken(root) ?: break
+                val contBody = buildClientContextJson().apply {
+                    put("continuation", token)
+                }
+                val contResp = innertubePost("browse", contBody, cookies, sapisid)
+                root = JSONObject(contResp)
+                val before = collected.size
+                extractSongsRecursively(root, collected, 300, musicOnly = musicOnly)
+                if (collected.size == before) break
+                contCount++
+            }
         } catch (e: Exception) {
-            Log.w(TAG, "Innertube browse failed for $browseId", e)
+            Log.w(TAG, "Innertube YTM browse failed for $browseId: ${e.message}")
         }
 
-        if (collected.isEmpty()) {
+        if (!musicOnly && collected.isEmpty()) {
+            try {
+                val bodyJson = buildYouTubeWebContextJson().apply {
+                    put("browseId", browseId)
+                }
+                val resp = youtubeWebPost("browse", bodyJson, cookies, sapisid)
+                val root = JSONObject(resp)
+                if (playlistTitle.isBlank()) {
+                    playlistTitle = extractPlaylistHeaderTitle(root) ?: ""
+                }
+                extractSongsRecursively(root, collected, 300, musicOnly = false)
+            } catch (e: Exception) {
+                Log.w(TAG, "Authenticated YouTube WEB browse failed for $browseId: ${e.message}")
+            }
+        }
+
+        if (!musicOnly && collected.isEmpty()) {
             try {
                 val url = "https://www.youtube.com/playlist?list=$cleanId"
                 val extractor = ServiceList.YouTube.getPlaylistExtractor(url)
@@ -749,7 +950,37 @@ class YouTubeIntegrationManager internal constructor(
 
         val responsiveTitle = findFirstKeyObject(root, "musicResponsiveHeaderRenderer")
             ?.optJSONObject("title")?.optJSONArray("runs")?.optJSONObject(0)?.optString("text")
-        return responsiveTitle?.takeIf { it.isNotBlank() }
+        if (!responsiveTitle.isNullOrBlank()) return responsiveTitle
+
+        val webHeaderTitle = findFirstKeyObject(root, "playlistHeaderRenderer")
+            ?.optJSONObject("title")?.optString("simpleText")
+        if (!webHeaderTitle.isNullOrBlank()) return webHeaderTitle
+
+        val pageHeaderTitle = findFirstKeyObject(root, "pageHeaderViewModel")
+            ?.optJSONObject("title")?.optJSONObject("dynamicTextViewModel")
+            ?.optJSONObject("text")?.optString("content")
+        return pageHeaderTitle?.takeIf { it.isNotBlank() }
+    }
+
+    private fun findContinuationToken(node: Any?): String? {
+        when (node) {
+            is JSONObject -> {
+                node.optJSONObject("continuationCommand")?.optString("token")
+                    ?.takeIf { it.isNotBlank() }?.let { return it }
+                node.optJSONObject("nextContinuationData")?.optString("continuation")
+                    ?.takeIf { it.isNotBlank() }?.let { return it }
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    findContinuationToken(node.opt(keys.next()))?.let { return it }
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    findContinuationToken(node.opt(i))?.let { return it }
+                }
+            }
+        }
+        return null
     }
 
     private fun findFirstKeyObject(node: Any?, targetKey: String): JSONObject? {
@@ -773,12 +1004,17 @@ class YouTubeIntegrationManager internal constructor(
         return null
     }
 
-    private fun extractSongsRecursively(node: Any?, out: MutableList<OnlineSong>, maxCount: Int) {
+    private fun extractSongsRecursively(
+        node: Any?,
+        out: MutableList<OnlineSong>,
+        maxCount: Int,
+        musicOnly: Boolean = false
+    ) {
         if (out.size >= maxCount || node == null) return
         when (node) {
             is JSONObject -> {
                 node.optJSONObject("musicResponsiveListItemRenderer")?.let { renderer ->
-                    parseResponsiveSongItem(renderer)?.let { song ->
+                    parseResponsiveSongItem(renderer, musicOnly = musicOnly)?.let { song ->
                         out.add(song)
                         if (out.size >= maxCount) return
                     }
@@ -789,10 +1025,18 @@ class YouTubeIntegrationManager internal constructor(
                         if (out.size >= maxCount) return
                     }
                 }
-                node.optJSONObject("playlistPanelVideoRenderer")?.let { renderer ->
-                    parsePanelVideoSongItem(renderer)?.let { song ->
-                        out.add(song)
-                        if (out.size >= maxCount) return
+                if (!musicOnly) {
+                    node.optJSONObject("playlistPanelVideoRenderer")?.let { renderer ->
+                        parsePanelVideoSongItem(renderer)?.let { song ->
+                            out.add(song)
+                            if (out.size >= maxCount) return
+                        }
+                    }
+                    node.optJSONObject("playlistVideoRenderer")?.let { renderer ->
+                        parsePanelVideoSongItem(renderer)?.let { song ->
+                            out.add(song)
+                            if (out.size >= maxCount) return
+                        }
                     }
                 }
 
@@ -801,15 +1045,16 @@ class YouTubeIntegrationManager internal constructor(
                     val key = keys.next()
                     if (key == "musicResponsiveListItemRenderer" ||
                         key == "musicTwoRowItemRenderer" ||
-                        key == "playlistPanelVideoRenderer"
+                        key == "playlistPanelVideoRenderer" ||
+                        key == "playlistVideoRenderer"
                     ) continue
-                    extractSongsRecursively(node.opt(key), out, maxCount)
+                    extractSongsRecursively(node.opt(key), out, maxCount, musicOnly = musicOnly)
                     if (out.size >= maxCount) return
                 }
             }
             is JSONArray -> {
                 for (i in 0 until node.length()) {
-                    extractSongsRecursively(node.opt(i), out, maxCount)
+                    extractSongsRecursively(node.opt(i), out, maxCount, musicOnly = musicOnly)
                     if (out.size >= maxCount) return
                 }
             }
@@ -826,10 +1071,24 @@ class YouTubeIntegrationManager internal constructor(
                 node.optJSONObject("musicResponsiveListItemRenderer")?.let { renderer ->
                     parseResponsivePlaylistItem(renderer)?.let { out.add(it) }
                 }
+                node.optJSONObject("gridPlaylistRenderer")?.let { renderer ->
+                    parseWebPlaylistRenderer(renderer)?.let { out.add(it) }
+                }
+                node.optJSONObject("playlistRenderer")?.let { renderer ->
+                    parseWebPlaylistRenderer(renderer)?.let { out.add(it) }
+                }
+                node.optJSONObject("lockupViewModel")?.let { renderer ->
+                    parseLockupPlaylistItem(renderer)?.let { out.add(it) }
+                }
                 val keys = node.keys()
                 while (keys.hasNext()) {
                     val key = keys.next()
-                    if (key == "musicTwoRowItemRenderer" || key == "musicResponsiveListItemRenderer") continue
+                    if (key == "musicTwoRowItemRenderer" ||
+                        key == "musicResponsiveListItemRenderer" ||
+                        key == "gridPlaylistRenderer" ||
+                        key == "playlistRenderer" ||
+                        key == "lockupViewModel"
+                    ) continue
                     extractPlaylistsRecursively(node.opt(key), out)
                 }
             }
@@ -841,25 +1100,51 @@ class YouTubeIntegrationManager internal constructor(
         }
     }
 
-    private fun parseResponsiveSongItem(renderer: JSONObject): OnlineSong? {
-        val videoId = renderer.optJSONObject("playlistItemData")?.optString("videoId")
-            ?.takeIf { it.isNotBlank() }
-            ?: renderer.optJSONObject("overlay")
-                ?.optJSONObject("musicItemThumbnailOverlayRenderer")
-                ?.optJSONObject("content")
-                ?.optJSONObject("musicPlayButtonRenderer")
-                ?.optJSONObject("playNavigationEndpoint")
-                ?.optJSONObject("watchEndpoint")
-                ?.optString("videoId")
-                ?.takeIf { it.isNotBlank() }
-            ?: return null
+    private fun parseResponsiveSongItem(renderer: JSONObject, musicOnly: Boolean = false): OnlineSong? {
+        if (musicOnly &&
+            renderer.optString("musicItemRendererDisplayPolicy") == "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"
+        ) {
+            return null
+        }
 
         val flexColumns = renderer.optJSONArray("flexColumns") ?: return null
-        val title = flexColumns.optJSONObject(0)
+        val titleRun = flexColumns.optJSONObject(0)
             ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
             ?.optJSONObject("text")
             ?.optJSONArray("runs")
             ?.optJSONObject(0)
+
+        val playWatchEndpoint = renderer.optJSONObject("overlay")
+            ?.optJSONObject("musicItemThumbnailOverlayRenderer")
+            ?.optJSONObject("content")
+            ?.optJSONObject("musicPlayButtonRenderer")
+            ?.optJSONObject("playNavigationEndpoint")
+            ?.optJSONObject("watchEndpoint")
+            ?: titleRun?.optJSONObject("navigationEndpoint")?.optJSONObject("watchEndpoint")
+
+        if (musicOnly) {
+            if (playWatchEndpoint == null) return null
+            val musicVideoType = playWatchEndpoint
+                .optJSONObject("watchEndpointSupportedConfigs")
+                ?.optJSONObject("watchEndpointMusicConfig")
+                ?.optString("musicVideoType")
+                .orEmpty()
+            if (musicVideoType == "MUSIC_VIDEO_TYPE_PODCAST_EPISODE" ||
+                musicVideoType == "MUSIC_VIDEO_TYPE_OTHER"
+            ) {
+                return null
+            }
+        }
+
+        val videoId = playWatchEndpoint?.optString("videoId")?.takeIf { it.isNotBlank() }
+            ?: if (!musicOnly) {
+                renderer.optJSONObject("playlistItemData")?.optString("videoId")?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+            ?: return null
+
+        val title = titleRun
             ?.optString("text")
             ?.takeIf { it.isNotBlank() } ?: return null
 
@@ -1061,6 +1346,59 @@ class YouTubeIntegrationManager internal constructor(
         )
     }
 
+    private fun parseWebPlaylistRenderer(renderer: JSONObject): YouTubePlaylistSummary? {
+        val playlistId = renderer.optString("playlistId").takeIf { it.isNotBlank() }
+            ?: renderer.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint")
+                ?.optString("browseId")?.removePrefix("VL")?.takeIf { it.isNotBlank() }
+            ?: return null
+        val title = renderer.optJSONObject("title")?.optString("simpleText")?.takeIf { it.isNotBlank() }
+            ?: renderer.optJSONObject("title")?.optJSONArray("runs")?.optJSONObject(0)?.optString("text")?.takeIf { it.isNotBlank() }
+            ?: return null
+        val thumbnails = renderer.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
+            ?: renderer.optJSONArray("thumbnails")?.optJSONObject(0)?.optJSONArray("thumbnails")
+        val thumbUrl = extractHighResThumb(thumbnails, "")
+        return YouTubePlaylistSummary(
+            playlistId = playlistId.removePrefix("VL"),
+            title = title,
+            subtitle = null,
+            thumbnailUrl = thumbUrl.ifBlank { null },
+            trackCount = 0
+        )
+    }
+
+    private fun parseLockupPlaylistItem(renderer: JSONObject): YouTubePlaylistSummary? {
+        val contentType = renderer.optString("contentType")
+        val contentId = renderer.optString("contentId").takeIf { it.isNotBlank() }
+        val browseId = renderer.optJSONObject("rendererContext")
+            ?.optJSONObject("commandContext")?.optJSONObject("onTap")
+            ?.optJSONObject("innertubeCommand")?.optJSONObject("browseEndpoint")
+            ?.optString("browseId")?.takeIf { it.isNotBlank() }
+        val rawId = when {
+            !browseId.isNullOrBlank() && (browseId.startsWith("VL") || browseId.startsWith("PL") || browseId.startsWith("OLAK")) ->
+                browseId.removePrefix("VL")
+            !contentId.isNullOrBlank() && (contentType.contains("PLAYLIST", ignoreCase = true) || contentId.startsWith("PL") || contentId.startsWith("OLAK")) ->
+                contentId.removePrefix("VL")
+            else -> return null
+        }
+        val title = renderer.optJSONObject("metadata")
+            ?.optJSONObject("lockupMetadataViewModel")
+            ?.optJSONObject("title")?.optString("content")?.takeIf { it.isNotBlank() }
+            ?: return null
+        val thumbUrl = renderer.optJSONObject("contentImage")
+            ?.optJSONObject("collectionThumbnailViewModel")
+            ?.optJSONObject("primaryThumbnail")
+            ?.optJSONObject("thumbnailViewModel")
+            ?.optJSONObject("image")?.optJSONArray("sources")
+            ?.let { arr -> if (arr.length() > 0) arr.optJSONObject(arr.length() - 1)?.optString("url") else null }
+        return YouTubePlaylistSummary(
+            playlistId = rawId,
+            title = title,
+            subtitle = null,
+            thumbnailUrl = thumbUrl?.takeIf { it.isNotBlank() },
+            trackCount = 0
+        )
+    }
+
     private fun parseNextPanelTracks(root: JSONObject, excludeVideoId: String?): List<OnlineSong> {
         val out = mutableListOf<OnlineSong>()
         extractSongsRecursively(root, out, 40)
@@ -1109,7 +1447,23 @@ class YouTubeIntegrationManager internal constructor(
             put("context", JSONObject().apply {
                 put("client", JSONObject().apply {
                     put("clientName", enc?.clientWebName ?: "WEB_REMIX")
-                    put("clientVersion", enc?.clientWebVersion ?: "1.20241111.01.00")
+                    put("clientVersion", YTM_FRESH_CLIENT_VERSION)
+                    put("hl", lang)
+                    put("gl", country)
+                })
+            })
+        }
+    }
+
+    private fun buildYouTubeWebContextJson(): JSONObject {
+        val locale = Locale.getDefault()
+        val lang = locale.language.ifBlank { "en" }
+        val country = locale.country.ifBlank { "IN" }
+        return JSONObject().apply {
+            put("context", JSONObject().apply {
+                put("client", JSONObject().apply {
+                    put("clientName", "WEB")
+                    put("clientVersion", YT_WEB_CLIENT_VERSION)
                     put("hl", lang)
                     put("gl", country)
                 })
@@ -1124,6 +1478,8 @@ class YouTubeIntegrationManager internal constructor(
         sapisid: String?
     ): String {
         val client = okHttpClient ?: OkHttpClient()
+        val authUser = prefs?.getString("yt_auth_user", "0").orEmpty().ifBlank { "0" }
+        val pageId = prefs?.getString("yt_page_id", null)
         val reqBuilder = Request.Builder()
             .url("$BASE_URL/$endpoint?key=$API_KEY&prettyPrint=false")
             .post(bodyJson.toString().toRequestBody(MEDIA_TYPE_JSON))
@@ -1132,18 +1488,60 @@ class YouTubeIntegrationManager internal constructor(
             .addHeader("Origin", YTM_ORIGIN)
             .addHeader("X-Origin", YTM_ORIGIN)
             .addHeader("Referer", "$YTM_ORIGIN/")
-            .addHeader("X-Goog-AuthUser", "0")
+            .addHeader("X-Goog-AuthUser", authUser)
             .addHeader("X-Youtube-Client-Name", "67")
-            .addHeader("X-Youtube-Client-Version", enc?.clientWebVersion ?: "1.20241111.01.00")
+            .addHeader("X-Youtube-Client-Version", YTM_FRESH_CLIENT_VERSION)
 
+        if (!pageId.isNullOrBlank()) {
+            reqBuilder.addHeader("X-Goog-PageId", pageId)
+        }
         if (!cookies.isNullOrBlank() && !sapisid.isNullOrBlank()) {
-            reqBuilder.addHeader("Cookie", cookies)
-            reqBuilder.addHeader("Authorization", buildSapisidHashHeader(sapisid, YTM_ORIGIN))
+            val cleanCookies = normalizeCookieString(cookies)
+            reqBuilder.addHeader("Cookie", cleanCookies)
+            reqBuilder.addHeader("Authorization", buildSapisidHashHeader(cleanCookies, sapisid, YTM_ORIGIN))
         }
 
         client.newCall(reqBuilder.build()).execute().use { response ->
             if (!response.isSuccessful) {
                 throw IllegalStateException("YouTube Innertube $endpoint HTTP ${response.code}")
+            }
+            return response.body?.string() ?: "{}"
+        }
+    }
+
+    private fun youtubeWebPost(
+        endpoint: String,
+        bodyJson: JSONObject,
+        cookies: String?,
+        sapisid: String?
+    ): String {
+        val client = okHttpClient ?: OkHttpClient()
+        val authUser = prefs?.getString("yt_auth_user", "0").orEmpty().ifBlank { "0" }
+        val pageId = prefs?.getString("yt_page_id", null)
+        val reqBuilder = Request.Builder()
+            .url("$YT_WEB_BASE_URL/$endpoint?prettyPrint=false")
+            .post(bodyJson.toString().toRequestBody(MEDIA_TYPE_JSON))
+            .addHeader("User-Agent", USER_AGENT_DESKTOP)
+            .addHeader("Content-Type", "application/json")
+            .addHeader("Origin", YT_WEB_ORIGIN)
+            .addHeader("X-Origin", YT_WEB_ORIGIN)
+            .addHeader("Referer", "$YT_WEB_ORIGIN/")
+            .addHeader("X-Goog-AuthUser", authUser)
+            .addHeader("X-Youtube-Client-Name", "1")
+            .addHeader("X-Youtube-Client-Version", YT_WEB_CLIENT_VERSION)
+
+        if (!pageId.isNullOrBlank()) {
+            reqBuilder.addHeader("X-Goog-PageId", pageId)
+        }
+        if (!cookies.isNullOrBlank() && !sapisid.isNullOrBlank()) {
+            val cleanCookies = normalizeCookieString(cookies)
+            reqBuilder.addHeader("Cookie", cleanCookies)
+            reqBuilder.addHeader("Authorization", buildSapisidHashHeader(cleanCookies, sapisid, YT_WEB_ORIGIN))
+        }
+
+        client.newCall(reqBuilder.build()).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IllegalStateException("YouTube WEB $endpoint HTTP ${response.code}")
             }
             return response.body?.string() ?: "{}"
         }

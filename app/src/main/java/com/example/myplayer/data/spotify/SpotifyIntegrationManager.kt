@@ -824,8 +824,28 @@ class SpotifyIntegrationManager internal constructor(
                 throw IllegalStateException("Playlist is empty or could not be loaded")
             }
 
-            val existingPl = playlistDao?.getPlaylistByName(playlistTitle)
-            val plId = existingPl?.id ?: playlistDao?.insertPlaylist(PlaylistEntity(name = playlistTitle)) ?: 0L
+            val cleanSpId = urlOrId.trim()
+                .substringAfter("playlist/")
+                .substringAfter("playlist:")
+                .substringBefore("?")
+                .substringBefore("/")
+                .ifBlank { playlistTitle }
+            val extId = "sp_url:$cleanSpId"
+            val existingPl = playlistDao?.getPlaylistByExternalId(PlaylistEntity.SOURCE_SPOTIFY, extId)
+                ?: playlistDao?.getPlaylistByNameAndSource(playlistTitle, PlaylistEntity.SOURCE_SPOTIFY)
+            val plId = if (existingPl != null) {
+                playlistDao?.updatePlaylistMetadata(existingPl.id, playlistTitle, PlaylistEntity.SOURCE_SPOTIFY, extId)
+                playlistDao?.deleteAllSongsFromPlaylist(existingPl.id)
+                existingPl.id
+            } else {
+                playlistDao?.insertPlaylist(
+                    PlaylistEntity(
+                        name = playlistTitle,
+                        source = PlaylistEntity.SOURCE_SPOTIFY,
+                        externalId = extId
+                    )
+                ) ?: 0L
+            }
 
             val trackEntities = tracks.map { seed ->
                 SongEntity(
@@ -1062,6 +1082,30 @@ class SpotifyIntegrationManager internal constructor(
                 }
                 songDao?.insertSongs(songEntities)
                 favoriteDao?.insertFavorites(songEntities.map { FavoriteEntity(songId = it.id, addedAt = System.currentTimeMillis()) })
+                val spLikedName = "Spotify Liked Songs"
+                val spLikedExtId = "sp_sync:liked"
+                val existingLikedPl = playlistDao?.getPlaylistByExternalId(PlaylistEntity.SOURCE_SPOTIFY, spLikedExtId)
+                    ?: playlistDao?.getPlaylistByNameAndSource(spLikedName, PlaylistEntity.SOURCE_SPOTIFY)
+                val likedPlId = if (existingLikedPl != null) {
+                    playlistDao?.updatePlaylistMetadata(existingLikedPl.id, spLikedName, PlaylistEntity.SOURCE_SPOTIFY, spLikedExtId)
+                    playlistDao?.deleteAllSongsFromPlaylist(existingLikedPl.id)
+                    existingLikedPl.id
+                } else {
+                    playlistDao?.insertPlaylist(
+                        PlaylistEntity(
+                            name = spLikedName,
+                            source = PlaylistEntity.SOURCE_SPOTIFY,
+                            externalId = spLikedExtId
+                        )
+                    ) ?: 0L
+                }
+                if (likedPlId > 0L) {
+                    playlistDao?.insertPlaylistSongs(
+                        songEntities.mapIndexed { pos, entity ->
+                            PlaylistSongCrossReference(playlistId = likedPlId, songId = entity.id, position = pos)
+                        }
+                    )
+                }
                 allCollectedSeeds.addAll(likedTracks)
                 totalTracks += likedTracks.size
                 Log.d(TAG, "Synced ${likedTracks.size} Liked Songs to MyPlayer Favorites")
@@ -1080,8 +1124,22 @@ class SpotifyIntegrationManager internal constructor(
                     val tracks = fetchPlaylistTracks(token, pl.id)
                     if (tracks.isEmpty()) continue
 
-                    val existingPl = playlistDao?.getPlaylistByName(pl.name)
-                    val plId = existingPl?.id ?: playlistDao?.insertPlaylist(PlaylistEntity(name = pl.name)) ?: 0L
+                    val extId = "sp_sync:${pl.id}"
+                    val existingPl = playlistDao?.getPlaylistByExternalId(PlaylistEntity.SOURCE_SPOTIFY, extId)
+                        ?: playlistDao?.getPlaylistByNameAndSource(pl.name, PlaylistEntity.SOURCE_SPOTIFY)
+                    val plId = if (existingPl != null) {
+                        playlistDao?.updatePlaylistMetadata(existingPl.id, pl.name, PlaylistEntity.SOURCE_SPOTIFY, extId)
+                        playlistDao?.deleteAllSongsFromPlaylist(existingPl.id)
+                        existingPl.id
+                    } else {
+                        playlistDao?.insertPlaylist(
+                            PlaylistEntity(
+                                name = pl.name,
+                                source = PlaylistEntity.SOURCE_SPOTIFY,
+                                externalId = extId
+                            )
+                        ) ?: 0L
+                    }
 
                     val trackEntities = mutableListOf<SongEntity>()
                     val crossRefs = mutableListOf<PlaylistSongCrossReference>()

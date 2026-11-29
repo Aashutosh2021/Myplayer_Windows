@@ -46,29 +46,29 @@ object WhatsNewRepository {
 
     fun getCurrentFeatures(): List<WhatsNewFeature> = listOf(
         WhatsNewFeature(
-            icon = Icons.Filled.SystemUpdate,
-            title = "Windows In-App Updater + Beta Channel",
-            description = "Download and launch .msi/.exe updates directly inside MyPlayer Windows with live progress, 24h snooze, and automatic website download analytics sync."
+            icon = Icons.Filled.Explore,
+            title = "Explore Genres + 50% Taste Mix",
+            description = "Tap any Mood or Genre card in Search or Hotlist to browse full multi-section YouTube Music shelves blended 50/50 with your listening taste."
         ),
         WhatsNewFeature(
-            icon = Icons.Filled.Explore,
-            title = "Explore Moods & Genres + 50% Taste Mix",
-            description = "Browse multi-section Mood & Genre carousels blended 50/50 with your music taste and Bollywood/Indian mixes, with dedicated covers and zero duplicate song thumbnails."
+            icon = Icons.Filled.QueueMusic,
+            title = "Separated Normal, YouTube & Spotify Playlists",
+            description = "Your custom playlists stay cleanly separated from synced YouTube Music and Spotify playlists, with source filter chips and a YouTube Music-only sync filter."
+        ),
+        WhatsNewFeature(
+            icon = Icons.Filled.Keyboard,
+            title = "Desktop Keyboard Shortcuts & Hover Controls",
+            description = "Control playback with Ctrl+Space/Arrows/M/F and Escape, mouse-wheel volume scrolling, hover highlights, and Previous/Next MiniPlayer buttons."
         ),
         WhatsNewFeature(
             icon = Icons.Filled.GraphicEq,
-            title = "Auto-Only Crossfade & Dual-Deck Stability",
-            description = "Crossfade now runs strictly on automatic end-of-track transitions so manual Next/Previous skips and song clicks switch instantly without overlap."
+            title = "Direct Manual Skips & Stream Renewal",
+            description = "Manual Next/Previous skips and track switches stay instant without overlap, with automatic HTTP 403/410 stream URL renewal and 429 Retry-After backoff."
         ),
         WhatsNewFeature(
             icon = Icons.Filled.Lyrics,
-            title = "Offline Artwork, Synced Lyrics & Multi-Provider Engine",
-            description = "Offline downloads persist album art and .lrc lyrics locally, plus multi-provider synced lyrics (BetterLyrics, LyricsPlus, SimpMusic, KuGou, NetEase, LRCLIB)."
-        ),
-        WhatsNewFeature(
-            icon = Icons.Filled.Headphones,
-            title = "AutoEq, SponsorBlock, DLNA Cast & Signal Path",
-            description = "Added AutoEq headphone database, privacy-first SponsorBlock segment skipping, LAN DLNA casting, Desktop Signal Path Inspector, and PNG Lyric Card exporter."
+            title = "Offline Artwork & Companion Lyrics",
+            description = "Offline downloads and device exports preserve album artwork and .lrc lyrics locally, plus the upgraded Desktop Signal Path Inspector."
         )
     )
 }
@@ -148,7 +148,7 @@ fun WhatsNewDialog(
                 Spacer(Modifier.height(4.dp))
 
                 Text(
-                    text = "All Android v6.8 features, now tuned and optimized for Windows Desktop.",
+                    text = "New desktop shortcuts, separated playlist sources, and rock-solid streaming for Windows.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

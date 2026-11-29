@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -132,10 +133,16 @@ fun DownloadsScreen(
             Spacer(Modifier.height(16.dp))
 
             // Search bar
+            val shortcutState = com.example.myplayer.ui.screens.main.LocalDesktopShortcutState.current
+            DisposableEffect(shortcutState) {
+                onDispose { shortcutState?.isTextFieldFocused = false }
+            }
             OutlinedTextField(
                 value = query,
                 onValueChange = viewModel::onSearchQueryChange,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { shortcutState?.isTextFieldFocused = it.isFocused },
                 placeholder = { Text("Search downloads…") },
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
                 trailingIcon = {

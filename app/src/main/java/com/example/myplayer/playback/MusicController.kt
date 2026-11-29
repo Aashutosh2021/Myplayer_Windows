@@ -95,6 +95,8 @@ class MusicController @Inject constructor(
     private var isNavigatingHistory = false
     private var lastIndex = C.INDEX_UNSET
     @Volatile private var currentQueueIndex: Int = 0
+    @Volatile private var lastSkipToNextEventMs: Long = 0L
+    @Volatile private var lastSkipToNextMediaId: String? = null
 
     // Online playback recovery & bounded retry state
     private val onlineRetryCount = java.util.concurrent.ConcurrentHashMap<String, Int>()
@@ -176,7 +178,21 @@ class MusicController @Inject constructor(
                         playOnlineQueueIndex(playIndex)
                     }
                 } else if (event is PlaybackEvent.SkipToNextRequested) {
-                    skipToNext()
+                    val activeMediaId = mediaController?.currentMediaItem?.mediaId
+                    val nowMs = android.os.SystemClock.elapsedRealtime()
+                    val isDuplicateForSameTrack = !activeMediaId.isNullOrBlank() &&
+                        activeMediaId == lastSkipToNextMediaId &&
+                        (nowMs - lastSkipToNextEventMs) < 2_500L
+                    if (isDuplicateForSameTrack) {
+                        Log.d("MusicController", "Ignoring duplicate SkipToNextRequested for $activeMediaId")
+                    } else {
+                        lastSkipToNextMediaId = activeMediaId
+                        lastSkipToNextEventMs = nowMs
+                        if (!activeMediaId.isNullOrBlank()) {
+                            playbackCompletionGuard.isAlreadyHandled(activeMediaId)
+                        }
+                        skipToNext()
+                    }
                 } else if (event is PlaybackEvent.SkipToPreviousRequested) {
                     skipToPrevious()
                 }
@@ -648,6 +664,38 @@ class MusicController @Inject constructor(
         }
     }
 
+    /**
+     * Resolves locally downloaded artwork (`filesDir/artwork/<id>.jpg` or companion `.jpg`)
+     * before falling back to remote URLs so offline playback always displays the song poster
+     * even when the song's DB/playlist metadata still holds a remote URL.
+     */
+    private fun resolveOfflineArtworkUri(song: SongEntity): String? {
+        val artDir = java.io.File(context.filesDir, "artwork")
+        val candidateIds = listOfNotNull(
+            song.videoId?.takeIf { it.isNotBlank() },
+            song.id.removePrefix("online://").removePrefix("spotify:").takeIf { it.isNotBlank() },
+            song.id.takeIf { it.isNotBlank() }
+        ).distinct()
+        for (cid in candidateIds) {
+            val localArtFile = java.io.File(artDir, "$cid.jpg")
+            if (localArtFile.exists() && localArtFile.length() > 512L) {
+                return Uri.fromFile(localArtFile).toString()
+            }
+        }
+        val audioFile = DesktopAudioBackend.resolveLocalFile(song.path)
+        if (audioFile != null) {
+            val companionJpg = audioFile.parentFile?.let { java.io.File(it, "${audioFile.nameWithoutExtension}.jpg") }
+            if (companionJpg != null && companionJpg.exists() && companionJpg.length() > 512L) {
+                return Uri.fromFile(companionJpg).toString()
+            }
+        }
+        return when {
+            !song.albumArt.isNullOrBlank() -> song.albumArt
+            !song.videoId.isNullOrBlank() -> "https://img.youtube.com/vi/${song.videoId}/hqdefault.jpg"
+            else -> null
+        }
+    }
+
     private fun updateCurrentSong() {
         if (Looper.myLooper() != Looper.getMainLooper()) {
             Handler(Looper.getMainLooper()).post { updateCurrentSong() }
@@ -671,17 +719,7 @@ class MusicController @Inject constructor(
         } else null
 
         if (song != null) {
-            val ytId = song.videoId?.takeIf { it.isNotBlank() } ?: song.id
-            val localArtFile = java.io.File(java.io.File(context.filesDir, "artwork"), "$ytId.jpg")
-            val resolvedArt = when {
-                localArtFile.exists() && localArtFile.length() > 512L ->
-                    android.net.Uri.fromFile(localArtFile).toString()
-                !song.albumArt.isNullOrBlank() ->
-                    song.albumArt
-                !song.videoId.isNullOrBlank() ->
-                    "https://img.youtube.com/vi/${song.videoId}/hqdefault.jpg"
-                else -> null
-            }
+            val resolvedArt = resolveOfflineArtworkUri(song)
             val songWithArt = if (song.albumArt != resolvedArt && !resolvedArt.isNullOrBlank()) {
                 song.copy(albumArt = resolvedArt)
             } else {
@@ -690,8 +728,17 @@ class MusicController @Inject constructor(
             playbackStateManager.updateCurrentSong(songWithArt)
         } else if (currentItem != null) {
             val metadata = currentItem.mediaMetadata
-            val resolvedArt = metadata.artworkUri?.toString()
-                ?: mediaId?.let { "https://img.youtube.com/vi/$it/hqdefault.jpg" }
+            val ytId = mediaId?.takeIf { it.isNotBlank() }
+            val localArtFile = ytId?.let { java.io.File(java.io.File(context.filesDir, "artwork"), "$it.jpg") }
+            val resolvedArt = when {
+                localArtFile != null && localArtFile.exists() && localArtFile.length() > 512L ->
+                    Uri.fromFile(localArtFile).toString()
+                metadata.artworkUri != null ->
+                    metadata.artworkUri.toString()
+                mediaId != null ->
+                    "https://img.youtube.com/vi/$mediaId/hqdefault.jpg"
+                else -> null
+            }
             val fallbackSong = SongEntity(
                 id = mediaId ?: java.util.UUID.randomUUID().toString(),
                 title = metadata.title?.toString() ?: "Unknown Track",
@@ -1046,7 +1093,8 @@ class MusicController @Inject constructor(
         currentQueueIndex = index
         val targetEntity = _songQueue[index]
         val vId = targetEntity.videoId ?: targetEntity.id
-        val artUrl = targetEntity.albumArt ?: "https://img.youtube.com/vi/$vId/hqdefault.jpg"
+        val artUrl = resolveOfflineArtworkUri(targetEntity)
+            ?: "https://img.youtube.com/vi/$vId/hqdefault.jpg"
         val isTargetLocal = isLocalFilePath(targetEntity.path)
         val onlineSong = if (!isTargetLocal) {
             OnlineSong(
@@ -1060,14 +1108,15 @@ class MusicController @Inject constructor(
             )
         } else null
 
-        playbackStateManager.updateCurrentSong(targetEntity)
+        playbackStateManager.updateCurrentSong(targetEntity.copy(albumArt = artUrl))
         playbackStateManager.updateCurrentOnlineSong(onlineSong)
         playbackStateManager.updatePosition(0L)
         playbackStateManager.updateDuration(targetEntity.duration)
 
         val requests = _songQueue.map { entity ->
             val entityVid = entity.videoId ?: entity.id
-            val entityArt = entity.albumArt ?: "https://img.youtube.com/vi/$entityVid/hqdefault.jpg"
+            val entityArt = resolveOfflineArtworkUri(entity)
+                ?: "https://img.youtube.com/vi/$entityVid/hqdefault.jpg"
             val isLocalFile = isLocalFilePath(entity.path)
             PlayRequest(
                 songId = entityVid,
@@ -1347,8 +1396,8 @@ class MusicController @Inject constructor(
                 } else null
 
                 if (effectiveSong != null) {
-                    val resolvedArt = effectiveSong.albumArt ?: effectiveSong.videoId?.let { "https://img.youtube.com/vi/$it/hqdefault.jpg" }
-                    val songWithArt = if (effectiveSong.albumArt.isNullOrBlank() && !resolvedArt.isNullOrBlank()) {
+                    val resolvedArt = resolveOfflineArtworkUri(effectiveSong)
+                    val songWithArt = if (resolvedArt != null && effectiveSong.albumArt != resolvedArt) {
                         effectiveSong.copy(albumArt = resolvedArt)
                     } else {
                         effectiveSong
@@ -1386,8 +1435,8 @@ class MusicController @Inject constructor(
                 } else null
 
                 if (song != null) {
-                    val resolvedArt = song.albumArt ?: song.videoId?.let { "https://img.youtube.com/vi/$it/hqdefault.jpg" }
-                    val songWithArt = if (song.albumArt.isNullOrBlank() && !resolvedArt.isNullOrBlank()) {
+                    val resolvedArt = resolveOfflineArtworkUri(song)
+                    val songWithArt = if (resolvedArt != null && song.albumArt != resolvedArt) {
                         song.copy(albumArt = resolvedArt)
                     } else {
                         song

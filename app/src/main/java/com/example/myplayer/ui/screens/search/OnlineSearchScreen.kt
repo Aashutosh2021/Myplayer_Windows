@@ -33,8 +33,11 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import coil.compose.AsyncImage
 import com.example.myplayer.data.online.model.OnlineSong
+import com.example.myplayer.data.local.entity.PlaylistEntity
 import com.example.myplayer.data.local.entity.RecentSearchEntity
 import com.example.myplayer.data.local.entity.PlayedSongHistoryEntity
+import com.example.myplayer.data.local.entity.sourceDisplayLabel
+import com.example.myplayer.data.local.entity.sourceSortPriority
 import com.example.myplayer.ui.components.ClayIconButton
 import com.example.myplayer.ui.myplayer.*
 import com.example.myplayer.ui.theme.*
@@ -60,6 +63,34 @@ fun OnlineSearchScreen(
     var songToAddToPlaylist by remember { mutableStateOf<OnlineSong?>(null) }
     var showAddAllDialog by remember { mutableStateOf(false) }
     var songToRemoveDownload by remember { mutableStateOf<OnlineSong?>(null) }
+    var selectedGenreOrMood by remember { mutableStateOf<String?>(null) }
+    val currentOnlineSong by viewModel.musicController.currentOnlineSong.collectAsStateWithLifecycle()
+    val currentLocalSong by viewModel.musicController.currentSong.collectAsStateWithLifecycle()
+    val isPlayingNow by viewModel.musicController.isPlaying.collectAsStateWithLifecycle()
+
+    if (selectedGenreOrMood != null) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { selectedGenreOrMood = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            com.example.myplayer.ui.screens.trending.OpenTuneGenreMoodDetailScreen(
+                genreTitle = selectedGenreOrMood!!,
+                innertubeApi = viewModel.innertubeApi,
+                currentPlayingVideoId = currentOnlineSong?.videoId ?: currentLocalSong?.videoId ?: currentLocalSong?.id,
+                isPlaying = isPlayingNow,
+                bottomPadding = 32.dp,
+                onBack = { selectedGenreOrMood = null },
+                onPlaySongs = { songs, startIndex ->
+                    val target = songs.getOrNull(startIndex) ?: songs.firstOrNull()
+                    if (target != null) {
+                        viewModel.playSongFromSearch(target, songs)
+                        selectedGenreOrMood = null
+                        onNavigateToNowPlaying()
+                    }
+                }
+            )
+        }
+    }
 
     // Show error snackbar
     val snackbarHostState = remember { SnackbarHostState() }
@@ -107,8 +138,13 @@ fun OnlineSearchScreen(
                 if (playlists.isEmpty()) {
                     Text("No playlists available. Create one first.")
                 } else {
+                    val orderedPlaylists = remember(playlists) {
+                        playlists.sortedWith(
+                            compareBy<PlaylistEntity> { it.sourceSortPriority() }.thenByDescending { it.createdAt }
+                        )
+                    }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(playlists, key = { it.id }) { playlist ->
+                        items(orderedPlaylists, key = { it.id }) { playlist ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -122,11 +158,18 @@ fun OnlineSearchScreen(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.QueueMusic, null, tint = ClayPrimary)
                                 Spacer(Modifier.width(16.dp))
-                                Text(
-                                    text = playlist.name,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = playlist.name,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = playlist.sourceDisplayLabel(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -154,8 +197,13 @@ fun OnlineSearchScreen(
                 if (playlists.isEmpty()) {
                     Text("No playlists available. Create one first.")
                 } else {
+                    val orderedPlaylists = remember(playlists) {
+                        playlists.sortedWith(
+                            compareBy<PlaylistEntity> { it.sourceSortPriority() }.thenByDescending { it.createdAt }
+                        )
+                    }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(playlists, key = { it.id }) { playlist ->
+                        items(orderedPlaylists, key = { it.id }) { playlist ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -170,11 +218,18 @@ fun OnlineSearchScreen(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.QueueMusic, null, tint = ClayPrimary)
                                 Spacer(Modifier.width(16.dp))
-                                Text(
-                                    text = playlist.name,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = playlist.name,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = playlist.sourceDisplayLabel(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -204,6 +259,7 @@ fun OnlineSearchScreen(
                 onDeleteHistorySong = { id -> viewModel.deletePlayedHistoryItem(id) },
                 onClearHistory = { viewModel.clearPlayedHistory() },
                 onSearchClick = { q -> viewModel.onSearch(q) },
+                onMoodGenreClick = { genreTitle -> selectedGenreOrMood = genreTitle },
                 onDeleteSearchClick = { q -> viewModel.deleteRecentSearch(q) },
                 bottomPadding = bottomPadding
             )
@@ -242,6 +298,7 @@ fun SearchHistorySection(
     onDeleteHistorySong: (String) -> Unit,
     onClearHistory: () -> Unit,
     onSearchClick: (String) -> Unit,
+    onMoodGenreClick: (String) -> Unit = onSearchClick,
     onDeleteSearchClick: (String) -> Unit,
     bottomPadding: Dp = 100.dp
 ) {
@@ -309,7 +366,7 @@ fun SearchHistorySection(
                         val mood = MYPLAYER_MOODS[idx]
                         MyPlayerMoodGenreCard(
                             item = mood,
-                            onClick = { onSearchClick(mood.title) },
+                            onClick = { onMoodGenreClick(mood.title) },
                             modifier = Modifier.width(160.dp)
                         )
                     }
@@ -334,7 +391,7 @@ fun SearchHistorySection(
                         val genre = MYPLAYER_GENRES[idx]
                         MyPlayerMoodGenreCard(
                             item = genre,
-                            onClick = { onSearchClick(genre.title) },
+                            onClick = { onMoodGenreClick(genre.title) },
                             modifier = Modifier.width(160.dp)
                         )
                     }
@@ -682,7 +739,11 @@ fun OnlineResultsList(
                     Spacer(Modifier.height(24.dp))
                     Text("Couldn't reach server", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.height(4.dp))
-                    Text(e.message ?: "Unknown error", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    Text(
+                        com.example.myplayer.playback.userErrorMessage("Check your internet connection and try again.", e),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
                     Spacer(Modifier.height(16.dp))
                     Button(onClick = { results.retry() }, colors = ButtonDefaults.buttonColors(containerColor = ClayPrimary)) { Text("Retry") }
                 }

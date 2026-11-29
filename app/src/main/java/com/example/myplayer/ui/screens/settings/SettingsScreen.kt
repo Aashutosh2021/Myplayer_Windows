@@ -157,6 +157,7 @@ fun SettingsScreen(
     val isYouTubeSyncing by viewModel.isYouTubeSyncing.collectAsStateWithLifecycle()
 
     var showYouTubeDialog by remember { mutableStateOf(false) }
+    var youtubeDialogInitialTab by remember { mutableIntStateOf(0) }
 
 
 
@@ -330,11 +331,17 @@ fun SettingsScreen(
 
             youtubeManager = viewModel.youtubeManager,
 
+            initialTab = youtubeDialogInitialTab,
+
             onDismiss = { showYouTubeDialog = false },
 
             onLoginSuccess = { info ->
 
-                showDialogText = "YouTube Music connected ($info)! Playlists & personalized recommendations synced into AI."
+                showDialogText = if (youtubeDialogInitialTab == 1) {
+                    "Imported YouTube playlist: $info!"
+                } else {
+                    "YouTube Music connected ($info)! Playlists & personalized recommendations synced into AI."
+                }
 
             }
 
@@ -472,7 +479,7 @@ fun SettingsScreen(
 
                 isLoadingDialog = false
 
-                showDialogText = "Error: ${state.error}"
+                showDialogText = com.example.myplayer.playback.userErrorMessage("Backup failed. Please try again.", state.error)
 
             }
 
@@ -508,7 +515,7 @@ fun SettingsScreen(
 
                 isLoadingDialog = false
 
-                showDialogText = "Error: ${state.error}"
+                showDialogText = com.example.myplayer.playback.userErrorMessage("Restore failed. Please check the backup file and try again.", state.error)
 
             }
 
@@ -1635,7 +1642,10 @@ fun SettingsScreen(
 
                         subtitle = "Sign in or paste a playlist link to import YouTube playlists & personalized recommendations",
 
-                        onClick = { showYouTubeDialog = true }
+                        onClick = {
+                            youtubeDialogInitialTab = 0
+                            showYouTubeDialog = true
+                        }
 
                     )
 
@@ -1683,7 +1693,10 @@ fun SettingsScreen(
 
                         subtitle = "Paste any YouTube or YouTube Music playlist URL to import tracks",
 
-                        onClick = { showYouTubeDialog = true }
+                        onClick = {
+                            youtubeDialogInitialTab = 1
+                            showYouTubeDialog = true
+                        }
 
                     )
 
@@ -1909,9 +1922,9 @@ fun SettingsScreen(
 
                                 App Version: ${com.example.myplayer.BuildConfig.VERSION_NAME} (${com.example.myplayer.BuildConfig.VERSION_CODE})
 
-                                Device: ${Build.MANUFACTURER} ${Build.MODEL}
+                                OS: ${System.getProperty("os.name") ?: "Windows"} ${System.getProperty("os.version") ?: ""} (${System.getProperty("os.arch") ?: "x64"})
 
-                                Android Version: Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})
+                                Java Runtime: ${System.getProperty("java.version") ?: "21"}
 
                             """.trimIndent()
 

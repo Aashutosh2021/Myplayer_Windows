@@ -283,13 +283,30 @@ class PlaybackSourceResolver @Inject constructor(
                 config?.mobileQuality ?: StreamQuality.MEDIUM
             }
 
-            val streamUrl = withContext(Dispatchers.IO) {
-                try {
-                    innertubeApi.getStreamUrl(videoId, targetQuality = targetQuality, forceRefresh = forceRefresh)
-                } catch (e: Exception) {
-                    Log.e("PlaybackSourceResolver", "Failed to resolve stream URL for $videoId", e)
-                    null
+            val retryDelaysMs = longArrayOf(0L, 1_200L, 2_500L)
+            var streamUrl: String? = null
+            for (attempt in retryDelaysMs.indices) {
+                val backoff = retryDelaysMs[attempt]
+                if (backoff > 0L) {
+                    kotlinx.coroutines.delay(backoff)
+                    if (!isNetworkAvailable()) break
                 }
+                val attemptForceRefresh = forceRefresh || attempt > 0
+                streamUrl = withContext(Dispatchers.IO) {
+                    try {
+                        innertubeApi.getStreamUrl(
+                            videoId,
+                            targetQuality = targetQuality,
+                            forceRefresh = attemptForceRefresh
+                        )
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w("PlaybackSourceResolver", "Attempt ${attempt + 1}/${retryDelaysMs.size} failed for $videoId: ${e.message}")
+                        null
+                    }
+                }
+                if (!streamUrl.isNullOrBlank()) break
             }
 
             if (!streamUrl.isNullOrBlank()) {

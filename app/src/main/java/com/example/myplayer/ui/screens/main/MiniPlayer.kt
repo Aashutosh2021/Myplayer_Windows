@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +42,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -135,6 +138,8 @@ fun MiniPlayer(
                 }
         ) {
             val cardShape = RoundedCornerShape(16.dp)
+            val cardInteraction = remember { MutableInteractionSource() }
+            val isCardHovered by cardInteraction.collectIsHoveredAsState()
 
             // 1. Main Purple-Magenta Gradient Card (shifted down by 9.dp so compact artwork overhangs top-left)
             Column(
@@ -148,8 +153,13 @@ fun MiniPlayer(
                             colors = listOf(MiniPurpleStart, MiniPurpleMid, MiniMagentaEnd)
                         )
                     )
+                    .then(
+                        if (isCardHovered) Modifier.background(Color.White.copy(alpha = 0.06f))
+                        else Modifier
+                    )
+                    .pointerHoverIcon(PointerIcon.Hand)
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = cardInteraction,
                         indication = null,
                         onClick = onPlayerClick
                     )
@@ -298,45 +308,68 @@ fun MiniPlayer(
                     // Right Half: Heart | Previous | Solid White Circle Play/Pause | Next | Repeat
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         // 1. Favorite Heart
-                        Icon(
-                            imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                            contentDescription = "Favorite",
-                            tint = Color.White,
-                            modifier = Modifier
-                                .size(15.dp)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = { mainViewModel.toggleFavorite() }
-                                )
-                        )
-
-                        // 2. Skip Previous
-                        Icon(
-                            imageVector = Icons.Filled.SkipPrevious,
-                            contentDescription = "Previous",
-                            tint = Color.White,
-                            modifier = Modifier
-                                .size(19.dp)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = onPreviousClick
-                                )
-                        )
-
-                        // 3. Center Solid White Circle Play/Pause Button with Purple Icon
+                        val favInteraction = remember { MutableInteractionSource() }
+                        val isFavHovered by favInteraction.collectIsHoveredAsState()
                         Box(
                             modifier = Modifier
-                                .size(25.dp)
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(if (isFavHovered) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+                                .pointerHoverIcon(PointerIcon.Hand)
+                                .clickable(
+                                    interactionSource = favInteraction,
+                                    indication = null,
+                                    onClick = { mainViewModel.toggleFavorite() }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                contentDescription = "Favorite",
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+
+                        // 2. Skip Previous
+                        val prevInteraction = remember { MutableInteractionSource() }
+                        val isPrevHovered by prevInteraction.collectIsHoveredAsState()
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(if (isPrevHovered) Color.White.copy(alpha = 0.18f) else Color.Transparent)
+                                .pointerHoverIcon(PointerIcon.Hand)
+                                .clickable(
+                                    interactionSource = prevInteraction,
+                                    indication = null,
+                                    onClick = onPreviousClick
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SkipPrevious,
+                                contentDescription = "Previous",
+                                tint = Color.White,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+
+                        // 3. Center Solid White Circle Play/Pause Button with Purple Icon
+                        val playInteraction = remember { MutableInteractionSource() }
+                        val isPlayHovered by playInteraction.collectIsHoveredAsState()
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
                                 .shadow(3.dp, CircleShape)
                                 .clip(CircleShape)
-                                .background(Color.White)
+                                .background(if (isPlayHovered) Color(0xFFF3E8FF) else Color.White)
+                                .pointerHoverIcon(PointerIcon.Hand)
                                 .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
+                                    interactionSource = playInteraction,
                                     indication = null,
                                     onClick = onPlayPauseClick
                                 ),
@@ -351,18 +384,28 @@ fun MiniPlayer(
                         }
 
                         // 4. Skip Next
-                        Icon(
-                            imageVector = Icons.Filled.SkipNext,
-                            contentDescription = "Next",
-                            tint = Color.White,
+                        val nextInteraction = remember { MutableInteractionSource() }
+                        val isNextHovered by nextInteraction.collectIsHoveredAsState()
+                        Box(
                             modifier = Modifier
-                                .size(19.dp)
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(if (isNextHovered) Color.White.copy(alpha = 0.18f) else Color.Transparent)
+                                .pointerHoverIcon(PointerIcon.Hand)
                                 .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
+                                    interactionSource = nextInteraction,
                                     indication = null,
                                     onClick = onNextClick
-                                )
-                        )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SkipNext,
+                                contentDescription = "Next",
+                                tint = Color.White,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
 
                         // 5. Repeat Mode
                         val repeatIcon = if (repeatMode == Player.REPEAT_MODE_ONE) {
@@ -370,18 +413,28 @@ fun MiniPlayer(
                         } else {
                             Icons.Filled.Repeat
                         }
-                        Icon(
-                            imageVector = repeatIcon,
-                            contentDescription = "Repeat",
-                            tint = if (repeatMode != Player.REPEAT_MODE_OFF) Color.White else Color.White.copy(alpha = 0.78f),
+                        val repeatInteraction = remember { MutableInteractionSource() }
+                        val isRepeatHovered by repeatInteraction.collectIsHoveredAsState()
+                        Box(
                             modifier = Modifier
-                                .size(15.dp)
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(if (isRepeatHovered) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+                                .pointerHoverIcon(PointerIcon.Hand)
                                 .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
+                                    interactionSource = repeatInteraction,
                                     indication = null,
                                     onClick = { mainViewModel.cycleRepeatMode() }
-                                )
-                        )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = repeatIcon,
+                                contentDescription = "Repeat",
+                                tint = if (repeatMode != Player.REPEAT_MODE_OFF) Color.White else Color.White.copy(alpha = 0.78f),
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                     }
                 }
             }

@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.example.myplayer.data.online.InnertubeApi
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -46,6 +47,10 @@ fun SearchScreen(
     val query by onlineViewModel.query.collectAsStateWithLifecycle()
     val clipboardManager = LocalClipboardManager.current
     var clipboardLink by remember { mutableStateOf<String?>(null) }
+    val shortcutState = com.example.myplayer.ui.screens.main.LocalDesktopShortcutState.current
+    DisposableEffect(shortcutState) {
+        onDispose { shortcutState?.isTextFieldFocused = false }
+    }
 
     LaunchedEffect(Unit) {
         try {
@@ -110,6 +115,7 @@ fun SearchScreen(
                     onValueChange = onlineViewModel::onQueryChange,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onFocusChanged { shortcutState?.isTextFieldFocused = it.isFocused }
                         .padding(horizontal = 3.dp, vertical = 1.5.dp),
                     placeholder = {
                         Text(

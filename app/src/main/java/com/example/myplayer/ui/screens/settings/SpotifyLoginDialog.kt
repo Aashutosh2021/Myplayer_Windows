@@ -84,16 +84,23 @@ fun SpotifyLoginDialog(
                     }
                     .onFailure { err ->
                         statusText = null
-                        loginError = err.message ?: "Unknown login error"
+                        val userMsg = com.example.myplayer.playback.userErrorMessage(
+                            "Couldn't sign in to Spotify. Please check your cookie and try again.",
+                            err
+                        )
+                        loginError = userMsg
                         Toast.makeText(
                             context,
-                            "Login error: ${err.message ?: "Unknown"}",
+                            userMsg,
                             Toast.LENGTH_SHORT
                         ).show()
                     }
             } catch (e: Exception) {
                 statusText = null
-                loginError = e.message ?: "Unknown login error"
+                loginError = com.example.myplayer.playback.userErrorMessage(
+                    "Couldn't sign in to Spotify. Please check your cookie and try again.",
+                    e
+                )
             } finally {
                 tokenFetchStarted.set(false)
             }

@@ -46,29 +46,24 @@ object WhatsNewRepository {
 
     fun getCurrentFeatures(): List<WhatsNewFeature> = listOf(
         WhatsNewFeature(
-            icon = Icons.Filled.Explore,
-            title = "Explore Genres + 50% Taste Mix",
-            description = "Tap any Mood or Genre card in Search or Hotlist to browse full multi-section YouTube Music shelves blended 50/50 with your listening taste."
+            icon = Icons.Filled.LibraryMusic,
+            title = "MyPlayer Library UI Redesign & Replay Dialog",
+            description = "Redesigned Library screen matching Android with Experience cards, 2-column shortcuts, separated Custom/YouTube/Spotify playlist carousels, and Replay stats."
         ),
         WhatsNewFeature(
             icon = Icons.Filled.QueueMusic,
-            title = "Separated Normal, YouTube & Spotify Playlists",
-            description = "Your custom playlists stay cleanly separated from synced YouTube Music and Spotify playlists, with source filter chips and a YouTube Music-only sync filter."
+            title = "Separated Playlist Sources & YTM-Only Filter",
+            description = "Database backfill & migration keep your normal playlists safe alongside separate YouTube Music and Spotify playlists, filtering non-music video playlists."
         ),
         WhatsNewFeature(
             icon = Icons.Filled.Keyboard,
-            title = "Desktop Keyboard Shortcuts & Hover Controls",
-            description = "Control playback with Ctrl+Space/Arrows/M/F and Escape, mouse-wheel volume scrolling, hover highlights, and Previous/Next MiniPlayer buttons."
+            title = "Desktop Shortcuts, Hover UX & Signal Path Inspector",
+            description = "Full Ctrl+Space/Arrows/M/F & Escape shortcuts, mouse-wheel volume, hover states, MiniPlayer Prev/Next buttons, and the Signal Path Inspector."
         ),
         WhatsNewFeature(
             icon = Icons.Filled.GraphicEq,
-            title = "Direct Manual Skips & Stream Renewal",
-            description = "Manual Next/Previous skips and track switches stay instant without overlap, with automatic HTTP 403/410 stream URL renewal and 429 Retry-After backoff."
-        ),
-        WhatsNewFeature(
-            icon = Icons.Filled.Lyrics,
-            title = "Offline Artwork & Companion Lyrics",
-            description = "Offline downloads and device exports preserve album artwork and .lrc lyrics locally, plus the upgraded Desktop Signal Path Inspector."
+            title = "Stream Renewal & 429 Backoff + Notifications Fix",
+            description = "Automatic HTTP 403/410 stream URL renewal and 429 Retry-After backoff in DesktopChunkStreamProxy, plus ordered notification delivery without 429 storms."
         )
     )
 }

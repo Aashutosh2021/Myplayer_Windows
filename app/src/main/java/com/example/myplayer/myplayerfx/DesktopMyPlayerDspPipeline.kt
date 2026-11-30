@@ -101,7 +101,8 @@ object DesktopMyPlayerDspPipeline {
     ): List<AudioProcessor> = buildList {
         if (master != null) add(master)
         val fxService = audioFx ?: return@buildList
-        if (surroundSpatial != null) { add(surroundSpatial) } else { add(SpatialAudioProcessor(fxService)) }
+        if (surroundSpatial != null) add(surroundSpatial)
+        add(SpatialAudioProcessor(fxService))
         add(ReverbAudioProcessor(fxService))
         add(LoudnessAudioProcessor(fxService))
     }

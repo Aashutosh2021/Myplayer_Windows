@@ -18286,7 +18286,18 @@ fun MyPlayerAudioFxScreen(
 
 
 
-    var selectedReverbPreset by remember { mutableStateOf(MyPlayerReverbPreset.ROOM) }
+    var selectedReverbPreset by remember {
+        mutableStateOf(
+            MyPlayerReverbPreset.entries.firstOrNull {
+                it.label.equals(myplayerState.reverbPreset, ignoreCase = true)
+            } ?: MyPlayerReverbPreset.ROOM
+        )
+    }
+    LaunchedEffect(myplayerState.reverbPreset) {
+        MyPlayerReverbPreset.entries.firstOrNull {
+            it.label.equals(myplayerState.reverbPreset, ignoreCase = true)
+        }?.let { selectedReverbPreset = it }
+    }
 
 
 

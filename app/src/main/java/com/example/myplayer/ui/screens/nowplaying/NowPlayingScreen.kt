@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -108,6 +109,9 @@ fun NowPlayingScreen(
     audioQuality: AudioQualityInfo = AudioQualityInfo(),
     automixTelemetry: com.example.myplayer.playback.automix.AutoMixTelemetry = com.example.myplayer.playback.automix.AutoMixTelemetry(),
     lyricsViewModel: LyricsViewModel = hiltViewModel(),
+    queue: List<com.example.myplayer.data.local.entity.SongEntity>? = null,
+    onPlayQueueIndex: ((Int) -> Unit)? = null,
+    mainViewModel: com.example.myplayer.ui.screens.main.MainViewModel = hiltViewModel(),
     sideTracks: List<SideTrackItem> = emptyList(),
     sideTrackTitle: String = "Recommended",
     playbackContext: PlaybackSourceContext = PlaybackSourceContext.RECOMMENDED,
@@ -131,18 +135,24 @@ fun NowPlayingScreen(
     var showContextDropdown by remember { mutableStateOf(false) }
     var showAddToPlaylistDialog by remember { mutableStateOf(false) }
     var showLyricsView by remember { mutableStateOf(false) }
+    var showQueueSheet by remember { mutableStateOf(false) }
+    val vmQueue by mainViewModel.playbackQueue.collectAsStateWithLifecycle()
+    val effectiveQueue = queue ?: vmQueue
+    val effectivePlayQueueIndex: (Int) -> Unit = onPlayQueueIndex ?: { mainViewModel.playQueueIndex(it) }
     var selectedSideTrackForPlaylist by remember { mutableStateOf<SideTrackItem?>(null) }
     var lastNonZeroVolume by remember { mutableFloatStateOf(if (playerVolume > 0f) playerVolume else 1.0f) }
 
     val shortcutState = com.example.myplayer.ui.screens.main.LocalDesktopShortcutState.current
     val hasAnyNowPlayingModal = showSleepTimer || showRemoveConfirm || showQualityDetails ||
-        showAutoMixPopup || showCustomLyricsDialog || showMoreSheet || showContextDropdown || showAddToPlaylistDialog
+        showAutoMixPopup || showCustomLyricsDialog || showMoreSheet || showContextDropdown ||
+        showAddToPlaylistDialog || showQueueSheet
     LaunchedEffect(shortcutState, hasAnyNowPlayingModal) {
         shortcutState?.hasNowPlayingModal = hasAnyNowPlayingModal
     }
     DisposableEffect(shortcutState) {
         shortcutState?.onNowPlayingEscape = {
             when {
+                showQueueSheet -> { showQueueSheet = false; true }
                 showAddToPlaylistDialog -> { showAddToPlaylistDialog = false; selectedSideTrackForPlaylist = null; true }
                 showCustomLyricsDialog -> { showCustomLyricsDialog = false; true }
                 showAutoMixPopup -> { showAutoMixPopup = false; true }
@@ -297,6 +307,194 @@ fun NowPlayingScreen(
                 selectedSideTrackForPlaylist = null
             }
         )
+    }
+
+    if (showQueueSheet) {
+        val currentIdx = remember(effectiveQueue, title, artist) {
+            val idx = effectiveQueue.indexOfFirst {
+                it.title.equals(title.orEmpty(), ignoreCase = true) &&
+                    (artist.isNullOrBlank() || it.artist.equals(artist, ignoreCase = true))
+            }
+            if (idx >= 0) idx else -1
+        }
+        ModalBottomSheet(
+            onDismissRequest = { showQueueSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Color(0xFF141416),
+            contentColor = Color.White
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 28.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Up Next",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = if (effectiveQueue.isEmpty()) "Queue is empty" else "${effectiveQueue.size} songs in queue",
+                            fontSize = 12.sp,
+                            color = Color(0xFF9E9EA4)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = isShuffleOn,
+                            onClick = onToggleShuffle,
+                            label = { Text("Shuffle", fontSize = 12.sp) },
+                            leadingIcon = {
+                                Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = Color(0xFF1E1E22),
+                                labelColor = Color.White,
+                                iconColor = Color.White,
+                                selectedContainerColor = Color.White,
+                                selectedLabelColor = Color.Black,
+                                selectedLeadingIconColor = Color.Black
+                            )
+                        )
+                        FilterChip(
+                            selected = repeatMode != Player.REPEAT_MODE_OFF,
+                            onClick = onCycleRepeatMode,
+                            label = {
+                                Text(
+                                    when (repeatMode) {
+                                        Player.REPEAT_MODE_ONE -> "Repeat 1"
+                                        Player.REPEAT_MODE_ALL -> "Repeat"
+                                        else -> "Repeat"
+                                    },
+                                    fontSize = 12.sp
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = Color(0xFF1E1E22),
+                                labelColor = Color.White,
+                                iconColor = Color.White,
+                                selectedContainerColor = Color.White,
+                                selectedLabelColor = Color.Black,
+                                selectedLeadingIconColor = Color.Black
+                            )
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = Color(0xFF26262A))
+                Spacer(Modifier.height(8.dp))
+
+                if (effectiveQueue.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Play a playlist, album, or radio to see upcoming songs",
+                            color = Color(0xFF9E9EA4),
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 420.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        itemsIndexed(effectiveQueue, key = { idx, item -> "${idx}_${item.id}" }) { index, song ->
+                            val isCurrent = index == currentIdx
+                            val isUpNext = currentIdx >= 0 && index == currentIdx + 1
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (isCurrent) Color(0xFF242429) else Color.Transparent)
+                                    .clickable {
+                                        effectivePlayQueueIndex(index)
+                                        showQueueSheet = false
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AlbumArtImage(
+                                    uri = song.albumArt,
+                                    contentDescription = song.title,
+                                    title = song.title,
+                                    artist = song.artist,
+                                    size = 44.dp,
+                                    cornerRadius = 10.dp
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = song.title,
+                                        color = Color.White,
+                                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = song.artist,
+                                        color = Color(0xFF9E9EA4),
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (isCurrent) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color.White
+                                    ) {
+                                        Text(
+                                            text = "Playing",
+                                            color = Color.Black,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                } else if (isUpNext) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color(0xFF26262A)
+                                    ) {
+                                        Text(
+                                            text = "Next",
+                                            color = Color.White,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // ── ALWAYS 2-PANE HALF-SCREEN SPLIT ON WINDOWS FOR ALL 6 PLAYER STYLES ──
@@ -693,7 +891,8 @@ fun NowPlayingScreen(
                             audioQuality = audioQuality,
                             automixTelemetry = automixTelemetry,
                             lyricsViewModel = lyricsViewModel,
-                            onOpenCustomizeStyles = onOpenCustomizeStyles
+                            onOpenCustomizeStyles = onOpenCustomizeStyles,
+                            onOpenQueue = { showQueueSheet = true }
                         )
                     }
                 } else {
@@ -792,6 +991,15 @@ fun NowPlayingScreen(
                                     )
                                 }
 
+                                IconButton(onClick = { showQueueSheet = true }) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.QueueMusic,
+                                        contentDescription = "Up Next / Queue",
+                                        tint = textSecondary,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+
                                 Box {
                                     IconButton(onClick = { showMoreSheet = true }) {
                                         Icon(
@@ -808,6 +1016,22 @@ fun NowPlayingScreen(
                                             onDismissRequest = { showMoreSheet = false },
                                             modifier = Modifier.background(surfaceCard)
                                         ) {
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        if (effectiveQueue.isNotEmpty()) "Up Next / Queue (${effectiveQueue.size})" else "Up Next / Queue",
+                                                        color = textPrimary
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        Icons.AutoMirrored.Filled.QueueMusic,
+                                                        null,
+                                                        tint = textPrimary
+                                                    )
+                                                },
+                                                onClick = { showMoreSheet = false; showQueueSheet = true }
+                                            )
                                             if (hasSong && canDownload) {
                                                 DropdownMenuItem(
                                                     text = {

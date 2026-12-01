@@ -13,7 +13,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.myplayer.data.online.InnertubeApi
 import androidx.compose.runtime.*
@@ -46,6 +50,7 @@ fun SearchScreen(
 ) {
     val query by onlineViewModel.query.collectAsStateWithLifecycle()
     val clipboardManager = LocalClipboardManager.current
+    val focusManager = LocalFocusManager.current
     var clipboardLink by remember { mutableStateOf<String?>(null) }
     val shortcutState = com.example.myplayer.ui.screens.main.LocalDesktopShortcutState.current
     DisposableEffect(shortcutState) {
@@ -150,6 +155,15 @@ fun SearchScreen(
                         }
                     },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            if (query.isNotBlank()) {
+                                onlineViewModel.onSearch(query)
+                            }
+                            focusManager.clearFocus()
+                        }
+                    ),
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = Color.Transparent,
                         unfocusedContainerColor = Color.Transparent,

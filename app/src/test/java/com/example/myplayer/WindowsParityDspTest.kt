@@ -4,14 +4,17 @@ import android.content.Context
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import com.example.myplayer.data.local.entity.PlaylistTransitionEntity
+import com.example.myplayer.data.preferences.AudioPlaybackState
 import com.example.myplayer.mixit.MixItPlanner
 import com.example.myplayer.myplayerfx.AudioFxService
 import com.example.myplayer.myplayerfx.EightDSettings
 import com.example.myplayer.myplayerfx.audio.EightDAudioProcessor
 import com.example.myplayer.myplayerfx.audio.EightDParams
+import com.example.myplayer.myplayerfx.audio.Multiband8d16dAudioProcessor
 import com.example.myplayer.myplayerfx.audio.SpatialImager8dParams
 import com.example.myplayer.myplayerfx.audio.SpatialOrbitMode
 import com.example.myplayer.playback.AudioHeaderInspector
+import com.example.myplayer.playback.DesktopAudioBackend
 import com.example.myplayer.playback.LosslessStreamResolver
 import com.example.myplayer.playback.automix.AutoMixCamelotClassifier
 import com.example.myplayer.playback.automix.CrossmixPlanner
@@ -21,6 +24,7 @@ import com.example.myplayer.playback.automix.CrossmixTrackInput
 import com.example.myplayer.playback.automix.HarmonicCompatibilityTier
 import com.example.myplayer.playback.automix.TrackAnalysis
 import com.example.myplayer.playback.automix.Vibe
+import com.example.myplayer.playback.dsp.MasterAudioDspProcessor
 import com.example.myplayer.playback.dsp.MyPlayerCrossmixAudioProcessor
 import com.example.myplayer.playback.dsp.MyPlayerCrossmixRole
 import com.example.myplayer.playback.dsp.MyPlayerCrossmixStyle
@@ -278,6 +282,187 @@ class WindowsParityDspTest {
             panDiff = maxOf(panDiff, abs(l - r))
         }
         assertTrue(panDiff > 100)
+    }
+
+    @Test
+    fun `16d multiband split preserves midWidth stereo image when imagerEnabled is true`() {
+        val frames = 4096
+        val input = ByteBuffer.allocateDirect(frames * 4).order(ByteOrder.nativeOrder())
+        for (i in 0 until frames) {
+            val s = (sin(2.0 * PI * 1000.0 * i / 48_000.0) * 10000.0).toInt().toShort()
+            input.putShort(s)
+            input.putShort((-s).toShort())
+        }
+
+        fun runMode16d(imagerEnabled: Boolean, midWidth: Float = 1f): Int {
+            val fx = AudioFxService()
+            fx.imager8d = SpatialImager8dParams(
+                orbitMode = SpatialOrbitMode.MODE_16D,
+                orbitDepth = 0f,
+                imagerEnabled = imagerEnabled,
+                lowWidth = 1f,
+                midWidth = midWidth,
+                highWidth = 1f,
+            )
+            val proc = Multiband8d16dAudioProcessor(fx)
+            proc.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+            proc.flush()
+            input.rewind()
+            proc.queueInput(input)
+            val out = proc.getOutput().order(ByteOrder.nativeOrder())
+            var maxSide = 0
+            for (i in 0 until frames) {
+                val l = out.getShort().toInt()
+                val r = out.getShort().toInt()
+                if (i >= frames - 512) {
+                    maxSide = maxOf(maxSide, abs(l - r))
+                }
+            }
+            return maxSide
+        }
+
+        val sideWithImager = runMode16d(imagerEnabled = true, midWidth = 1f)
+        val sideWithoutImager = runMode16d(imagerEnabled = false, midWidth = 1f)
+        val sideMonoMid = runMode16d(imagerEnabled = true, midWidth = 0f)
+        // With imagerEnabled=false, (midL - midR) * 0.35f yields 0.70x stereo width; imagerEnabled=true preserves 1.0x (~1.42x of 0.70x)
+        assertTrue("Expected imagerEnabled=true ($sideWithImager) to preserve 1.0x stereo width over 0.70x ($sideWithoutImager)", sideWithImager > (sideWithoutImager * 1.35).toInt())
+        assertTrue("Expected midWidth=0 ($sideMonoMid) to collapse mid-band side energy vs ($sideWithImager)", sideMonoMid < sideWithImager / 4)
+    }
+
+    @Test
+    fun `master dsp auto headroom prevents positive eq boost from clipping`() {
+        val dsp = MasterAudioDspProcessor()
+        dsp.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        dsp.flush()
+
+        // Single 15-band +12 dB peak at 1 kHz (index 8) with auto-headroom (-12 dB) -> 0 dB net gain (no +1 dB boost)
+        dsp.updateState(
+            AudioPlaybackState(
+                eqEnabled = true,
+                eqBandGains = List(15) { if (it == 8) 12f else 0f }
+            )
+        )
+
+        val frames = 2048
+        val input = ByteBuffer.allocateDirect(frames * 4).order(ByteOrder.nativeOrder())
+        for (i in 0 until frames) {
+            val s = (sin(2.0 * PI * 1000.0 * i / 48_000.0) * 24000.0).toInt().toShort()
+            input.putShort(s)
+            input.putShort(s)
+        }
+        input.rewind()
+        dsp.queueInput(input)
+        val out = dsp.getOutput().order(ByteOrder.nativeOrder())
+        var maxPeak = 0
+        for (i in 0 until frames) {
+            val l = abs(out.getShort().toInt())
+            val r = abs(out.getShort().toInt())
+            if (i >= frames - 512) {
+                maxPeak = maxOf(maxPeak, l, r)
+            }
+        }
+        assertTrue("Expected unity peak <= 24800, got $maxPeak", maxPeak <= 24_800)
+        assertTrue("Expected signal preserved >= 23000, got $maxPeak", maxPeak >= 23_000)
+
+        // Also verify 10-band autoPreamp reduces output peak compared to autoPreamp=false (below soft-limiter threshold)
+        val quietInput = ByteBuffer.allocateDirect(frames * 4).order(ByteOrder.nativeOrder())
+        for (i in 0 until frames) {
+            val s = (sin(2.0 * PI * 1000.0 * i / 48_000.0) * 8000.0).toInt().toShort()
+            quietInput.putShort(s)
+            quietInput.putShort(s)
+        }
+        dsp.updateState(AudioPlaybackState(eqEnabled = false))
+        val gains10 = FloatArray(10) { if (it == 5) 6f else 0f }
+        dsp.updateFromAudioLab10Band(enabled = true, gains10 = gains10, preampDb = 0f, autoPreamp = true)
+        quietInput.rewind()
+        dsp.queueInput(quietInput)
+        val autoOut = dsp.getOutput().order(ByteOrder.nativeOrder())
+        var autoPeak = 0
+        for (i in 0 until frames) {
+            val l = abs(autoOut.getShort().toInt())
+            if (i >= frames - 512) autoPeak = maxOf(autoPeak, l)
+        }
+
+        dsp.updateFromAudioLab10Band(enabled = true, gains10 = gains10, preampDb = 0f, autoPreamp = false)
+        quietInput.rewind()
+        dsp.queueInput(quietInput)
+        val manualOut = dsp.getOutput().order(ByteOrder.nativeOrder())
+        var manualPeak = 0
+        for (i in 0 until frames) {
+            val l = abs(manualOut.getShort().toInt())
+            if (i >= frames - 512) manualPeak = maxOf(manualPeak, l)
+        }
+        assertTrue("Expected autoPreamp=true peak ($autoPeak) < autoPreamp=false peak ($manualPeak)", autoPeak < (manualPeak * 0.6).toInt())
+    }
+
+    @Test
+    fun `desktop audio backend targets 96 kHz for online streams in bit-perfect mode`() {
+        assertTrue(DesktopAudioBackend.isOnlineUri("https://example.com/audio.webm"))
+        assertTrue(DesktopAudioBackend.isOnlineUri("http://example.com/audio.m4a"))
+        assertTrue(DesktopAudioBackend.isOnlineUri("online://abc12345678"))
+        assertFalse(DesktopAudioBackend.isOnlineUri("C:\\Music\\track.flac"))
+
+        // Online < 96 kHz -> 96 kHz when device supports 96 kHz
+        assertEquals(
+            96_000,
+            DesktopAudioBackend.resolveTargetSampleRateHz(
+                inputSampleRateHz = 48_000,
+                isOnline = true,
+                wantsBitPerfect = true,
+                lineSupportCheck = { it == 96_000 || it == 48_000 }
+            )
+        )
+        assertEquals(
+            96_000,
+            DesktopAudioBackend.resolveTargetSampleRateHz(
+                inputSampleRateHz = 44_100,
+                isOnline = true,
+                wantsBitPerfect = true,
+                lineSupportCheck = { it == 96_000 || it == 44_100 }
+            )
+        )
+
+        // Fallback when 96 kHz not supported
+        assertEquals(
+            44_100,
+            DesktopAudioBackend.resolveTargetSampleRateHz(
+                inputSampleRateHz = 44_100,
+                isOnline = true,
+                wantsBitPerfect = true,
+                lineSupportCheck = { it == 44_100 || it == 48_000 }
+            )
+        )
+
+        // Local lossless stays bit-exact at native rate
+        assertEquals(
+            44_100,
+            DesktopAudioBackend.resolveTargetSampleRateHz(
+                inputSampleRateHz = 44_100,
+                isOnline = false,
+                wantsBitPerfect = true,
+                lineSupportCheck = { true }
+            )
+        )
+        assertEquals(
+            192_000,
+            DesktopAudioBackend.resolveTargetSampleRateHz(
+                inputSampleRateHz = 192_000,
+                isOnline = false,
+                wantsBitPerfect = true,
+                lineSupportCheck = { true }
+            )
+        )
+
+        // Bit-perfect off -> 48 kHz default callback rate
+        assertEquals(
+            48_000,
+            DesktopAudioBackend.resolveTargetSampleRateHz(
+                inputSampleRateHz = 96_000,
+                isOnline = true,
+                wantsBitPerfect = false,
+                lineSupportCheck = { true }
+            )
+        )
     }
 
     private fun syntheticTrackAnalysis(bpm: Float, key: String, durationMs: Long): TrackAnalysis {

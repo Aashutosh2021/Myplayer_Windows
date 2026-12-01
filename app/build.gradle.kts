@@ -102,45 +102,80 @@ compose.desktop {
 tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
     iconFile.set(project.file("icons/MyPlayer.ico"))
     val winResDir = project.file("package-resources/windows")
-    if (winResDir.exists()) {
-        // Ensure MyPlayer.ico is present inside package-resources/windows
-        val ico = project.file("icons/MyPlayer.ico")
-        if (ico.exists()) {
-            runCatching { ico.copyTo(File(winResDir, "MyPlayer.ico"), overwrite = true) }
-        }
-        // Bind resourceDir property if exposed on AbstractJPackageTask, otherwise pass single --resource-dir
-        var boundViaProperty = false
+    val icoFile = project.file("icons/MyPlayer.ico")
+    val argsFile = project.layout.buildDirectory.file("compose/tmp/${name}.args.txt").get().asFile
+    val javaHomeProp = javaHome
+    val appProjectDir = project.projectDir
+    val taskName = name
+    val isPackageInstaller = taskName.equals("packageExe", ignoreCase = true) || taskName.equals("packageMsi", ignoreCase = true)
+    val binariesBase = project.layout.buildDirectory.dir("compose/binaries/main").get().asFile
+    val wixDirProp = wixToolsetDir
+
+    doFirst {
+        // Stop lingering app or installer binaries and wait for handles to release before jpackage cleans binaries/.
+        var killedAny = false
         runCatching {
-            val getter = this.javaClass.methods.firstOrNull { it.name == "getResourceDir" && it.parameterCount == 0 }
-            val prop = getter?.invoke(this) as? org.gradle.api.file.DirectoryProperty
-            if (prop != null) {
-                prop.set(winResDir)
-                boundViaProperty = true
+            ProcessHandle.allProcesses().forEach { ph ->
+                val cmd = ph.info().command().orElse("")
+                if (cmd.startsWith(binariesBase.absolutePath, ignoreCase = true) ||
+                    cmd.endsWith("\\MyPlayer.exe", ignoreCase = true)
+                ) {
+                    if (ph.destroyForcibly()) {
+                        killedAny = true
+                        var waited = 0
+                        while (ph.isAlive && waited < 30) {
+                            Thread.sleep(100)
+                            waited++
+                        }
+                    }
+                }
             }
         }
-        if (!boundViaProperty) {
-            freeArgs.addAll("--resource-dir", winResDir.absolutePath)
+        if (killedAny) Thread.sleep(300)
+        if (winResDir.exists() && icoFile.exists()) {
+            runCatching { icoFile.copyTo(File(winResDir, "MyPlayer.ico"), overwrite = true) }
         }
     }
-}
 
-tasks.matching { it.name.contains("package", ignoreCase = true) || it.name.contains("Distributable", ignoreCase = true) }.configureEach {
-    doFirst {
-        val winResDir = file("package-resources/windows")
-        winResDir.mkdirs()
-        val ico = file("icons/MyPlayer.ico")
-        if (ico.exists()) {
-            ico.copyTo(File(winResDir, "MyPlayer.ico"), overwrite = true)
-        }
-        val resDir = project.layout.buildDirectory.dir("compose/tmp/resources").get().asFile
-        resDir.mkdirs()
-        winResDir.listFiles()?.forEach { f ->
-            f.copyTo(File(resDir, f.name), overwrite = true)
-        }
-        val taskResDir = project.layout.buildDirectory.dir("compose/tmp/${name}/resources").get().asFile
-        taskResDir.mkdirs()
-        winResDir.listFiles()?.forEach { f ->
-            f.copyTo(File(taskResDir, f.name), overwrite = true)
+    if (isPackageInstaller && winResDir.exists()) {
+        doLast {
+            // Compose clears compose/tmp/resources during AbstractJPackageTask execution and appends it last.
+            // Rewrite the generated args file to point --resource-dir at package-resources/windows so custom main.wxs is applied.
+            if (!argsFile.exists()) return@doLast
+            val lines = argsFile.readLines(Charsets.UTF_8)
+            val patched = mutableListOf<String>()
+            val quotedWinRes = "\"${winResDir.absolutePath.replace("\\", "\\\\")}\""
+            var i = 0
+            while (i < lines.size) {
+                if (lines[i].trim() == "--resource-dir" && i + 1 < lines.size) {
+                    patched.add("--resource-dir")
+                    patched.add(quotedWinRes)
+                    i += 2
+                } else {
+                    patched.add(lines[i])
+                    i += 1
+                }
+            }
+            argsFile.writeText(patched.joinToString(System.lineSeparator()), Charsets.UTF_8)
+
+            val outSub = if (taskName.equals("packageExe", ignoreCase = true)) "exe" else "msi"
+            File(binariesBase, outSub).listFiles()?.forEach { it.delete() }
+
+            val resolvedJdk = javaHomeProp.orNull?.takeIf { it.isNotBlank() } ?: System.getProperty("java.home")
+            val jpackageExe = File(resolvedJdk, "bin/jpackage.exe").absolutePath
+            val pb = ProcessBuilder(jpackageExe, "@${argsFile.absolutePath}")
+                .directory(appProjectDir)
+                .redirectErrorStream(true)
+            wixDirProp.orNull?.asFile?.let { wixDir ->
+                val curPath = pb.environment()["PATH"] ?: pb.environment()["Path"] ?: System.getenv("PATH") ?: ""
+                pb.environment()["PATH"] = "${wixDir.absolutePath}${File.pathSeparator}$curPath"
+            }
+            val proc = pb.start()
+            val procOut = proc.inputStream.bufferedReader().readText()
+            val exitCode = proc.waitFor()
+            if (exitCode != 0) {
+                throw GradleException("jpackage custom resource repack failed for $taskName (exit $exitCode):\n$procOut")
+            }
         }
     }
 }

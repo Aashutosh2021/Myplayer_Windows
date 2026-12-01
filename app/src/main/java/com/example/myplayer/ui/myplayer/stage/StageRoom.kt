@@ -76,6 +76,7 @@ internal fun StageRoom(
     levels: FloatArray,
     isPlaying: () -> Boolean,
     onAdd: () -> Unit,
+    onReset: () -> Unit = {},
     modifier: Modifier = Modifier,
     height: Dp = 380.dp,
 ) {
@@ -195,9 +196,10 @@ internal fun StageRoom(
             modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            RoomButton(Icons.Default.Refresh, "Reset the view") {
+            RoomButton(Icons.Default.Refresh, "Reset 3D Sims & view") {
                 yaw = DefaultCameraYaw
                 pitch = DefaultCameraPitch
+                onReset()
             }
             RoomButton(Icons.Default.Add, "Add a sound", onAdd)
         }

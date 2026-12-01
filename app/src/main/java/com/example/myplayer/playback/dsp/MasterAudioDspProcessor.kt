@@ -151,6 +151,9 @@ class MasterAudioDspProcessor @Inject constructor() : BaseAudioProcessor() {
     )
     val status: StateFlow<DspStatus> = _status.asStateFlow()
 
+    fun isDirectOutputRequested(): Boolean =
+        currentState.let { it.bitPerfectMode || it.usbExclusiveOutput || it.internalDirectOutput }
+
     fun updateState(newState: AudioPlaybackState, trackLufs: Float = currentTrackLufs, isSpatial: Boolean = isSpatialStream) {
         this.currentState = newState
         this.currentTrackLufs = trackLufs
@@ -239,11 +242,11 @@ class MasterAudioDspProcessor @Inject constructor() : BaseAudioProcessor() {
         // 1) Kotlin EQ is ALWAYS configured so failover is instant and glitch-free
         val maxBoost = if (effectiveEqEnabled) (gains.maxOrNull() ?: 0f).coerceAtLeast(0f) else 0f
         val autoHeadroomDb = if (effectiveEqEnabled && audioLabAutoPreamp) {
-            -maxOf(0f, maxBoost - 1.0f)
+            -maxBoost
         } else {
             0f
         }
-        val kotlinPreampDb = totalLoudnessAndPreampDb + autoHeadroomDb + if (effectiveEqEnabled) 1.0f else 0.0f
+        val kotlinPreampDb = (totalLoudnessAndPreampDb + autoHeadroomDb).coerceIn(-18f, 6f)
         synchronized(eqLock) { kotlinEq.configure(sr, gains, effectiveEqEnabled, kotlinPreampDb) }
 
         // 2) Native engine (preferred: also carries the 64-bit Studio Master Clarity chain)
@@ -256,7 +259,7 @@ class MasterAudioDspProcessor @Inject constructor() : BaseAudioProcessor() {
                     eqGains = gains,
                     studioClarity = effectiveClarity,
                     clarityPresetOrd = st.clarityOutputPreset.ordinal,
-                    loudnessGainDb = totalLoudnessAndPreampDb
+                    loudnessGainDb = kotlinPreampDb
                 )
             } catch (t: Throwable) {
                 nativeReady = false

@@ -315,6 +315,9 @@ class MusicController @Inject constructor(
                 }
 
                 updateCurrentSong()
+                DesktopAudioBackend.setCurrentTrackIsOnline(
+                    mediaItem?.let { isOnlineTrack(it.mediaId, it.localConfiguration?.uri?.toString()) } == true
+                )
                 playbackStateManager.updatePosition(0L)
                 playbackStateManager.updateDuration(0L)
                 playbackCompletionGuard.reset()
@@ -815,9 +818,9 @@ class MusicController @Inject constructor(
     private fun isOnlineTrack(mediaId: String?, uriStr: String?): Boolean {
         if (mediaId.isNullOrBlank() && uriStr.isNullOrBlank()) return false
         if (isLocalFilePath(uriStr)) return false
-        if (uriStr?.startsWith("http://") == true ||
-            uriStr?.startsWith("https://") == true ||
-            uriStr?.startsWith("online://") == true) {
+        if (uriStr?.startsWith("http://", ignoreCase = true) == true ||
+            uriStr?.startsWith("https://", ignoreCase = true) == true ||
+            uriStr?.startsWith("online://", ignoreCase = true) == true) {
             return true
         }
         val queueItem = _songQueue.firstOrNull { it.id == mediaId || it.videoId == mediaId }
@@ -1594,6 +1597,7 @@ class MusicController @Inject constructor(
     override fun stopPlayback() {
         pendingNextQueueTrack = null
         resolvedAudioFeatureManagers?.abortActiveCrossfade(scope)
+        DesktopAudioBackend.setCurrentTrackIsOnline(false)
         runOnApplicationThread { controller ->
             controller.stop()
             playbackStateManager.updatePlayingState(false)

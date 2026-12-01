@@ -420,12 +420,12 @@ class HomeViewModel @Inject constructor(
     }
 
     private fun getGenreKeywords(category: String): List<String> = when (category.lowercase()) {
-        "deep focus" -> listOf("focus", "ambient", "drone", "study", "lofi", "lo-fi", "instrumental", "calm", "binaural", "relax")
-        "acoustic chill" -> listOf("acoustic", "guitar", "unplugged", "folk", "indie", "warm", "strings", "chill", "vocal")
-        "late night" -> listOf("night", "synthwave", "electro", "retro", "midnight", "drive", "dark", "neon", "after hours")
-        "discoveries" -> listOf("discover", "indie", "new", "fresh", "rising", "alt", "underground", "gems")
+        "deep focus", "focus" -> listOf("focus", "ambient", "drone", "study", "lofi", "lo-fi", "instrumental", "calm", "binaural", "relax")
+        "acoustic chill", "relax" -> listOf("acoustic", "guitar", "unplugged", "folk", "indie", "warm", "strings", "chill", "vocal")
+        "late night", "sleep" -> listOf("night", "synthwave", "electro", "retro", "midnight", "drive", "dark", "neon", "after hours", "sleep")
+        "discoveries", "energize" -> listOf("discover", "indie", "new", "fresh", "rising", "alt", "underground", "gems", "energy")
         "party" -> listOf("party", "dance", "club", "dj", "remix", "edm", "disco", "celebration", "fest", "bass", "electro", "house", "groove", "rave")
-        "blues" -> listOf("blues", "soul", "jazz", "r&b", "rhythm", "acoustic", "guitar", "swing")
+        "blues", "romance" -> listOf("blues", "soul", "jazz", "r&b", "rhythm", "acoustic", "guitar", "swing", "love", "romance")
         "sad" -> listOf("sad", "slow", "cry", "broken", "heartbreak", "tear", "alone", "lonely", "dark", "pain", "melancholy", "grief")
         "hip hop" -> listOf("hip hop", "hiphop", "rap", "trap", "flow", "rhyme", "drank", "drill", "freestyle", "cypher", "mc")
         "chill" -> listOf("chill", "lofi", "lo-fi", "relax", "calm", "peace", "ambient", "meditation", "sleep", "soft", "breeze", "easy")

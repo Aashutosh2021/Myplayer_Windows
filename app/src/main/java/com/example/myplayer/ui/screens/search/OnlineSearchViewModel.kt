@@ -81,8 +81,8 @@ class OnlineSearchViewModel @Inject constructor(
     @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
     val searchResults: Flow<PagingData<OnlineSong>> = _query
         .debounce(500)
-        .filter { it.length >= 2 }
-        .flatMapLatest { q -> searchRepository.search(q) }
+        .filter { it.trim().length >= 2 }
+        .flatMapLatest { q -> searchRepository.search(q.trim()) }
         .cachedIn(viewModelScope)
 
     val recentSearches = searchRepository.getRecentSearches()
@@ -95,18 +95,37 @@ class OnlineSearchViewModel @Inject constructor(
                 _downloadedIds.value = downloads.map { it.id }.toSet()
             }
         }
+        // Save settled search queries automatically even if the user doesn't press Enter
+        @OptIn(FlowPreview::class)
+        viewModelScope.launch(Dispatchers.IO) {
+            _query
+                .map { it.trim() }
+                .debounce(1800)
+                .distinctUntilChanged()
+                .filter { it.length >= 2 }
+                .collect { settled ->
+                    runCatching { searchRepository.saveSearch(settled) }
+                }
+        }
     }
 
     fun onQueryChange(q: String) {
         _query.value = q
     }
 
-    fun onSearch(q: String) {
-        if (q.isBlank()) return
-        _query.value = q
-        viewModelScope.launch {
-            searchRepository.saveSearch(q)
+    private fun persistCurrentQueryIfNeeded(explicitQuery: String? = null) {
+        val q = (explicitQuery ?: _query.value).trim()
+        if (q.length < 2) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { searchRepository.saveSearch(q) }
         }
+    }
+
+    fun onSearch(q: String) {
+        val trimmed = q.trim()
+        if (trimmed.isBlank()) return
+        _query.value = trimmed
+        persistCurrentQueryIfNeeded(trimmed)
     }
 
     fun deleteRecentSearch(query: String) {
@@ -126,6 +145,7 @@ class OnlineSearchViewModel @Inject constructor(
      * queueing remaining search results so playback advances continuously.
      */
     fun playSongFromSearch(song: OnlineSong, contextSongs: List<OnlineSong> = emptyList()) {
+        persistCurrentQueryIfNeeded()
         viewModelScope.launch {
             _isLoadingStream.value = song.videoId
             try {
@@ -163,10 +183,10 @@ class OnlineSearchViewModel @Inject constructor(
                     _errorMessage.value = "Could not resolve stream URL for '${song.title}'"
                 }
             } catch (e: com.example.myplayer.data.online.YouTubeStreamBlockedException) {
-                _errorMessage.value = e.message
+                _errorMessage.value = com.example.myplayer.playback.userErrorMessage("This track isn't available right now.", e)
             } catch (e: Exception) {
                 Log.e("OnlineSearchViewModel", "Stream failed", e)
-                _errorMessage.value = "Streaming failed: ${e.message}"
+                _errorMessage.value = com.example.myplayer.playback.userErrorMessage("Couldn't play this song. Please try again.", e)
             } finally {
                 _isLoadingStream.value = null
             }
@@ -199,6 +219,7 @@ class OnlineSearchViewModel @Inject constructor(
      * Resolves the stream URL and then queues a download.
      */
     fun downloadSong(song: OnlineSong) {
+        persistCurrentQueryIfNeeded()
         viewModelScope.launch {
             Log.i("DOWNLOAD_DEBUG", "DOWNLOAD BUTTON CLICKED for: ${song.title} (${song.videoId})")
             if (downloadRepository.isDownloaded(song.videoId)) {
@@ -226,10 +247,10 @@ class OnlineSearchViewModel @Inject constructor(
                 }
             } catch (e: com.example.myplayer.data.online.YouTubeStreamBlockedException) {
                 Log.e("DOWNLOAD_DEBUG", "YouTube blocked: ${e.message}")
-                _errorMessage.value = e.message
+                _errorMessage.value = com.example.myplayer.playback.userErrorMessage("This track can't be downloaded right now.", e)
             } catch (e: Exception) {
                 Log.e("DOWNLOAD_DEBUG", "Download resolution FAILED", e)
-                _errorMessage.value = "Download failed: ${e.message}"
+                _errorMessage.value = com.example.myplayer.playback.userErrorMessage("Download failed. Please try again.", e)
             } finally {
                 _isLoadingStream.value = null
             }
@@ -262,10 +283,10 @@ class OnlineSearchViewModel @Inject constructor(
                 res.onSuccess { savedLoc ->
                     _errorMessage.value = "Saved $extLabel to: $savedLoc"
                 }.onFailure { err ->
-                    _errorMessage.value = "Failed to save $extLabel: ${err.message}"
+                    _errorMessage.value = com.example.myplayer.playback.userErrorMessage("Failed to save $extLabel file.", err)
                 }
             } catch (e: Exception) {
-                _errorMessage.value = "Failed to save $extLabel: ${e.message}"
+                _errorMessage.value = com.example.myplayer.playback.userErrorMessage("Failed to save $extLabel file.", e)
             } finally {
                 _isLoadingStream.value = null
             }

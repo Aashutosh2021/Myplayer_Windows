@@ -153,24 +153,14 @@ fun AudioAndPlaybackScreen(
         ) {
             item {
                 Text(
-                    "Equalizer & Audio Lab FX",
+                    "Audio Lab FX",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 8.dp, bottom = 4.dp, start = 4.dp)
                 )
             }
 
-            // 1. Equalizer (15-band hardware acoustic tuning)
-            item {
-                SettingsRowNav(
-                    icon = Icons.Default.Equalizer,
-                    title = "Equalizer",
-                    subtitle = "${if (state.eqEnabled) "On" else "Off"} • ${state.eqPreset.label} • 15-band hardware acoustic tuning",
-                    onClick = { currentSubScreen = SubScreen.EQUALIZER_15 }
-                )
-            }
-
-            // 2. Audio FX Lab (Apple Crossfade, Reverb, Spatial, Loudness, Speed/Pitch)
+            // Audio FX Lab (Apple Crossfade, Reverb, Spatial, Loudness, Speed/Pitch)
             item {
                 SettingsRowNav(
                     icon = Icons.Default.Tune,

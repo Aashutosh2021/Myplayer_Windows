@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -92,6 +93,7 @@ fun NowPlayingVisual(
     onRepeat: () -> Unit = {},
     onBack: () -> Unit = {},
     onOptions: () -> Unit = {},
+    onOpenQueue: () -> Unit = {},
     modifier: Modifier = Modifier,
     lyricsContent: @Composable () -> Unit = {}
 ) {
@@ -262,26 +264,53 @@ fun NowPlayingVisual(
                     )
                 }
 
-                // Circular Options Button
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(topBtnBg)
-                        .border(BorderStroke(1.dp, topBtnBorder), CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(color = controlPrimary),
-                            onClick = onOptions
-                        ),
-                    contentAlignment = Alignment.Center
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.MoreHoriz,
-                        contentDescription = "Options",
-                        tint = topBtnTint,
-                        modifier = Modifier.size(24.dp)
-                    )
+                    // Circular Queue / Up Next Button
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(topBtnBg)
+                            .border(BorderStroke(1.dp, topBtnBorder), CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(color = controlPrimary),
+                                onClick = onOpenQueue
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                            contentDescription = "Queue",
+                            tint = topBtnTint,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    // Circular Options Button
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(topBtnBg)
+                            .border(BorderStroke(1.dp, topBtnBorder), CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(color = controlPrimary),
+                                onClick = onOptions
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreHoriz,
+                            contentDescription = "Options",
+                            tint = topBtnTint,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
             }
 
@@ -838,6 +867,7 @@ fun NowPlayingVisual(
         onRepeat = onRepeat,
         onBack = onBack,
         onOptions = onQueue,
+        onOpenQueue = onQueue,
         modifier = modifier,
         lyricsContent = lyricsContent
     )

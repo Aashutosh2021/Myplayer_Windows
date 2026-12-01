@@ -8,11 +8,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -29,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.example.myplayer.myplayerfx.stage.StageBox
 import com.example.myplayer.myplayerfx.stage.StageListener
 import com.example.myplayer.myplayerfx.stage.StageObject
+import com.example.myplayer.myplayerfx.stage.StagePresets
 import com.example.myplayer.myplayerfx.stage.StageSettings
 import com.example.myplayer.myplayerfx.stage.StageSource
 import com.example.myplayer.ui.myplayer.audiolab.LabCard
@@ -54,12 +60,35 @@ internal fun StageControlsCard(
 ) {
     val enabled by remember { derivedStateOf { stage.value.enabled } }
     LabCard(padding = 14.dp) {
-        LabToggleRow(
-            title = "3D Sims",
-            subtitle = "Vocals, bass and the rest of the mix, each where you put it. Best on headphones.",
-            checked = enabled,
-            onCheckedChange = { on -> onUpdateStage { it.copy(enabled = on) } },
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) {
+                LabToggleRow(
+                    title = "3D Sims",
+                    subtitle = "Vocals, bass and the rest of the mix, each where you put it. Best on headphones.",
+                    checked = enabled,
+                    onCheckedChange = { on -> onUpdateStage { it.copy(enabled = on) } },
+                )
+            }
+            IconButton(
+                onClick = {
+                    onUpdateStage { s ->
+                        StageSettings(enabled = s.enabled, outputKinds = s.outputKinds)
+                    }
+                    onSelect(StagePresets.Default.objects.firstOrNull()?.id)
+                },
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Reset 3D Sims",
+                    tint = LabColors.Secondary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
         Spacer(Modifier.height(10.dp))
         SourceChips(stage, selected, onSelect)
         Spacer(Modifier.height(10.dp))

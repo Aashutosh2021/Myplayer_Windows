@@ -522,87 +522,19 @@ val Eq10Frequencies = listOf("31", "62", "125", "250", "500", "1.0k", "2.0k", "4
 
 
 enum class MyPlayerEqPreset(val label: String, val gains: FloatArray) {
-
-
-
-    STUDIO_MASTER("Studio Master", floatArrayOf(2.6f, 2.8f, 2.2f, 0.6f, -1.8f, -2.6f, 1.2f, 2.4f, 4.0f, 4.8f)),
-
-    CUSTOM("Custom", floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 7f, 12f, 0f)),
-
-
-
+    STUDIO_MASTER("Studio Master", floatArrayOf(2.6f, 2.2f, 0.0f, -2.6f, -0.6f, 1.2f, 3.0f, 4.0f, 4.4f, 4.8f)),
+    CUSTOM("Custom", floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)),
     FLAT("Flat", floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)),
-
-
-
-    ACOUSTIC("Acoustic", floatArrayOf(4.5f, 4.5f, 3.5f, 1f, 1.5f, 1.5f, 3f, 3.5f, 3f, 1.5f)),
-
-
-
-    BASS_BOOSTER("Bass Booster", floatArrayOf(5.5f, 4.5f, 3.5f, 2f, 0.5f, 0f, 0f, 0f, 0f, 0f)),
-
-
-
-    BASS_REDUCER("Bass Reducer", floatArrayOf(-5f, -4f, -3f, -2f, -0.5f, 0f, 0f, 0.5f, 1f, 1.5f)),
-
-
-
-    CLASSICAL("Classical", floatArrayOf(4.5f, 3.5f, 3f, 2.5f, -1.5f, -1.5f, 0f, 2f, 3f, 3.5f)),
-
-
-
-    DANCE("Dance", floatArrayOf(3.5f, 6.5f, 5f, 0f, 2f, 3.5f, 5f, 4.5f, 3.5f, 0f)),
-
-
-
-    DEEP("Deep", floatArrayOf(5f, 4f, 2f, 1f, 1.5f, 1f, 0.5f, -1.5f, -3f, -4f)),
-
-
-
-    ELECTRONIC("Electronic", floatArrayOf(4.5f, 4f, 1.5f, 0f, -2f, 2f, 1f, 1.5f, 4f, 4.5f)),
-
-
-
-    HIP_HOP("Hip-Hop", floatArrayOf(5f, 4.5f, 1.5f, 3f, -1f, -1f, 1.5f, -0.5f, 2f, 3f)),
-
-
-
-    JAZZ("Jazz", floatArrayOf(4f, 3f, 1.5f, 2f, -1.5f, -1.5f, 0f, 1.5f, 3f, 4f)),
-
-
-
-    LOUDNESS("Loudness", floatArrayOf(5.5f, 4f, 0f, 0f, -2f, 0f, -0.5f, -4.5f, 5f, 1f)),
-
-
-
-    LOUNGE("Lounge", floatArrayOf(-3f, -1.5f, -0.5f, 1.5f, 4f, 2.5f, 0f, -1.5f, 2f, 1f)),
-
-
-
-    PIANO("Piano", floatArrayOf(3f, 2f, 0f, 2.5f, 3f, 1.5f, 3.5f, 4.5f, 3f, 3.5f)),
-
-
-
-    POP("Pop", floatArrayOf(-1.5f, -1f, 0f, 2f, 4.5f, 4.5f, 2f, 0f, -1f, -1.5f)),
-
-
-
-    RNB("R&B", floatArrayOf(3f, 6.5f, 5.5f, 1.5f, -2f, -1.5f, 2.5f, 3f, 3f, 4f)),
-
-
-
-    ROCK("Rock", floatArrayOf(5f, 3f, -3f, -4.5f, -2f, 2f, 5.5f, 6.5f, 6.5f, 6.5f)),
-
-
-
-    TREBLE_BOOSTER("Treble Booster", floatArrayOf(0f, 0f, 0f, 0f, 0f, 1f, 2.5f, 4f, 5f, 6f)),
-
-
-
-    VOCAL_BOOSTER("Vocal Booster", floatArrayOf(-1.5f, -3f, -3f, 1.5f, 4f, 4f, 3f, 1.5f, 0f, -1.5f))
-
-
-
+    ACOUSTIC("Acoustic", floatArrayOf(2.8f, 2.0f, 1.0f, 1.0f, 1.8f, 2.0f, 1.2f, 1.0f, 1.3f, 1.5f)),
+    VOCAL_CLARITY("Vocal Clarity", floatArrayOf(-1.2f, -0.5f, 0.2f, 1.0f, 2.5f, 3.5f, 2.7f, 2.0f, 1.5f, 1.0f)),
+    CLASSICAL("Classical", floatArrayOf(2.8f, 2.0f, 1.0f, 0.0f, 0.0f, 0.5f, 1.2f, 2.0f, 2.8f, 3.0f)),
+    JAZZ("Jazz", floatArrayOf(2.2f, 1.5f, 0.5f, -0.5f, 0.2f, 1.0f, 1.8f, 2.0f, 2.5f, 2.5f)),
+    ROCK("Rock", floatArrayOf(3.8f, 3.0f, 0.8f, -1.0f, -0.8f, 0.5f, 2.0f, 3.0f, 3.8f, 4.0f)),
+    POP("Pop", floatArrayOf(-0.8f, 0.0f, 1.2f, 2.0f, 1.8f, 1.0f, 0.5f, 1.0f, 1.8f, 2.5f)),
+    TREBLE_AIR("Treble Air", floatArrayOf(0.0f, 0.0f, -0.5f, -0.5f, 0.2f, 1.0f, 1.8f, 3.0f, 4.0f, 5.0f)),
+    DEEP_BASS_CLEAN("Deep Bass Clean", floatArrayOf(4.8f, 3.5f, 1.8f, 0.0f, -0.5f, 0.0f, 0.0f, 0.0f, 0.5f, 0.5f)),
+    ELECTRONIC("Electronic", floatArrayOf(4.2f, 3.0f, 1.2f, -0.5f, 0.5f, 2.0f, 2.5f, 2.5f, 3.3f, 4.0f)),
+    RNB("R&B", floatArrayOf(4.8f, 3.5f, 1.5f, -0.5f, -0.8f, 0.5f, 1.8f, 2.5f, 3.0f, 3.0f))
 }
 
 
@@ -8384,6 +8316,7 @@ fun MyPlayerMultiStyleNowPlayingScreen(
         com.example.myplayer.playback.automix.AutoMixTelemetry(),
 
     onOpenCustomizeStyles: () -> Unit = {},
+    onOpenQueue: () -> Unit = {},
 
 
 
@@ -8845,6 +8778,11 @@ fun MyPlayerMultiStyleNowPlayingScreen(
 
 
                 ) {
+                    DropdownMenuItem(
+                        text = { Text("Up Next / Queue", color = onBg) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, null, tint = onBg) },
+                        onClick = { showOptionsMenu = false; onOpenQueue() }
+                    )
 
 
 
@@ -9416,6 +9354,7 @@ fun MyPlayerMultiStyleNowPlayingScreen(
 
 
                 onOptions = { showOptionsMenu = true },
+                onOpenQueue = onOpenQueue,
 
 
 
@@ -9548,6 +9487,10 @@ fun MyPlayerMultiStyleNowPlayingScreen(
                             MyPlayerCircleIconButton(
                                 icon = if (isDownloaded) Icons.Default.CheckCircle else Icons.Default.Download,
                                 onClick = { if (isDownloaded) showRemoveConfirm = true else onDownloadClick() }
+                            )
+                            MyPlayerCircleIconButton(
+                                icon = Icons.AutoMirrored.Filled.QueueMusic,
+                                onClick = onOpenQueue
                             )
                             MyPlayerCircleIconButton(
                                 icon = Icons.Default.MoreVert,
@@ -9770,10 +9713,16 @@ fun MyPlayerMultiStyleNowPlayingScreen(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                             )
                         }
-                        MyPlayerCircleIconButton(
-                            icon = Icons.Default.MoreVert,
-                            onClick = { showOptionsMenu = true }
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MyPlayerCircleIconButton(
+                                icon = Icons.AutoMirrored.Filled.QueueMusic,
+                                onClick = onOpenQueue
+                            )
+                            MyPlayerCircleIconButton(
+                                icon = Icons.Default.MoreVert,
+                                onClick = { showOptionsMenu = true }
+                            )
+                        }
                     }
 
                     // 2. Responsive Bounded Turntable Deck Stage (Never overlaps bottom controls!)
@@ -10107,6 +10056,10 @@ fun MyPlayerMultiStyleNowPlayingScreen(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         MyPlayerCircleIconButton(
+                            icon = Icons.AutoMirrored.Filled.QueueMusic,
+                            onClick = onOpenQueue
+                        )
+                        MyPlayerCircleIconButton(
                             icon = Icons.Default.MoreVert,
                             onClick = { showOptionsMenu = true }
                         )
@@ -10248,6 +10201,10 @@ fun MyPlayerMultiStyleNowPlayingScreen(
                         modifier = Modifier.align(Alignment.TopEnd),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        MyPlayerCircleIconButton(
+                            icon = Icons.AutoMirrored.Filled.QueueMusic,
+                            onClick = onOpenQueue
+                        )
                         MyPlayerCircleIconButton(
                             icon = Icons.Default.MoreVert,
                             onClick = { showOptionsMenu = true }
@@ -13452,7 +13409,12 @@ fun MyPlayerEqualizerScreen(
 
 
 
-                                onCheckedChange = { myplayerState.autoPreamp = it }
+                                onCheckedChange = {
+                                    myplayerState.autoPreamp = it
+                                    MyPlayerAudioFxDspBridge.syncFromUiState(myplayerState)
+                                    onApplyGainsToEngine(myplayerState.eqEnabled, myplayerState.eqBands, myplayerState.preampDb)
+                                    myplayerState.saveAudioLabToPrefs()
+                                }
 
 
 
@@ -18170,12 +18132,9 @@ enum class MyPlayerLoudnessPreset(val label: String, val boostDb: Float, val com
 
 
 @Composable
-
-
-
 fun MyPlayerAudioLabHubScreen(
     myplayerState: MyPlayerUiStateHolder,
-    onOpenEqualizer: () -> Unit = {},
+    onOpenEqualizer: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
     MyPlayerAudioFxScreen(
@@ -18193,29 +18152,20 @@ fun MyPlayerAudioLabHubScreen(
 
 /**
 
-
-
  * COMPLETE MYPLAYER AUDIO FX SCREEN (00:00 - 01:01 in Uploaded Video)
-
-
 
  * Every single card, animated visualizer, preset chip, and fine-tune slider is wired
 
-
-
  * to `MyPlayerAudioFxDspBridge` for immediate real-time audio transformation!
 
-
-
  */
-
-
 
 private const val MinSpeed = 0.10f
 private const val MaxSpeed = 8.00f
 
 private sealed interface AudioFxSubScreen {
     object Main : AudioFxSubScreen
+    object Equalizer10 : AudioFxSubScreen
     object Stage3D : AudioFxSubScreen
     object MixerRack : AudioFxSubScreen
     data class MixerBus(val busId: Int) : AudioFxSubScreen
@@ -18224,7 +18174,7 @@ private sealed interface AudioFxSubScreen {
 
 private fun AudioFxSubScreen.depth(): Int = when (this) {
     AudioFxSubScreen.Main -> 0
-    AudioFxSubScreen.Stage3D, AudioFxSubScreen.MixerRack -> 1
+    AudioFxSubScreen.Equalizer10, AudioFxSubScreen.Stage3D, AudioFxSubScreen.MixerRack -> 1
     is AudioFxSubScreen.MixerBus -> 2
     is AudioFxSubScreen.Liveprog -> 3
 }
@@ -18232,7 +18182,7 @@ private fun AudioFxSubScreen.depth(): Int = when (this) {
 @Composable
 fun MyPlayerAudioFxScreen(
     myplayerState: MyPlayerUiStateHolder,
-    onOpenEqualizer: () -> Unit = {},
+    onOpenEqualizer: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
     var subScreen by remember { mutableStateOf<AudioFxSubScreen>(AudioFxSubScreen.Main) }
@@ -18244,7 +18194,7 @@ fun MyPlayerAudioFxScreen(
             is AudioFxSubScreen.Liveprog ->
                 if (liveprogFromRack) AudioFxSubScreen.MixerRack else AudioFxSubScreen.MixerBus(lastBusId)
             is AudioFxSubScreen.MixerBus -> AudioFxSubScreen.MixerRack
-            AudioFxSubScreen.Stage3D, AudioFxSubScreen.MixerRack -> AudioFxSubScreen.Main
+            AudioFxSubScreen.Equalizer10, AudioFxSubScreen.Stage3D, AudioFxSubScreen.MixerRack -> AudioFxSubScreen.Main
             AudioFxSubScreen.Main -> AudioFxSubScreen.Main
         }
     }
@@ -18403,6 +18353,15 @@ fun MyPlayerAudioFxScreen(
         label = "audioFxNav",
     ) { screen ->
         when (screen) {
+            AudioFxSubScreen.Equalizer10 -> {
+                MyPlayerEqualizerScreen(
+                    myplayerState = myplayerState,
+                    onApplyGainsToEngine = { enabled, gains, preamp ->
+                        MyPlayerAudioFxDspBridge.setEq(enabled, gains, preamp)
+                    },
+                    onBack = { subScreen = AudioFxSubScreen.Main },
+                )
+            }
             AudioFxSubScreen.Stage3D -> {
                 StageScreen(
                     stage = stageState,
@@ -18507,12 +18466,11 @@ fun MyPlayerAudioFxScreen(
 
                     // Quick jump to 10-Band Rainbow ISO Equalizer & AutoEQ
                     Surface(
+                        onClick = { onOpenEqualizer?.invoke() ?: run { subScreen = AudioFxSubScreen.Equalizer10 } },
                         shape = RoundedCornerShape(24.dp),
                         color = MyPlayerSurface,
                         border = BorderStroke(1.dp, if (myplayerState.eqEnabled) MyPlayerAccentGreen.copy(alpha = 0.65f) else MyPlayerCardBorder),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenEqualizer() }
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
                             modifier = Modifier

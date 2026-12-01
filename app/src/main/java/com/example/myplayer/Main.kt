@@ -1,10 +1,22 @@
 package com.example.myplayer
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -13,6 +25,7 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -35,6 +48,7 @@ import com.example.myplayer.ui.screens.main.MainScreen
 import com.example.myplayer.ui.theme.MyPlayerTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import java.awt.Desktop
 import java.net.URI
 
@@ -174,88 +188,157 @@ fun main() {
                 LocalDesktopShortcutState provides shortcutState
             ) {
                 MyPlayerTheme {
-                    MainScreen(shortcutState = shortcutState)
+                    var showStartupSplash by remember { mutableStateOf(true) }
 
-                    val context = LocalContext.current
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        MainScreen(shortcutState = shortcutState)
 
-                    // Remote Push Notifications Background Poller (delayed slightly so UI renders first):
-                    LaunchedEffect(Unit) {
-                        delay(1_500L)
-                        MyPlayerRemoteNotificationManager.startAutoPolling(context)
-                    }
+                        val context = LocalContext.current
 
-                    var showWhatsNew by remember { mutableStateOf(WhatsNewRepository.shouldShow(context)) }
-                    var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
-
-                    LaunchedEffect(showWhatsNew, availableUpdate) {
-                        showWhatsNewState = showWhatsNew
-                        availableUpdateState = availableUpdate
-                        markWhatsNewSeen = {
-                            showWhatsNew = false
-                            WhatsNewRepository.markSeen(context)
+                        // Remote Push Notifications Background Poller (delayed slightly so UI renders first):
+                        LaunchedEffect(Unit) {
+                            delay(1_500L)
+                            MyPlayerRemoteNotificationManager.startAutoPolling(context)
                         }
-                        dismissUpdateDialog = {
-                            availableUpdate?.let { AppContainer.get(UpdateChecker::class.java)?.markNotified(it) }
-                            availableUpdate = null
-                        }
-                    }
 
-                    if (showWhatsNew) {
-                        WhatsNewDialog(
-                            onDismiss = {
+                        var showWhatsNew by remember { mutableStateOf(WhatsNewRepository.shouldShow(context)) }
+                        var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
+
+                        LaunchedEffect(showWhatsNew, availableUpdate) {
+                            showWhatsNewState = showWhatsNew
+                            availableUpdateState = availableUpdate
+                            markWhatsNewSeen = {
                                 showWhatsNew = false
                                 WhatsNewRepository.markSeen(context)
                             }
-                        )
-                    }
-
-                    val remotePopup = MyPlayerRemoteNotificationManager.activeRemotePopup
-                    if (!showWhatsNew && remotePopup != null) {
-                        MyPlayerRemoteNotificationPopupDialog(
-                            notification = remotePopup,
-                            onDismiss = { MyPlayerRemoteNotificationManager.dismissActivePopup(context) },
-                            onNavigateToSettings = {
-                                MyPlayerRemoteNotificationManager.dismissActivePopup(context)
-                                MyPlayerRemoteNotificationManager.pendingNavigateToSettings = true
+                            dismissUpdateDialog = {
+                                availableUpdate?.let { AppContainer.get(UpdateChecker::class.java)?.markNotified(it) }
+                                availableUpdate = null
                             }
-                        )
-                    }
-
-                    // Automatic Background Update Checker for Windows Desktop:
-                    LaunchedEffect(Unit) {
-                        delay(4_000L)
-                        while (isActive) {
-                            try {
-                                val updateChecker = AppContainer.get(UpdateChecker::class.java)
-                                val update = updateChecker?.checkForUpdate()
-                                if (update != null && updateChecker.shouldNotifyFor(update)) {
-                                    availableUpdate = update
-                                }
-                            } catch (_: Throwable) {}
-                            delay(6 * 3600 * 1000L)
                         }
-                    }
 
-                    if (!showWhatsNew && remotePopup == null && availableUpdate != null) {
-                        val update = availableUpdate!!
-                        val inAppUpdater = AppContainer.get(com.example.myplayer.data.update.InAppUpdateManager::class.java)
-                        if (inAppUpdater != null) {
-                            com.example.myplayer.ui.components.MyPlayerInAppUpdateDialog(
-                                updateInfo = update,
-                                inAppUpdateManager = inAppUpdater,
+                        if (showWhatsNew) {
+                            WhatsNewDialog(
                                 onDismiss = {
-                                    AppContainer.get(UpdateChecker::class.java)?.markNotified(update)
-                                    availableUpdate = null
-                                },
-                                onSnooze24h = {
-                                    AppContainer.get(UpdateChecker::class.java)?.snoozeUpdateFor24Hours(update.versionName)
-                                    availableUpdate = null
+                                    showWhatsNew = false
+                                    WhatsNewRepository.markSeen(context)
                                 }
+                            )
+                        }
+
+                        val remotePopup = MyPlayerRemoteNotificationManager.activeRemotePopup
+                        if (!showWhatsNew && remotePopup != null) {
+                            MyPlayerRemoteNotificationPopupDialog(
+                                notification = remotePopup,
+                                onDismiss = { MyPlayerRemoteNotificationManager.dismissActivePopup(context) },
+                                onNavigateToSettings = {
+                                    MyPlayerRemoteNotificationManager.dismissActivePopup(context)
+                                    MyPlayerRemoteNotificationManager.pendingNavigateToSettings = true
+                                }
+                            )
+                        }
+
+                        // Automatic Background Update Checker for Windows Desktop:
+                        LaunchedEffect(Unit) {
+                            delay(4_000L)
+                            while (isActive) {
+                                try {
+                                    val updateChecker = AppContainer.get(UpdateChecker::class.java)
+                                    val update = updateChecker?.checkForUpdate()
+                                    if (update != null && updateChecker.shouldNotifyFor(update)) {
+                                        availableUpdate = update
+                                    }
+                                } catch (_: Throwable) {}
+                                delay(6 * 3600 * 1000L)
+                            }
+                        }
+
+                        if (!showWhatsNew && remotePopup == null && availableUpdate != null) {
+                            val update = availableUpdate!!
+                            val inAppUpdater = AppContainer.get(com.example.myplayer.data.update.InAppUpdateManager::class.java)
+                            if (inAppUpdater != null) {
+                                com.example.myplayer.ui.components.MyPlayerInAppUpdateDialog(
+                                    updateInfo = update,
+                                    inAppUpdateManager = inAppUpdater,
+                                    onDismiss = {
+                                        AppContainer.get(UpdateChecker::class.java)?.markNotified(update)
+                                        availableUpdate = null
+                                    },
+                                    onSnooze24h = {
+                                        AppContainer.get(UpdateChecker::class.java)?.snoozeUpdateFor24Hours(update.versionName)
+                                        availableUpdate = null
+                                    }
+                                )
+                            }
+                        }
+
+                        if (showStartupSplash) {
+                            MyPlayerStartupSplash(
+                                onFinished = { showStartupSplash = false }
                             )
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MyPlayerStartupSplash(onFinished: () -> Unit) {
+    val badgeScale = remember { Animatable(0.72f) }
+    val badgeAlpha = remember { Animatable(0f) }
+    val ringScale = remember { Animatable(1f) }
+    val ringAlpha = remember { Animatable(0f) }
+    val overlayAlpha = remember { Animatable(1f) }
+
+    LaunchedEffect(Unit) {
+        launch {
+            badgeAlpha.animateTo(1f, tween(durationMillis = 260, easing = FastOutSlowInEasing))
+        }
+        badgeScale.animateTo(1f, tween(durationMillis = 360, easing = FastOutSlowInEasing))
+
+        delay(40L)
+        launch {
+            ringAlpha.snapTo(0.55f)
+            ringAlpha.animateTo(0f, tween(durationMillis = 620, easing = FastOutSlowInEasing))
+        }
+        ringScale.animateTo(2.15f, tween(durationMillis = 620, easing = FastOutSlowInEasing))
+
+        delay(140L)
+        overlayAlpha.animateTo(0f, tween(durationMillis = 260, easing = FastOutSlowInEasing))
+        onFinished()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .alpha(overlayAlpha.value)
+            .background(Color.Black),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(88.dp)
+                .scale(ringScale.value)
+                .alpha(ringAlpha.value)
+                .border(width = 1.5.dp, color = Color.White, shape = CircleShape)
+        )
+        Box(
+            modifier = Modifier
+                .size(88.dp)
+                .scale(badgeScale.value)
+                .alpha(badgeAlpha.value)
+                .clip(CircleShape)
+                .background(Color.White),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(R.drawable.inside_logo),
+                contentDescription = "MyPlayer",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(54.dp)
+            )
         }
     }
 }

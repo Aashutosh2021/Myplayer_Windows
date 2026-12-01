@@ -1226,7 +1226,7 @@ class DesktopAppDatabase : AppDatabase() {
         override fun getRecentSearches(): Flow<List<RecentSearchEntity>> = tableFlow("recent_searches") {
             synchronized(connection) {
                 connection.createStatement().use { stmt ->
-                    stmt.executeQuery("SELECT * FROM recent_searches ORDER BY timestamp DESC LIMIT 20").use { rs ->
+                    stmt.executeQuery("SELECT * FROM recent_searches ORDER BY timestamp DESC LIMIT 50").use { rs ->
                         val list = mutableListOf<RecentSearchEntity>()
                         while (rs.next()) list.add(RecentSearchEntity(rs.getString("query"), rs.getLong("timestamp")))
                         list
@@ -1261,7 +1261,7 @@ class DesktopAppDatabase : AppDatabase() {
                 connection.createStatement().use { stmt ->
                     stmt.execute("""
                         DELETE FROM recent_searches WHERE query NOT IN (
-                            SELECT query FROM recent_searches ORDER BY timestamp DESC LIMIT 20
+                            SELECT query FROM recent_searches ORDER BY timestamp DESC LIMIT 50
                         )
                     """.trimIndent())
                 }

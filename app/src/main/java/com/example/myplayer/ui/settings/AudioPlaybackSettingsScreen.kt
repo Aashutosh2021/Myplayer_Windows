@@ -1,5 +1,6 @@
 package com.example.myplayer.ui.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,9 +20,12 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.myplayer.data.preferences.*
 
-private val BgDarkOlive = Color(0xFF12160E)
-private val SurfaceOlive = Color(0xFF1A2216)
-private val AccentNeonLime = Color(0xFFD2F83A)
+private val BgDarkOlive = Color(0xFF000000)
+private val SurfaceOlive = Color(0xFF141416)
+private val BorderMonochrome = Color(0xFF26262A)
+private val ChipMonochrome = Color(0xFF1E1E22)
+private val AccentNeonLime = Color(0xFFFFFFFF)
+private val TextSecondaryMonochrome = Color(0xFF9E9EA4)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -51,12 +55,13 @@ fun AudioPlaybackSettingsSection(
         // 1. Streaming Quality Card (Wi-Fi & Mobile Data)
         Card(
             colors = CardDefaults.cardColors(containerColor = SurfaceOlive),
-            shape = RoundedCornerShape(16.dp)
+            border = BorderStroke(1.dp, BorderMonochrome),
+            shape = RoundedCornerShape(18.dp)
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Streaming Audio Quality (YouTube / NewPipe)", color = Color.White, fontWeight = FontWeight.SemiBold)
 
-                Text("Wi-Fi Streaming", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                Text("Wi-Fi Streaming", color = TextSecondaryMonochrome, style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StreamQuality.entries.forEach { quality ->
                         FilterChip(
@@ -64,14 +69,22 @@ fun AudioPlaybackSettingsSection(
                             onClick = { onWifiQualityChange(quality) },
                             label = { Text(quality.name) },
                             colors = FilterChipDefaults.filterChipColors(
+                                containerColor = ChipMonochrome,
+                                labelColor = Color.White,
                                 selectedContainerColor = AccentNeonLime,
                                 selectedLabelColor = BgDarkOlive
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = config.wifiQuality == quality,
+                                borderColor = BorderMonochrome,
+                                selectedBorderColor = AccentNeonLime
                             )
                         )
                     }
                 }
 
-                Text("Mobile Data Streaming", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                Text("Mobile Data Streaming", color = TextSecondaryMonochrome, style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StreamQuality.entries.forEach { quality ->
                         FilterChip(
@@ -79,8 +92,16 @@ fun AudioPlaybackSettingsSection(
                             onClick = { onMobileQualityChange(quality) },
                             label = { Text(quality.name) },
                             colors = FilterChipDefaults.filterChipColors(
+                                containerColor = ChipMonochrome,
+                                labelColor = Color.White,
                                 selectedContainerColor = AccentNeonLime,
                                 selectedLabelColor = BgDarkOlive
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = config.mobileQuality == quality,
+                                borderColor = BorderMonochrome,
+                                selectedBorderColor = AccentNeonLime
                             )
                         )
                     }
@@ -91,7 +112,8 @@ fun AudioPlaybackSettingsSection(
         // 2. LastWave Clarity Presets & True-Dolby Spatial Audio
         Card(
             colors = CardDefaults.cardColors(containerColor = SurfaceOlive),
-            shape = RoundedCornerShape(16.dp)
+            border = BorderStroke(1.dp, BorderMonochrome),
+            shape = RoundedCornerShape(18.dp)
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Clarity & Spatial DSP", color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -103,8 +125,16 @@ fun AudioPlaybackSettingsSection(
                             onClick = { onClarityChange(preset) },
                             label = { Text(preset.label) },
                             colors = FilterChipDefaults.filterChipColors(
+                                containerColor = ChipMonochrome,
+                                labelColor = Color.White,
                                 selectedContainerColor = AccentNeonLime,
                                 selectedLabelColor = BgDarkOlive
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = config.clarityPreset == preset,
+                                borderColor = BorderMonochrome,
+                                selectedBorderColor = AccentNeonLime
                             )
                         )
                     }
@@ -119,12 +149,12 @@ fun AudioPlaybackSettingsSection(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("True-Dolby Spatial Widening", color = Color.White)
-                        Text("3D Mid-Side soundstage expansion (Auto-pauses in Dual Bud Mode)", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                        Text("3D Mid-Side soundstage expansion (Auto-pauses in Dual Bud Mode)", color = TextSecondaryMonochrome, style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(
                         checked = config.trueDolbySpatial,
                         onCheckedChange = { onDolbyToggle(it, config.spatialWidth) },
-                        colors = SwitchDefaults.colors(checkedThumbColor = BgDarkOlive, checkedTrackColor = AccentNeonLime)
+                        colors = SwitchDefaults.colors(checkedThumbColor = BgDarkOlive, checkedTrackColor = AccentNeonLime, uncheckedThumbColor = TextSecondaryMonochrome, uncheckedTrackColor = ChipMonochrome, uncheckedBorderColor = BorderMonochrome)
                     )
                 }
 
@@ -134,7 +164,7 @@ fun AudioPlaybackSettingsSection(
                         value = config.spatialWidth.let { if (it.isNaN() || it.isInfinite()) 0.1f else it.coerceIn(0.1f, 1.0f) },
                         onValueChange = { onDolbyToggle(true, it) },
                         valueRange = 0.1f..1.0f,
-                        colors = SliderDefaults.colors(thumbColor = AccentNeonLime, activeTrackColor = AccentNeonLime)
+                        colors = SliderDefaults.colors(thumbColor = AccentNeonLime, activeTrackColor = AccentNeonLime, inactiveTrackColor = ChipMonochrome)
                     )
                 }
             }
@@ -143,7 +173,8 @@ fun AudioPlaybackSettingsSection(
         // 3. Loudness Normalization & Skip Silence
         Card(
             colors = CardDefaults.cardColors(containerColor = SurfaceOlive),
-            shape = RoundedCornerShape(16.dp)
+            border = BorderStroke(1.dp, BorderMonochrome),
+            shape = RoundedCornerShape(18.dp)
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
@@ -153,12 +184,12 @@ fun AudioPlaybackSettingsSection(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("Loudness Normalization", color = Color.White)
-                        Text("Boost quiet tracks & balance volume (+${config.loudnessGainMb / 100} dB)", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                        Text("Boost quiet tracks & balance volume (+${config.loudnessGainMb / 100} dB)", color = TextSecondaryMonochrome, style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(
                         checked = config.loudnessNormalize,
                         onCheckedChange = { onLoudnessToggle(it, config.loudnessGainMb) },
-                        colors = SwitchDefaults.colors(checkedThumbColor = BgDarkOlive, checkedTrackColor = AccentNeonLime)
+                        colors = SwitchDefaults.colors(checkedThumbColor = BgDarkOlive, checkedTrackColor = AccentNeonLime, uncheckedThumbColor = TextSecondaryMonochrome, uncheckedTrackColor = ChipMonochrome, uncheckedBorderColor = BorderMonochrome)
                     )
                 }
 
@@ -169,12 +200,12 @@ fun AudioPlaybackSettingsSection(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("Skip Silence", color = Color.White)
-                        Text("Automatically trim dead air in tracks", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                        Text("Automatically trim dead air in tracks", color = TextSecondaryMonochrome, style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(
                         checked = config.skipSilence,
                         onCheckedChange = onSkipSilenceToggle,
-                        colors = SwitchDefaults.colors(checkedThumbColor = BgDarkOlive, checkedTrackColor = AccentNeonLime)
+                        colors = SwitchDefaults.colors(checkedThumbColor = BgDarkOlive, checkedTrackColor = AccentNeonLime, uncheckedThumbColor = TextSecondaryMonochrome, uncheckedTrackColor = ChipMonochrome, uncheckedBorderColor = BorderMonochrome)
                     )
                 }
             }
@@ -205,7 +236,8 @@ fun AudioPlaybackSettingsDialog(
                 .fillMaxWidth(0.95f)
                 .fillMaxHeight(0.85f)
                 .clip(RoundedCornerShape(24.dp)),
-            color = BgDarkOlive
+            color = BgDarkOlive,
+            border = BorderStroke(1.dp, BorderMonochrome)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(

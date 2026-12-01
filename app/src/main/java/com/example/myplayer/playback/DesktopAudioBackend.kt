@@ -7,6 +7,7 @@ import androidx.media3.common.audio.AudioProcessor
 import com.example.myplayer.di.AppContainer
 import com.example.myplayer.myplayerfx.AudioFxService
 import com.example.myplayer.myplayerfx.DesktopMyPlayerDspPipeline
+import com.example.myplayer.playback.dsp.MasterAudioDspProcessor
 import com.example.myplayer.playback.dsp.MyPlayerCrossmixAudioProcessor
 import com.example.myplayer.ui.myplayer.MyPlayerAudioFxDspBridge
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +47,7 @@ object DesktopAudioBackend {
         private set
 
     const val DEFAULT_CALLBACK_RATE = 48000
+    const val HI_RES_ONLINE_RATE = 96_000
     private const val CALLBACK_CHANNELS = 2
     private const val BYTES_PER_SAMPLE = 2
     private const val BLOCK_ALIGN = CALLBACK_CHANNELS * BYTES_PER_SAMPLE
@@ -55,7 +57,20 @@ object DesktopAudioBackend {
         private set
     @Volatile var bitPerfectActive: Boolean = false
         private set
+    @Volatile var isCurrentTrackOnline: Boolean = false
+        private set
     @Volatile var pendingStartPositionMs: Long = 0L
+
+    fun setCurrentTrackIsOnline(online: Boolean) {
+        isCurrentTrackOnline = online
+    }
+
+    internal fun isOnlineUri(pathOrUri: String?): Boolean {
+        val trimmed = pathOrUri?.trim() ?: return false
+        return trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true) ||
+            trimmed.startsWith("online://", ignoreCase = true)
+    }
 
     // Separate user volume slider (0..1) from crossfade/pause-fade envelope (0..1)
     @Volatile private var userTargetVolume: Float = 1f
@@ -593,19 +608,38 @@ object DesktopAudioBackend {
         return null
     }
 
-    private fun resolvePlayableSampleRateHz(candidateHz: Int?): Int {
+    internal fun isSampleRateSupported(rateHz: Int): Boolean {
+        if (rateHz !in 8000..384000) return false
+        if (rateHz == DEFAULT_CALLBACK_RATE) return true
+        return try {
+            val fmt = javax.sound.sampled.AudioFormat(rateHz.toFloat(), 16, CALLBACK_CHANNELS, true, false)
+            AudioSystem.isLineSupported(DataLine.Info(SourceDataLine::class.java, fmt))
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun resolvePlayableSampleRateHz(
+        candidateHz: Int?,
+        lineSupportCheck: (Int) -> Boolean = ::isSampleRateSupported
+    ): Int {
         val rate = candidateHz?.takeIf { it in 8000..384000 } ?: return DEFAULT_CALLBACK_RATE
         if (rate == DEFAULT_CALLBACK_RATE) return rate
-        return try {
-            val fmt = javax.sound.sampled.AudioFormat(rate.toFloat(), 16, CALLBACK_CHANNELS, true, false)
-            if (AudioSystem.isLineSupported(DataLine.Info(SourceDataLine::class.java, fmt))) {
-                rate
-            } else {
-                DEFAULT_CALLBACK_RATE
-            }
-        } catch (_: Throwable) {
-            DEFAULT_CALLBACK_RATE
+        return if (lineSupportCheck(rate)) rate else DEFAULT_CALLBACK_RATE
+    }
+
+    internal fun resolveTargetSampleRateHz(
+        inputSampleRateHz: Int?,
+        isOnline: Boolean,
+        wantsBitPerfect: Boolean,
+        lineSupportCheck: (Int) -> Boolean = ::isSampleRateSupported
+    ): Int {
+        if (!wantsBitPerfect) return DEFAULT_CALLBACK_RATE
+        val baseRate = inputSampleRateHz?.takeIf { it in 8000..384000 }
+        if (isOnline && (baseRate == null || baseRate < HI_RES_ONLINE_RATE)) {
+            if (lineSupportCheck(HI_RES_ONLINE_RATE)) return HI_RES_ONLINE_RATE
         }
+        return resolvePlayableSampleRateHz(baseRate, lineSupportCheck)
     }
 
     @Synchronized
@@ -653,13 +687,33 @@ object DesktopAudioBackend {
         }
 
         val audioFx = AppContainer.resolveDependency(AudioFxService::class.java) as? AudioFxService
+        val masterDsp = AppContainer.resolveDependency(MasterAudioDspProcessor::class.java) as? MasterAudioDspProcessor
         val wantsBitPerfect = audioFx?.bitPerfectBypass == true
+        val wantsHighResDirect = wantsBitPerfect || (masterDsp?.isDirectOutputRequested() == true)
         bitPerfectActive = wantsBitPerfect
+        val trackIsOnline = if (localFile != null) false else (isCurrentTrackOnline || isOnlineUri(pathOrUri))
+        isCurrentTrackOnline = trackIsOnline
         if (!isCrossfading && isVlcAvailable && mediaPlayerFactory != null) {
-            val targetRate = if (wantsBitPerfect && localFile != null) {
-                val inspected = AudioHeaderInspector.inspect(Context.DEFAULT, localFile.absolutePath)
-                val targetPcmHz = if (inspected?.isDsd == true) inspected.dsdOutputRateHz else inspected?.sampleRateHz
-                resolvePlayableSampleRateHz(targetPcmHz)
+            val targetRate = if (wantsHighResDirect) {
+                if (localFile != null) {
+                    val inspected = AudioHeaderInspector.inspect(Context.DEFAULT, localFile.absolutePath)
+                    val targetPcmHz = if (inspected?.isDsd == true) inspected.dsdOutputRateHz else inspected?.sampleRateHz
+                    resolveTargetSampleRateHz(
+                        inputSampleRateHz = targetPcmHz,
+                        isOnline = false,
+                        wantsBitPerfect = true,
+                    )
+                } else if (trackIsOnline) {
+                    val resolver = AppContainer.resolveDependency(PlaybackSourceResolver::class.java) as? PlaybackSourceResolver
+                    val streamRateHz = resolver?.currentAudioQuality?.value?.sampleRateHz
+                    resolveTargetSampleRateHz(
+                        inputSampleRateHz = streamRateHz,
+                        isOnline = true,
+                        wantsBitPerfect = true,
+                    )
+                } else {
+                    DEFAULT_CALLBACK_RATE
+                }
             } else {
                 DEFAULT_CALLBACK_RATE
             }
@@ -915,7 +969,8 @@ object DesktopAudioBackend {
                 val equalizer = Equalizer(VLC_EQ_BAND_COUNT)
                 val amps = foldIsoGainsToVlcBins(eqBandGains.takeIf { eqEnabled })
                 val maxBoost = amps.maxOrNull()?.coerceAtLeast(0f) ?: 0f
-                val safePreamp = (loudnessPreampDb - maxBoost * 0.55f).coerceIn(VLC_AMP_MIN_DB, 6f)
+                val autoHeadroomDb = if (eqEnabled) -maxBoost else 0f
+                val safePreamp = (loudnessPreampDb + autoHeadroomDb).coerceIn(-18f, 6f)
                 equalizer.setPreamp(safePreamp)
                 for (bin in 0 until VLC_EQ_BAND_COUNT) {
                     equalizer.setAmp(bin, amps[bin].coerceIn(VLC_AMP_MIN_DB, VLC_AMP_MAX_DB))

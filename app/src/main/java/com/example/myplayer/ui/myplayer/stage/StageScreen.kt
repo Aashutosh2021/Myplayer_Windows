@@ -100,6 +100,12 @@ fun StageScreen(
             levels = stageLevels,
             isPlaying = isPlaying,
             onAdd = { showAddSheet = true },
+            onReset = {
+                onUpdateStage { s ->
+                    StageSettings(enabled = s.enabled, outputKinds = s.outputKinds)
+                }
+                selected = StagePresets.Default.objects.firstOrNull()?.id
+            },
         )
         Spacer(Modifier.height(14.dp))
         StageControlsCard(stageState, shownSelection, { selected = it }, onUpdateStage)

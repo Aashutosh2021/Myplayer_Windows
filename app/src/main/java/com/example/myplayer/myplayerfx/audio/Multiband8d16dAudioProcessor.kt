@@ -208,10 +208,17 @@ class Multiband8d16dAudioProcessor(
                         val midAngle = orbitPhase
                         val midPan = (sin(midAngle) * depth).toFloat().coerceIn(-0.92f, 0.92f)
                         val midRear = ((1.0 - cos(midAngle)) * 0.5 * depth).toFloat()
-                        val midMono = (midL + midR) * 0.5f
-                        val midSide = (midL - midR) * 0.35f
-                        val mSrcL = midMono + midSide
-                        val mSrcR = midMono - midSide
+                        val mSrcL: Float
+                        val mSrcR: Float
+                        if (params.imagerEnabled) {
+                            mSrcL = midL
+                            mSrcR = midR
+                        } else {
+                            val midMono = (midL + midR) * 0.5f
+                            val midSide = (midL - midR) * 0.35f
+                            mSrcL = midMono + midSide
+                            mSrcR = midMono - midSide
+                        }
 
                         itdMidL[itdWrite] = mSrcL
                         itdMidR[itdWrite] = mSrcR

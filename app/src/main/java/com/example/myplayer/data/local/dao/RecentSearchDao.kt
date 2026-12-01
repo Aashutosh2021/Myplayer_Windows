@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface RecentSearchDao {
 
-    @Query("SELECT * FROM recent_searches ORDER BY timestamp DESC LIMIT 20")
+    @Query("SELECT * FROM recent_searches ORDER BY timestamp DESC LIMIT 50")
     fun getRecentSearches(): Flow<List<RecentSearchEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -16,7 +16,7 @@ interface RecentSearchDao {
     @Query("DELETE FROM recent_searches WHERE query = :query")
     suspend fun delete(query: String)
 
-    @Query("DELETE FROM recent_searches WHERE query NOT IN (SELECT query FROM recent_searches ORDER BY timestamp DESC LIMIT 20)")
+    @Query("DELETE FROM recent_searches WHERE query NOT IN (SELECT query FROM (SELECT query FROM recent_searches ORDER BY timestamp DESC LIMIT 50))")
     suspend fun trimOldEntries()
 
     @Query("DELETE FROM recent_searches")

@@ -128,6 +128,8 @@ data class AudioPlaybackState(
     val spatialMode: SpatialMode = SpatialMode.SPEAKERS,
     val spatialSpeakerAngle: Float = 30f,
     val spatialAmount: Float = 1.0f,
+    val autoMixProEnabled: Boolean = true,
+    val crossmixStyle: String = "SilkBlend",
 
     // Backwards-compatible aliases
     val wifiQuality: AudioQualityTier = streamingQuality,
@@ -214,6 +216,8 @@ class AudioPlaybackStore internal constructor(
         val SPATIAL_MODE = stringPreferencesKey("spatial_mode")
         val SPATIAL_SPEAKER_ANGLE = floatPreferencesKey("spatial_speaker_angle")
         val SPATIAL_AMOUNT = floatPreferencesKey("spatial_amount")
+        val AUTOMIX_PRO_ENABLED = booleanPreferencesKey("automix_pro_enabled")
+        val CROSSMIX_STYLE = stringPreferencesKey("crossmix_style")
 
         // Legacy keys
         val WIFI_QUALITY = stringPreferencesKey("wifi_quality_tier")
@@ -253,7 +257,9 @@ class AudioPlaybackStore internal constructor(
             spatialAudioEnabled = prefs[Keys.SPATIAL_AUDIO_ENABLED] ?: false,
             spatialMode = runCatching { SpatialMode.valueOf(prefs[Keys.SPATIAL_MODE] ?: "SPEAKERS") }.getOrDefault(SpatialMode.SPEAKERS),
             spatialSpeakerAngle = prefs[Keys.SPATIAL_SPEAKER_ANGLE] ?: 30f,
-            spatialAmount = prefs[Keys.SPATIAL_AMOUNT] ?: 1.0f
+            spatialAmount = prefs[Keys.SPATIAL_AMOUNT] ?: 1.0f,
+            autoMixProEnabled = prefs[Keys.AUTOMIX_PRO_ENABLED] ?: true,
+            crossmixStyle = prefs[Keys.CROSSMIX_STYLE] ?: "SilkBlend"
         )
     } ?: flowOf(AudioPlaybackState())
 
@@ -277,6 +283,18 @@ class AudioPlaybackStore internal constructor(
             it[Keys.CROSSFADE] = enabled
             it[Keys.CROSSFADE_SECONDS] = seconds.coerceIn(1, 12)
         }
+    }
+
+    suspend fun setCrossfadeSeconds(seconds: Int) {
+        dataStore?.edit { it[Keys.CROSSFADE_SECONDS] = seconds.coerceIn(1, 12) }
+    }
+
+    suspend fun setAutoMixProEnabled(enabled: Boolean) {
+        dataStore?.edit { it[Keys.AUTOMIX_PRO_ENABLED] = enabled }
+    }
+
+    suspend fun setCrossmixStyle(styleName: String) {
+        dataStore?.edit { it[Keys.CROSSMIX_STYLE] = styleName }
     }
 
     suspend fun setKeepAwakeLyrics(enabled: Boolean) {

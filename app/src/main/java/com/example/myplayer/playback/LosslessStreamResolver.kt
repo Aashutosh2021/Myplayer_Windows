@@ -93,7 +93,28 @@ class LosslessStreamResolver @Inject constructor(
      */
     fun inspectQuality(streamUrl: String, isLocalFile: Boolean = false): AudioQualityInfo {
         val lower = streamUrl.lowercase()
+        val pathLower = lower.substringBefore('?').substringBefore('#')
         return when {
+            pathLower.endsWith(".dsf") || pathLower.endsWith(".dff") ||
+                lower.contains("audio/x-dsf") || lower.contains("audio/x-dff") ->
+                AudioQualityInfo(
+                    format = "DSD",
+                    bitDepth = 1,
+                    sampleRateHz = 176400,
+                    bitrateKbps = 5645,
+                    isLossless = true,
+                    sourceName = if (isLocalFile) "Local DSD" else "DSD Stream"
+                )
+            pathLower.endsWith(".aiff") || pathLower.endsWith(".aif") || pathLower.endsWith(".aifc") ||
+                lower.contains("audio/aiff") || lower.contains("audio/x-aiff") ->
+                AudioQualityInfo(
+                    format = "AIFF",
+                    bitDepth = 16,
+                    sampleRateHz = 44100,
+                    bitrateKbps = 1411,
+                    isLossless = true,
+                    sourceName = if (isLocalFile) "Local AIFF" else "AIFF Lossless"
+                )
             lower.endsWith(".flac") || lower.contains("flac") ->
                 AudioQualityInfo(
                     format = "FLAC",

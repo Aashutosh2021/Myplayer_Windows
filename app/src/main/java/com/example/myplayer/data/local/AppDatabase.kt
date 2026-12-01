@@ -19,9 +19,10 @@ import com.example.myplayer.data.local.entity.*
         RecentSearchEntity::class,
         CachedLyricsEntity::class,
         CachedRecommendationEntity::class,
-        PlayedSongHistoryEntity::class
+        PlayedSongHistoryEntity::class,
+        PlaylistTransitionEntity::class
     ],
-    version = 6,
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -35,6 +36,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun cachedLyricsDao(): CachedLyricsDao
     abstract fun cachedRecommendationDao(): CachedRecommendationDao
     abstract fun playedSongHistoryDao(): PlayedSongHistoryDao
+    abstract fun playlistTransitionDao(): PlaylistTransitionDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -121,6 +123,53 @@ abstract class AppDatabase : RoomDatabase() {
                     )
                 """.trimIndent())
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_played_songs_history_playedAt ON played_songs_history (playedAt)")
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE playlists ADD COLUMN source TEXT NOT NULL DEFAULT 'MANUAL'")
+                db.execSQL("ALTER TABLE playlists ADD COLUMN externalId TEXT")
+            }
+        }
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE playlists ADD COLUMN mixItEnabled INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE playlists ADD COLUMN mixItFallback TEXT NOT NULL DEFAULT 'STANDARD'")
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS playlist_transitions (
+                        playlistId INTEGER NOT NULL,
+                        fromSongId TEXT NOT NULL,
+                        toSongId TEXT NOT NULL,
+                        outStartMs INTEGER NOT NULL,
+                        inStartMs INTEGER NOT NULL,
+                        durationMs INTEGER NOT NULL DEFAULT 8000,
+                        outEffect TEXT NOT NULL DEFAULT 'CROSSFADE',
+                        inEffect TEXT NOT NULL DEFAULT 'CROSSFADE',
+                        outFadeStart REAL NOT NULL DEFAULT 0.12,
+                        outFadeEnd REAL NOT NULL DEFAULT 0.92,
+                        inFadeStart REAL NOT NULL DEFAULT 0.08,
+                        inFadeEnd REAL NOT NULL DEFAULT 0.85,
+                        beatMatchMode TEXT NOT NULL DEFAULT 'AUTO',
+                        snapToBeat INTEGER NOT NULL DEFAULT 1,
+                        bassSwap INTEGER NOT NULL DEFAULT 1,
+                        swapFrac REAL NOT NULL DEFAULT 0.5,
+                        beatNudgeMs INTEGER NOT NULL DEFAULT 0,
+                        customSpeedRatio REAL NOT NULL DEFAULT 0.0,
+                        presetName TEXT,
+                        outVoiceLevel REAL NOT NULL DEFAULT 1.0,
+                        outBassLevel REAL NOT NULL DEFAULT 1.0,
+                        outInstrumentLevel REAL NOT NULL DEFAULT 1.0,
+                        inVoiceLevel REAL NOT NULL DEFAULT 1.0,
+                        inBassLevel REAL NOT NULL DEFAULT 1.0,
+                        inInstrumentLevel REAL NOT NULL DEFAULT 1.0,
+                        updatedAt INTEGER NOT NULL,
+                        PRIMARY KEY(playlistId, fromSongId, toSongId),
+                        FOREIGN KEY(playlistId) REFERENCES playlists(id) ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_playlist_transitions_playlistId ON playlist_transitions (playlistId)")
             }
         }
     }

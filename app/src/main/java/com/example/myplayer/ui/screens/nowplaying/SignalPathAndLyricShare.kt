@@ -34,11 +34,14 @@ fun SignalPathInspectorDialog(
     eqEnabled: Boolean = false,
     spatialEnabled: Boolean = false,
     autoEqModel: String? = null,
-    outputDeviceName: String = "Windows JavaSound 48kHz PCM (WASAPI / DirectSound)",
+    bitPerfectActive: Boolean = com.example.myplayer.playback.DesktopAudioBackend.bitPerfectActive,
+    activeSampleRateHz: Int = com.example.myplayer.playback.DesktopAudioBackend.activeSampleRateHz,
+    outputDeviceName: String = "Windows JavaSound SourceDataLine (WASAPI / DirectSound)",
     onDismiss: () -> Unit
 ) {
+    val effectiveRate = qualityInfo.sampleRateHz ?: activeSampleRateHz.takeIf { it > 0 } ?: 48000
     val bitrateText = qualityInfo.bitrateKbps?.let { " ($it kbps)" }.orEmpty()
-    val sampleRateText = qualityInfo.sampleRateHz?.let { "$it Hz" } ?: "48000 Hz"
+    val sampleRateText = "$effectiveRate Hz"
     val bitDepthText = qualityInfo.bitDepth?.let { "$it-bit" } ?: "16-bit"
 
     AlertDialog(
@@ -52,7 +55,7 @@ fun SignalPathInspectorDialog(
                 Column {
                     Text("Audio Signal Path", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Text(
-                        text = "Windows 64-Bit Dual-Deck DSP Pipeline",
+                        text = if (bitPerfectActive) "Bit-Perfect Lossless Desktop Pipeline" else "Windows 64-Bit Dual-Deck DSP Pipeline",
                         color = Color(0xFF00E676),
                         fontSize = 12.sp
                     )
@@ -68,24 +71,36 @@ fun SignalPathInspectorDialog(
                 )
                 SignalNodeRow(
                     step = "2. Audio Decoder",
-                    title = "VLCJ / LibVLC SoXR Resampler",
+                    title = "VLCJ / LibVLC SoXR Decoder",
                     subtitle = "$sampleRateText • $bitDepthText Stereo PCM"
                 )
                 SignalNodeRow(
                     step = "3. MyPlayer DSP Engine",
-                    title = buildString {
-                        val active = mutableListOf<String>()
-                        if (eqEnabled) active.add("15-Band Rainbow EQ")
-                        if (!autoEqModel.isNullOrBlank()) active.add("AutoEq ($autoEqModel)")
-                        if (spatialEnabled) active.add("3D Spatial Audio")
-                        if (active.isEmpty()) append("Direct Bypass (0 dB Bit-Transparent)") else append(active.joinToString(" + "))
+                    title = if (bitPerfectActive) {
+                        "Bit-Perfect Bypass (0 dB Bit-Transparent)"
+                    } else {
+                        buildString {
+                            val active = mutableListOf<String>()
+                            if (eqEnabled) active.add("15-Band Rainbow EQ")
+                            if (!autoEqModel.isNullOrBlank()) active.add("AutoEq ($autoEqModel)")
+                            if (spatialEnabled) active.add("3D Spatial Audio")
+                            if (active.isEmpty()) append("Direct Bypass (0 dB Bit-Transparent)") else append(active.joinToString(" + "))
+                        }
                     },
-                    subtitle = "DesktopMyPlayerDspPipeline + ReplayGain + Soft-Clip Limiter"
+                    subtitle = if (bitPerfectActive) {
+                        "DSP, EQ, Speed & Crossfade Bypassed"
+                    } else {
+                        "DesktopMyPlayerDspPipeline + ReplayGain + Soft-Clip Limiter"
+                    }
                 )
                 SignalNodeRow(
                     step = "4. Hardware Output",
                     title = outputDeviceName,
-                    subtitle = "Low-Latency 150ms SourceDataLine Buffer + Dual-Deck Crossfade"
+                    subtitle = if (bitPerfectActive) {
+                        "Direct SourceDataLine • Source Sample Rate Matched ($activeSampleRateHz Hz)"
+                    } else {
+                        "Low-Latency 150ms SourceDataLine Buffer ($activeSampleRateHz Hz) + Dual-Deck Crossfade"
+                    }
                 )
             }
         },

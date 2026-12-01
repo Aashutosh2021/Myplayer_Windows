@@ -91,6 +91,9 @@ class MainViewModel @Inject constructor(
     val isShuffleOn = musicController.isShuffleOn
     val repeatMode = musicController.repeatMode
     val currentAudioQuality = musicController.currentAudioQuality
+    val automixTelemetry = musicController.automixTelemetry
+    fun setPlaylistMixContext(playlistId: Long?, mixItEnabled: Boolean) =
+        musicController.setPlaylistMixContext(playlistId, mixItEnabled)
     val playbackQueue = musicController.playbackQueue
     val playbackError = musicController.playbackError
     fun clearPlaybackError() = musicController.clearPlaybackError()
@@ -121,10 +124,25 @@ class MainViewModel @Inject constructor(
     fun toggleFavorite() {
         val local = currentSong.value
         val online = currentOnlineSong.value
-        val playable = local?.let { PlayableSong.Local(it) }
-            ?: online?.let { PlayableSong.Online(it.videoId, it.title, it.artist, it.durationMs, it.thumbnailUrl) }
-            ?: return
-            
+        val isLocalDeviceFile = local != null && (
+            local.path.startsWith("/") ||
+                local.path.startsWith("content://") ||
+                local.path.startsWith("file://") ||
+                local.path.matches(Regex("^[a-zA-Z]:[\\\\/].*"))
+            )
+        val playable = when {
+            isLocalDeviceFile && local != null -> PlayableSong.Local(local)
+            online != null && online.videoId.isNotBlank() -> PlayableSong.Online(
+                id = online.videoId,
+                title = online.title.ifBlank { local?.title ?: "Unknown Title" },
+                artist = online.artist.ifBlank { local?.artist ?: "Unknown Artist" },
+                durationMs = online.durationMs.takeIf { it > 0L } ?: (local?.duration ?: 0L),
+                thumbnailUrl = online.thumbnailUrl.ifBlank { local?.albumArt }
+            )
+            local != null -> PlayableSong.Local(local)
+            else -> return
+        }
+
         val currentlyFavorite = isFavorite.value
         viewModelScope.launch {
             musicRepository.toggleFavorite(playable, currentlyFavorite)

@@ -583,6 +583,7 @@ class InnertubeApi(
     private val extractionScope = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
     private val prefetchJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
     private val prefetchSemaphore = Semaphore(3)
+    private val moodCoverSemaphore = Semaphore(2)
     private val CACHE_TTL_MS = 2 * 60 * 60 * 1000L // 2 hours
 
     /**
@@ -981,55 +982,66 @@ class InnertubeApi(
         }
 
         // Run native YouTube Music browse AND personalized Bollywood/Indian + User Taste shelves in parallel
+        // with strict per-branch timeouts so a stalled or throttled endpoint can never leave the UI stuck loading.
         val (globalShelves, personalizedShelves) = kotlinx.coroutines.coroutineScope {
             val nativeDeferred = async {
-                val out = mutableListOf<ExploreGenreShelf>()
-                var resolvedBrowseId = browseId?.takeIf { it.isNotBlank() }
-                var resolvedParams = params?.takeIf { it.isNotBlank() }
-                if (resolvedBrowseId == null || resolvedParams == null) {
-                    val allMoods = fetchMoodsAndGenres()
-                    val matched = allMoods.firstOrNull { it.title.equals(genreTitle.trim(), ignoreCase = true) }
-                        ?: allMoods.firstOrNull {
-                            it.title.contains(genreTitle.trim(), ignoreCase = true) ||
-                                genreTitle.trim().contains(it.title, ignoreCase = true)
-                        }
-                    if (matched != null) {
-                        resolvedBrowseId = matched.browseId
-                        resolvedParams = matched.params
-                    }
-                }
-                if (!resolvedBrowseId.isNullOrBlank()) {
-                    try {
-                        val raw = postBrowseRequest(resolvedBrowseId, resolvedParams)
-                        if (!raw.isNullOrBlank()) {
-                            val parsed = parseBrowseShelves(JSONObject(raw))
-                            if (parsed.isNotEmpty()) {
-                                out.addAll(parsed)
+                kotlinx.coroutines.withTimeoutOrNull(9_000L) {
+                    val out = mutableListOf<ExploreGenreShelf>()
+                    var resolvedBrowseId = browseId?.takeIf { it.isNotBlank() }
+                    var resolvedParams = params?.takeIf { it.isNotBlank() }
+                    if (resolvedBrowseId == null || resolvedParams == null) {
+                        val allMoods = kotlinx.coroutines.withTimeoutOrNull(4_000L) {
+                            fetchMoodsAndGenres()
+                        }.orEmpty()
+                        val matched = allMoods.firstOrNull { it.title.equals(genreTitle.trim(), ignoreCase = true) }
+                            ?: allMoods.firstOrNull {
+                                it.title.contains(genreTitle.trim(), ignoreCase = true) ||
+                                    genreTitle.trim().contains(it.title, ignoreCase = true)
                             }
+                        if (matched != null) {
+                            resolvedBrowseId = matched.browseId
+                            resolvedParams = matched.params
                         }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Native mood browse failed for $genreTitle", e)
                     }
-                }
-                if (out.isEmpty()) {
-                    val sectionSpecs = getCuratedSectionSpecsForGenre(genreTitle)
-                    val built = kotlinx.coroutines.coroutineScope {
-                        sectionSpecs.take(2).map { (sectionTitle, queryList) ->
-                            async { buildCuratedPlaylistShelf(genreTitle, sectionTitle, queryList) }
-                        }.mapNotNull { it.await() }
+                    if (!resolvedBrowseId.isNullOrBlank()) {
+                        try {
+                            val raw = postBrowseRequest(resolvedBrowseId, resolvedParams)
+                            if (!raw.isNullOrBlank()) {
+                                val parsed = parseBrowseShelves(JSONObject(raw))
+                                if (parsed.isNotEmpty()) {
+                                    out.addAll(parsed)
+                                }
+                            }
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Native mood browse failed for $genreTitle", e)
+                        }
                     }
-                    out.addAll(built)
-                }
-                out
+                    if (out.isEmpty()) {
+                        val sectionSpecs = getCuratedSectionSpecsForGenre(genreTitle)
+                        val built = kotlinx.coroutines.coroutineScope {
+                            sectionSpecs.take(2).map { (sectionTitle, queryList) ->
+                                async {
+                                    kotlinx.coroutines.withTimeoutOrNull(6_000L) {
+                                        buildCuratedPlaylistShelf(genreTitle, sectionTitle, queryList.take(3))
+                                    }
+                                }
+                            }.mapNotNull { it.await() }
+                        }
+                        out.addAll(built)
+                    }
+                    out
+                } ?: emptyList()
             }
 
             val tasteAndIndianDeferred = async {
-                buildPersonalizedAndIndianShelvesForGenre(
-                    genreTitle = genreTitle,
-                    preferredLanguages = preferredLanguages,
-                    preferredGenres = preferredGenres,
-                    preferredArtists = preferredArtists
-                )
+                kotlinx.coroutines.withTimeoutOrNull(9_000L) {
+                    buildPersonalizedAndIndianShelvesForGenre(
+                        genreTitle = genreTitle,
+                        preferredLanguages = preferredLanguages,
+                        preferredGenres = preferredGenres,
+                        preferredArtists = preferredArtists
+                    )
+                } ?: emptyList()
             }
 
             nativeDeferred.await() to tasteAndIndianDeferred.await()
@@ -1181,13 +1193,20 @@ class InnertubeApi(
         withContext(Dispatchers.IO) {
             val key = genreTitle.trim().lowercase()
             moodCoverCache[key]?.takeIf { it !in avoidUrls }?.let { return@withContext it }
-            val shelves = fetchGenreOrMoodShelves(genreTitle, browseId, params)
-            val allCandidates = shelves.flatMap { s -> s.items }
-                .mapNotNull { it.thumbnailUrl.takeIf { u -> u.isNotBlank() } }
-                .distinct()
-            val picked = allCandidates.firstOrNull { it !in avoidUrls }
-                ?: allCandidates.firstOrNull()
-            picked?.also { moodCoverCache[key] = it }
+            // Lightweight cover lookup bounded by Semaphore(2) and 5s timeout so rendering the
+            // Moods/Genres grid never fires 150+ concurrent shelf requests that starve clicking a genre.
+            moodCoverSemaphore.withPermit {
+                moodCoverCache[key]?.takeIf { it !in avoidUrls }?.let { return@withPermit it }
+                kotlinx.coroutines.withTimeoutOrNull(5_000L) {
+                    val page = runCatching { search("$genreTitle music hits", filtered = true) }.getOrNull()
+                    val allCandidates = page?.songs.orEmpty()
+                        .mapNotNull { it.thumbnailUrl.takeIf { u -> u.isNotBlank() } }
+                        .distinct()
+                    val picked = allCandidates.firstOrNull { it !in avoidUrls }
+                        ?: allCandidates.firstOrNull()
+                    picked?.also { moodCoverCache[key] = it }
+                }
+            }
         }
 
     /**
@@ -1421,7 +1440,9 @@ class InnertubeApi(
             async {
                 gate.withPermit {
                     runCatching {
-                        val page = search(query, filtered = true)
+                        val page = kotlinx.coroutines.withTimeoutOrNull(5_500L) {
+                            search(query, filtered = true)
+                        } ?: return@withPermit null
                         val songs = page.songs
                         val cover = songs.firstOrNull { it.thumbnailUrl.isNotBlank() }?.thumbnailUrl.orEmpty()
                         if (songs.isNotEmpty()) {

@@ -63,9 +63,44 @@ fun PlaylistDetailScreen(
 
     val playlist by viewModel.playlist.collectAsStateWithLifecycle()
     val songs by viewModel.songs.collectAsStateWithLifecycle()
+    val transitions by viewModel.transitions.collectAsStateWithLifecycle()
+    val trackBpms by viewModel.trackBpms.collectAsStateWithLifecycle()
     val playlistBatchProgress by viewModel.playlistDownloadProgress.collectAsStateWithLifecycle()
     var showAddSheet by remember { mutableStateOf(false) }
+    var isMixItMode by remember { mutableStateOf(false) }
+    var editingPair by remember { mutableStateOf<Pair<PlayableSong, PlayableSong>?>(null) }
+    var pairOutAnalysis by remember { mutableStateOf<com.example.myplayer.playback.automix.TrackAnalysis?>(null) }
+    var pairInAnalysis by remember { mutableStateOf<com.example.myplayer.playback.automix.TrackAnalysis?>(null) }
+    var isAnalyzingPair by remember { mutableStateOf(false) }
     var songToRemoveDownload by remember { mutableStateOf<PlayableSong?>(null) }
+
+    LaunchedEffect(songs) {
+        if (songs.isNotEmpty()) viewModel.refreshCachedBpms(songs)
+    }
+
+    editingPair?.let { (outSong, inSong) ->
+        LaunchedEffect(outSong.id, inSong.id) {
+            isAnalyzingPair = true
+            pairOutAnalysis = viewModel.analyzeSongForMixIt(outSong)
+            pairInAnalysis = viewModel.analyzeSongForMixIt(inSong)
+            isAnalyzingPair = false
+        }
+        com.example.myplayer.ui.mixit.MixItEditorSheet(
+            playlistId = playlistId,
+            outSong = outSong,
+            inSong = inSong,
+            existing = transitions[outSong.id to inSong.id],
+            outAnalysis = pairOutAnalysis,
+            inAnalysis = pairInAnalysis,
+            isAnalyzing = isAnalyzingPair,
+            onDismiss = { editingPair = null },
+            onSave = { entity ->
+                if (playlist?.mixItEnabled != true) viewModel.toggleMixItEnabled(true)
+                viewModel.saveTransition(entity)
+            },
+            onReset = { viewModel.deleteTransition(outSong.id, inSong.id) },
+        )
+    }
     val exportStatusMessage by viewModel.exportStatusMessage.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(exportStatusMessage) {
@@ -323,15 +358,18 @@ fun PlaylistDetailScreen(
                         }
                     }
 
-                    // Main Action Buttons: [> Play] and [Shuffle] (Stitch Screen 6)
+                    // Main Action Buttons: [> Play] and [Shuffle] + Mix It
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Button(
-                            onClick = { onPlaySong(localSongs, 0) },
+                            onClick = {
+                                viewModel.activateMixContextForPlayback()
+                                onPlaySong(localSongs, 0)
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .height(46.dp)
@@ -348,7 +386,10 @@ fun PlaylistDetailScreen(
                         }
 
                         Button(
-                            onClick = { onPlaySong(localSongs.shuffled(), 0) },
+                            onClick = {
+                                viewModel.activateMixContextForPlayback()
+                                onPlaySong(localSongs.shuffled(), 0)
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .height(46.dp)
@@ -361,9 +402,48 @@ fun PlaylistDetailScreen(
                             shape = RoundedCornerShape(24.dp)
                         ) {
                             Icon(Icons.Filled.Shuffle, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(6.dp))
                             Text("Shuffle", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
                         }
+
+                        if (localSongs.size >= 2) {
+                            val mixActive = playlist?.mixItEnabled == true
+                            OutlinedButton(
+                                onClick = {
+                                    if (!mixActive) viewModel.toggleMixItEnabled(true)
+                                    isMixItMode = !isMixItMode
+                                },
+                                modifier = Modifier.height(46.dp),
+                                shape = RoundedCornerShape(24.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isMixItMode || mixActive) Color(0xFFFFC145) else MaterialTheme.colorScheme.outlineVariant
+                                )
+                            ) {
+                                Icon(
+                                    Icons.Filled.Tune,
+                                    contentDescription = "Mix It",
+                                    tint = if (isMixItMode || mixActive) Color(0xFFFFC145) else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    if (isMixItMode) "Done" else "Mix It",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = if (isMixItMode || mixActive) Color(0xFFFFC145) else MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+
+                    if (playlist?.mixItEnabled == true && localSongs.size >= 2) {
+                        com.example.myplayer.ui.mixit.MixItActiveBanner(
+                            customCount = transitions.size,
+                            isEditingTransitions = isMixItMode,
+                            onToggleEditMode = { isMixItMode = !isMixItMode },
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
                     }
 
                     val downloadedCount = remember(localSongs) { localSongs.count { it is PlayableSong.Downloaded } }
@@ -421,7 +501,10 @@ fun PlaylistDetailScreen(
                         isDragging = isDragged,
                         elevation = elevation,
                         dragOffsetY = if (isDragged) dragOffsetY else 0f,
-                        onPlayClick = { onPlaySong(localSongs, index) },
+                        onPlayClick = {
+                            viewModel.activateMixContextForPlayback()
+                            onPlaySong(localSongs, index)
+                        },
                         onRemove = { viewModel.removeSong(song.id) },
                         onRemoveDownload = { songToRemoveDownload = song },
                         onDownload = if (song is PlayableSong.Online) { { viewModel.downloadSong(song) } } else null,
@@ -463,6 +546,15 @@ fun PlaylistDetailScreen(
                             }
                         }
                     )
+                    if (isMixItMode && index < localSongs.lastIndex) {
+                        val nextSong = localSongs[index + 1]
+                        com.example.myplayer.ui.mixit.MixItTransitionConnectorRow(
+                            transition = transitions[song.id to nextSong.id],
+                            outBpm = trackBpms[song.id],
+                            inBpm = trackBpms[nextSong.id],
+                            onEditClick = { editingPair = song to nextSong },
+                        )
+                    }
                 }
 
                 item { Spacer(Modifier.height(120.dp)) }

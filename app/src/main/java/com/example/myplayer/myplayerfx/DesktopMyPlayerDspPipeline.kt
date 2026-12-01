@@ -15,6 +15,7 @@ import com.example.myplayer.myplayerfx.audio.StageAudioProcessor
 import com.example.myplayer.myplayerfx.mixer.MixerAudioProcessor
 import com.example.myplayer.myplayerfx.mixer.MixerStore
 import com.example.myplayer.playback.dsp.MasterAudioDspProcessor
+import com.example.myplayer.playback.dsp.MyPlayerCrossmixAudioProcessor
 import com.example.myplayer.playback.dsp.SpatialAudioProcessor as SurroundSpatialAudioProcessor
 import com.example.myplayer.ui.myplayer.MyPlayerAudioFxDspBridge
 import java.nio.ByteBuffer
@@ -55,6 +56,8 @@ object DesktopMyPlayerDspPipeline {
     @Volatile private var installedMaster: MasterAudioDspProcessor? = null
     @Volatile private var installedSurroundSpatial: SurroundSpatialAudioProcessor? = null
     @Volatile private var installedMixerStore: MixerStore? = null
+    @Volatile var crossmixProcessor: MyPlayerCrossmixAudioProcessor? = null
+        private set
     @Volatile private var chain: List<AudioProcessor> = emptyList()
     private var configApplied = false
     private var configuredSampleRate = 48000
@@ -135,6 +138,8 @@ object DesktopMyPlayerDspPipeline {
         mixerStore: MixerStore?,
         context: Context
     ): List<AudioProcessor> = buildList {
+        val crossmix = crossmixProcessor ?: MyPlayerCrossmixAudioProcessor().also { crossmixProcessor = it }
+        add(crossmix)
         if (master != null) add(master)
         val fxService = audioFx ?: return@buildList
         if (surroundSpatial != null) add(surroundSpatial)
@@ -180,7 +185,7 @@ object DesktopMyPlayerDspPipeline {
         }
     }
 
-    fun process(input: ByteArray, byteCount: Int): ByteArray {
+    fun process(input: ByteArray, byteCount: Int, ptsUs: Long = Long.MIN_VALUE): ByteArray {
         val safeBytes = (minOf(input.size, byteCount) / 4) * 4
         if (safeBytes <= 0) return ByteArray(0)
 
@@ -194,8 +199,13 @@ object DesktopMyPlayerDspPipeline {
             stagingBuffer.flip()
 
             var buffer: ByteBuffer = stagingBuffer
+            val bitPerfect = fx?.bitPerfectBypass == true
             for (processor in chain) {
                 if (!processor.isActive()) continue
+                if (processor is MyPlayerCrossmixAudioProcessor) {
+                    if (bitPerfect || processor.idle) continue
+                    if (ptsUs != Long.MIN_VALUE) processor.onInputTimestamp(ptsUs)
+                }
                 val skip = when (processor) {
                     is MixerAudioProcessor -> processor.canBypass()
                     is StageAudioProcessor -> processor.canBypass()
@@ -229,7 +239,6 @@ object DesktopMyPlayerDspPipeline {
                 } catch (_: Throwable) {}
             }
 
-            val bitPerfect = fx?.bitPerfectBypass == true
             val effectiveGain = if (bitPerfect) 1f else volumeGain
             val effectiveBassCut = if (bitPerfect) 0f else crossfadeBassCutFactor
 

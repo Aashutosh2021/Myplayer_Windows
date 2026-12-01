@@ -24,6 +24,7 @@ import com.example.myplayer.myplayerfx.stage.StageNative
 import com.example.myplayer.myplayerfx.stage.StageOutput
 import com.example.myplayer.myplayerfx.stage.StageSettings
 import com.example.myplayer.playback.dsp.MasterAudioDspProcessor
+import com.example.myplayer.playback.dsp.MyPlayerCrossmixStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -131,10 +132,11 @@ object MyPlayerAudioFxDspBridge {
     @Volatile var volumeExponent: Float = 2.0f
     @Volatile var volumeLimit: Float = 1.0f
 
-    // ---- 4. MyPlayer Smooth Crossfade & Pause Fade ----
+    // ---- 4. MyPlayer Smooth Crossfade, Crossmix Style & Pause Fade ----
     @Volatile var crossfadeEnabled: Boolean = true
     @Volatile var manualCrossfadeEnabled: Boolean = false
     @Volatile var crossfadeSeconds: Float = 5.0f
+    @Volatile var crossmixStyle: MyPlayerCrossmixStyle = MyPlayerCrossmixStyle.SilkBlend
     @Volatile var keepGaplessAlbums: Boolean = true
     @Volatile var pauseFadeEnabled: Boolean = true
     @Volatile var pauseFadeSeconds: Float = 2.0f
@@ -245,7 +247,7 @@ object MyPlayerAudioFxDspBridge {
         exponentialVolumeEnabled = state.exponentialVolume
 
         // Sync Crossfade settings from Audio Lab / Onboarding / Tour
-        val xfadeOn = state.autoCrossfade || state.manualCrossfade
+        val xfadeOn = state.autoCrossfade
         val xfadeSec = state.crossfadeLengthSec.coerceIn(1f, 12f)
         val xfadeChanged = (xfadeOn != crossfadeEnabled) || (xfadeSec != crossfadeSeconds)
         crossfadeEnabled = xfadeOn
@@ -373,6 +375,14 @@ object MyPlayerAudioFxDspBridge {
         eightDRotationSpeedHz = eightD.rotationSpeedHz
         eightDDepth = eightD.depth
         eightDReverbLevel = eightD.reverbLevel
+        // Keep unified 8D/16D orbit processor in sync with saved FX presets
+        orbitMode = if (eightD.enabled) {
+            if (orbitMode == SpatialOrbitMode.MODE_16D) SpatialOrbitMode.MODE_16D else SpatialOrbitMode.MODE_8D
+        } else {
+            SpatialOrbitMode.OFF
+        }
+        orbitSpeedHz = eightD.rotationSpeedHz.coerceIn(0.04f, 0.40f)
+        orbitDepth = eightD.depth.coerceIn(0f, 1f)
 
         reverbDry = preset.reverb.dry
         reverbWidth = preset.reverb.width
@@ -481,6 +491,7 @@ object MyPlayerAudioFxDspBridge {
             putFloat("fx_loud_comp", loudnessCompression)
             putString("fx_loud_preset", loudnessPresetName)
             putFloat("fx_speaker_angle", speakerAngleDeg)
+            putString("fx_myplayer_crossmix_style", crossmixStyle.name)
             putString("fx_orbit_mode", orbitMode.name)
             putFloat("fx_orbit_speed", orbitSpeedHz)
             putFloat("fx_orbit_depth", orbitDepth)
@@ -521,6 +532,9 @@ object MyPlayerAudioFxDspBridge {
         manualCrossfadeEnabled = p.getBoolean("al_manual_xfade", manualCrossfadeEnabled)
         crossfadeSeconds = p.getFloat("al_xfade_len", crossfadeSeconds).coerceIn(1f, 12f)
         keepGaplessAlbums = p.getBoolean("al_gapless", p.getBoolean("al_gapless_albums", keepGaplessAlbums))
+        p.getString("fx_myplayer_crossmix_style", null)?.takeIf { it.isNotBlank() }?.let { savedStyle ->
+            runCatching { MyPlayerCrossmixStyle.valueOf(savedStyle) }.getOrNull()?.let { crossmixStyle = it }
+        }
         p.getString("fx_orbit_mode", null)?.let { modeName ->
             runCatching { SpatialOrbitMode.valueOf(modeName) }.getOrNull()?.let { orbitMode = it }
         }
@@ -533,10 +547,17 @@ object MyPlayerAudioFxDspBridge {
         lowCrossoverHz = p.getFloat("fx_imager_low_xover", lowCrossoverHz).coerceIn(60f, 500f)
         highCrossoverHz = p.getFloat("fx_imager_high_xover", highCrossoverHz).coerceIn(1500f, 10_000f)
         headphoneSurroundPlus = p.getBoolean("fx_hp_surround_plus", headphoneSurroundPlus)
-        eightDEnabled = p.getBoolean("fx_eight_d_on", eightDEnabled)
+        val legacyEightDOn = p.getBoolean("fx_eight_d_on", false)
         eightDRotationSpeedHz = p.getFloat("fx_eight_d_speed", eightDRotationSpeedHz).coerceIn(0.05f, 0.5f)
         eightDDepth = p.getFloat("fx_eight_d_depth", eightDDepth).coerceIn(0f, 1f)
         eightDReverbLevel = p.getFloat("fx_eight_d_reverb", eightDReverbLevel).coerceIn(0f, 1f)
+        // Migrate legacy standalone 8D toggle into unified orbitMode if orbitMode was unset
+        if (legacyEightDOn && orbitMode == SpatialOrbitMode.OFF && p.getString("fx_orbit_mode", null) == null) {
+            orbitMode = SpatialOrbitMode.MODE_8D
+            orbitSpeedHz = eightDRotationSpeedHz.coerceIn(0.04f, 0.40f)
+            orbitDepth = eightDDepth.coerceIn(0f, 1f)
+        }
+        eightDEnabled = orbitMode != SpatialOrbitMode.OFF
         volumeExponent = p.getFloat("fx_vol_exponent", volumeExponent).coerceIn(1f, 5f)
         volumeLimit = p.getFloat("fx_vol_limit", volumeLimit).coerceIn(0.05f, 1f)
         p.getString(KEY_STAGE_JSON, null)?.let { raw ->
@@ -564,6 +585,11 @@ object MyPlayerAudioFxDspBridge {
     }
 
     fun pushFx() {
+        // Keep unified 8D/16D state consistent across Multiband8d16dAudioProcessor, FxPresets, and 8D Room Reverb
+        val orbitActive = orbitMode != SpatialOrbitMode.OFF
+        eightDEnabled = orbitActive
+        eightDRotationSpeedHz = orbitSpeedHz.coerceIn(0.05f, 0.5f)
+        eightDDepth = orbitDepth.coerceIn(0f, 1f)
         notifyEightDReverbIfChanged()
         val fx = audioFx ?: return
         fx.reverb = ReverbParams(

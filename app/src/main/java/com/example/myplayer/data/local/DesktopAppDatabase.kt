@@ -84,7 +84,9 @@ class DesktopAppDatabase : AppDatabase() {
                     name TEXT NOT NULL,
                     createdAt INTEGER NOT NULL,
                     source TEXT NOT NULL DEFAULT 'MANUAL',
-                    externalId TEXT
+                    externalId TEXT,
+                    mixItEnabled INTEGER NOT NULL DEFAULT 0,
+                    mixItFallback TEXT NOT NULL DEFAULT 'STANDARD'
                 );
             """.trimIndent())
 
@@ -100,6 +102,12 @@ class DesktopAppDatabase : AppDatabase() {
             }
             if ("externalId" !in existingPlaylistCols) {
                 stmt.execute("ALTER TABLE playlists ADD COLUMN externalId TEXT;")
+            }
+            if ("mixItEnabled" !in existingPlaylistCols) {
+                stmt.execute("ALTER TABLE playlists ADD COLUMN mixItEnabled INTEGER NOT NULL DEFAULT 0;")
+            }
+            if ("mixItFallback" !in existingPlaylistCols) {
+                stmt.execute("ALTER TABLE playlists ADD COLUMN mixItFallback TEXT NOT NULL DEFAULT 'STANDARD';")
             }
             if (addedSourceCol) {
                 stmt.execute("""
@@ -223,6 +231,40 @@ class DesktopAppDatabase : AppDatabase() {
                 );
             """.trimIndent())
             stmt.execute("CREATE INDEX IF NOT EXISTS index_played_songs_history_playedAt ON played_songs_history (playedAt);")
+
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS playlist_transitions (
+                    playlistId INTEGER NOT NULL,
+                    fromSongId TEXT NOT NULL,
+                    toSongId TEXT NOT NULL,
+                    outStartMs INTEGER NOT NULL,
+                    inStartMs INTEGER NOT NULL,
+                    durationMs INTEGER NOT NULL DEFAULT 8000,
+                    outEffect TEXT NOT NULL DEFAULT 'CROSSFADE',
+                    inEffect TEXT NOT NULL DEFAULT 'CROSSFADE',
+                    outFadeStart REAL NOT NULL DEFAULT 0.12,
+                    outFadeEnd REAL NOT NULL DEFAULT 0.92,
+                    inFadeStart REAL NOT NULL DEFAULT 0.08,
+                    inFadeEnd REAL NOT NULL DEFAULT 0.85,
+                    beatMatchMode TEXT NOT NULL DEFAULT 'AUTO',
+                    snapToBeat INTEGER NOT NULL DEFAULT 1,
+                    bassSwap INTEGER NOT NULL DEFAULT 1,
+                    swapFrac REAL NOT NULL DEFAULT 0.5,
+                    beatNudgeMs INTEGER NOT NULL DEFAULT 0,
+                    customSpeedRatio REAL NOT NULL DEFAULT 0.0,
+                    presetName TEXT,
+                    outVoiceLevel REAL NOT NULL DEFAULT 1.0,
+                    outBassLevel REAL NOT NULL DEFAULT 1.0,
+                    outInstrumentLevel REAL NOT NULL DEFAULT 1.0,
+                    inVoiceLevel REAL NOT NULL DEFAULT 1.0,
+                    inBassLevel REAL NOT NULL DEFAULT 1.0,
+                    inInstrumentLevel REAL NOT NULL DEFAULT 1.0,
+                    updatedAt INTEGER NOT NULL,
+                    PRIMARY KEY (playlistId, fromSongId, toSongId),
+                    FOREIGN KEY (playlistId) REFERENCES playlists(id) ON DELETE CASCADE
+                );
+            """.trimIndent())
+            stmt.execute("CREATE INDEX IF NOT EXISTS index_playlist_transitions_playlistId ON playlist_transitions (playlistId);")
         }
     }
 
@@ -232,6 +274,7 @@ class DesktopAppDatabase : AppDatabase() {
                 stmt.execute("DELETE FROM songs")
                 stmt.execute("DELETE FROM playlists")
                 stmt.execute("DELETE FROM playlist_songs")
+                stmt.execute("DELETE FROM playlist_transitions")
                 stmt.execute("DELETE FROM favorites")
                 stmt.execute("DELETE FROM folders")
                 stmt.execute("DELETE FROM recent_history")
@@ -447,7 +490,9 @@ class DesktopAppDatabase : AppDatabase() {
             name = rs.getString("name"),
             createdAt = rs.getLong("createdAt"),
             source = rs.getString("source") ?: PlaylistEntity.SOURCE_MANUAL,
-            externalId = rs.getString("externalId")
+            externalId = rs.getString("externalId"),
+            mixItEnabled = rs.getInt("mixItEnabled") == 1,
+            mixItFallback = rs.getString("mixItFallback") ?: "STANDARD",
         )
 
         override fun getAllPlaylists(): Flow<List<PlaylistEntity>> = tableFlow("playlists") {
@@ -521,24 +566,28 @@ class DesktopAppDatabase : AppDatabase() {
 
         override fun insertPlaylist(playlist: PlaylistEntity): Long = synchronized(connection) {
             val id = if (playlist.id > 0L) {
-                connection.prepareStatement("INSERT OR REPLACE INTO playlists (id, name, createdAt, source, externalId) VALUES (?, ?, ?, ?, ?)").use { ps ->
+                connection.prepareStatement("INSERT OR REPLACE INTO playlists (id, name, createdAt, source, externalId, mixItEnabled, mixItFallback) VALUES (?, ?, ?, ?, ?, ?, ?)").use { ps ->
                     ps.setLong(1, playlist.id)
                     ps.setString(2, playlist.name)
                     ps.setLong(3, playlist.createdAt)
                     ps.setString(4, playlist.source)
                     ps.setString(5, playlist.externalId)
+                    ps.setInt(6, if (playlist.mixItEnabled) 1 else 0)
+                    ps.setString(7, playlist.mixItFallback)
                     ps.executeUpdate()
                 }
                 playlist.id
             } else {
                 connection.prepareStatement(
-                    "INSERT INTO playlists (name, createdAt, source, externalId) VALUES (?, ?, ?, ?)",
+                    "INSERT INTO playlists (name, createdAt, source, externalId, mixItEnabled, mixItFallback) VALUES (?, ?, ?, ?, ?, ?)",
                     java.sql.Statement.RETURN_GENERATED_KEYS
                 ).use { ps ->
                     ps.setString(1, playlist.name)
                     ps.setLong(2, playlist.createdAt)
                     ps.setString(3, playlist.source)
                     ps.setString(4, playlist.externalId)
+                    ps.setInt(5, if (playlist.mixItEnabled) 1 else 0)
+                    ps.setString(6, playlist.mixItFallback)
                     ps.executeUpdate()
                     ps.generatedKeys.use { keys ->
                         if (keys.next()) keys.getLong(1) else 0L
@@ -559,9 +608,14 @@ class DesktopAppDatabase : AppDatabase() {
                     psSongs.setLong(1, playlist.id)
                     psSongs.executeUpdate()
                 }
+                connection.prepareStatement("DELETE FROM playlist_transitions WHERE playlistId = ?").use { psTrans ->
+                    psTrans.setLong(1, playlist.id)
+                    psTrans.executeUpdate()
+                }
             }
             notifyChange("playlists")
             notifyChange("playlist_songs")
+            notifyChange("playlist_transitions")
         }
 
         override suspend fun deleteAllSongsFromPlaylist(playlistId: Long) {
@@ -578,6 +632,28 @@ class DesktopAppDatabase : AppDatabase() {
             synchronized(connection) {
                 connection.prepareStatement("UPDATE playlists SET name = ? WHERE id = ?").use { ps ->
                     ps.setString(1, newName)
+                    ps.setLong(2, playlistId)
+                    ps.executeUpdate()
+                }
+            }
+            notifyChange("playlists")
+        }
+
+        override suspend fun setPlaylistMixItEnabled(playlistId: Long, enabled: Boolean) {
+            synchronized(connection) {
+                connection.prepareStatement("UPDATE playlists SET mixItEnabled = ? WHERE id = ?").use { ps ->
+                    ps.setInt(1, if (enabled) 1 else 0)
+                    ps.setLong(2, playlistId)
+                    ps.executeUpdate()
+                }
+            }
+            notifyChange("playlists")
+        }
+
+        override suspend fun setPlaylistMixItFallback(playlistId: Long, fallback: String?) {
+            synchronized(connection) {
+                connection.prepareStatement("UPDATE playlists SET mixItFallback = ? WHERE id = ?").use { ps ->
+                    ps.setString(1, fallback ?: "STANDARD")
                     ps.setLong(2, playlistId)
                     ps.executeUpdate()
                 }
@@ -770,13 +846,15 @@ class DesktopAppDatabase : AppDatabase() {
 
         override fun insertPlaylists(playlists: List<PlaylistEntity>) {
             synchronized(connection) {
-                connection.prepareStatement("INSERT OR REPLACE INTO playlists (id, name, createdAt, source, externalId) VALUES (?, ?, ?, ?, ?)").use { ps ->
+                connection.prepareStatement("INSERT OR REPLACE INTO playlists (id, name, createdAt, source, externalId, mixItEnabled, mixItFallback) VALUES (?, ?, ?, ?, ?, ?, ?)").use { ps ->
                     for (p in playlists) {
                         ps.setLong(1, p.id)
                         ps.setString(2, p.name)
                         ps.setLong(3, p.createdAt)
                         ps.setString(4, p.source)
                         ps.setString(5, p.externalId)
+                        ps.setInt(6, if (p.mixItEnabled) 1 else 0)
+                        ps.setString(7, p.mixItFallback)
                         ps.addBatch()
                     }
                     ps.executeBatch()
@@ -788,25 +866,26 @@ class DesktopAppDatabase : AppDatabase() {
 
     override fun favoriteDao(): FavoriteDao = object : FavoriteDao {
         override fun getFavoriteSongs(): Flow<List<SongEntity>> =
-            tablesFlow(setOf("favorites", "songs", "downloaded_songs")) {
+            tablesFlow(setOf("favorites", "songs", "downloaded_songs", "played_songs_history")) {
             synchronized(connection) {
                 connection.createStatement().use { stmt ->
                     stmt.executeQuery("""
                         SELECT 
-                            COALESCE(s.id, d.id, f.songId) AS id,
-                            COALESCE(s.title, d.title, 'Unknown Title') AS title,
-                            COALESCE(s.artist, d.artist, 'Unknown Artist') AS artist,
-                            COALESCE(s.album, NULLIF(d.album, ''), 'Favorites') AS album,
-                            COALESCE(s.duration, d.durationMs, 0) AS duration,
+                            COALESCE(s.id, d.id, h.id, f.songId) AS id,
+                            COALESCE(NULLIF(s.title, ''), NULLIF(d.title, ''), NULLIF(h.title, ''), 'Unknown Title') AS title,
+                            COALESCE(NULLIF(s.artist, ''), NULLIF(d.artist, ''), NULLIF(h.artist, ''), 'Unknown Artist') AS artist,
+                            COALESCE(NULLIF(s.album, ''), NULLIF(d.album, ''), 'Favorites') AS album,
+                            COALESCE(s.duration, d.durationMs, h.durationMs, 0) AS duration,
                             COALESCE(d.localPath, s.path, 'online://' || REPLACE(REPLACE(f.songId, 'online://', ''), 'spotify:', '')) AS path,
-                            COALESCE(d.thumbnailUrl, s.albumArt) AS albumArt,
-                            COALESCE(s.dateAdded, d.downloadedAt, f.addedAt) AS dateAdded,
+                            COALESCE(d.thumbnailUrl, s.albumArt, h.thumbnailUrl) AS albumArt,
+                            COALESCE(s.dateAdded, d.downloadedAt, h.playedAt, f.addedAt) AS dateAdded,
                             COALESCE(s.playCount, 0) AS playCount,
-                            COALESCE(s.videoId, d.id) AS videoId
+                            COALESCE(s.videoId, d.id, CASE WHEN h.isOnline = 1 THEN h.id ELSE NULL END) AS videoId
                         FROM favorites f
                         LEFT JOIN songs s ON s.id = f.songId OR s.videoId = f.songId
                         LEFT JOIN downloaded_songs d ON d.id = f.songId OR (s.videoId IS NOT NULL AND d.id = s.videoId)
-                        WHERE s.id IS NOT NULL OR d.id IS NOT NULL
+                        LEFT JOIN played_songs_history h ON h.id = f.songId
+                        WHERE s.id IS NOT NULL OR d.id IS NOT NULL OR h.id IS NOT NULL
                         GROUP BY f.songId
                         ORDER BY f.addedAt DESC
                     """.trimIndent()).use { rs ->
@@ -1505,6 +1584,140 @@ class DesktopAppDatabase : AppDatabase() {
                 }
             }
             notifyChange("played_songs_history")
+        }
+    }
+
+    override fun playlistTransitionDao(): PlaylistTransitionDao = object : PlaylistTransitionDao {
+        private fun readTransition(rs: ResultSet): PlaylistTransitionEntity = PlaylistTransitionEntity(
+            playlistId = rs.getLong("playlistId"),
+            fromSongId = rs.getString("fromSongId"),
+            toSongId = rs.getString("toSongId"),
+            outStartMs = rs.getLong("outStartMs"),
+            inStartMs = rs.getLong("inStartMs"),
+            durationMs = rs.getLong("durationMs"),
+            outEffect = rs.getString("outEffect") ?: "CROSSFADE",
+            inEffect = rs.getString("inEffect") ?: "CROSSFADE",
+            outFadeStart = rs.getFloat("outFadeStart"),
+            outFadeEnd = rs.getFloat("outFadeEnd"),
+            inFadeStart = rs.getFloat("inFadeStart"),
+            inFadeEnd = rs.getFloat("inFadeEnd"),
+            beatMatchMode = rs.getString("beatMatchMode") ?: "AUTO",
+            snapToBeat = rs.getInt("snapToBeat") == 1,
+            bassSwap = rs.getInt("bassSwap") == 1,
+            swapFrac = rs.getFloat("swapFrac"),
+            beatNudgeMs = rs.getInt("beatNudgeMs"),
+            customSpeedRatio = rs.getFloat("customSpeedRatio"),
+            presetName = rs.getString("presetName"),
+            outVoiceLevel = rs.getFloat("outVoiceLevel"),
+            outBassLevel = rs.getFloat("outBassLevel"),
+            outInstrumentLevel = rs.getFloat("outInstrumentLevel"),
+            inVoiceLevel = rs.getFloat("inVoiceLevel"),
+            inBassLevel = rs.getFloat("inBassLevel"),
+            inInstrumentLevel = rs.getFloat("inInstrumentLevel"),
+            updatedAt = rs.getLong("updatedAt"),
+        )
+
+        override fun getTransitionsForPlaylist(playlistId: Long): Flow<List<PlaylistTransitionEntity>> =
+            tableFlow("playlist_transitions") {
+                queryTransitionsForPlaylist(playlistId)
+            }
+
+        override suspend fun getTransitionsForPlaylistSync(playlistId: Long): List<PlaylistTransitionEntity> =
+            queryTransitionsForPlaylist(playlistId)
+
+        private fun queryTransitionsForPlaylist(playlistId: Long): List<PlaylistTransitionEntity> = synchronized(connection) {
+            connection.prepareStatement("SELECT * FROM playlist_transitions WHERE playlistId = ?").use { ps ->
+                ps.setLong(1, playlistId)
+                ps.executeQuery().use { rs ->
+                    val list = mutableListOf<PlaylistTransitionEntity>()
+                    while (rs.next()) list.add(readTransition(rs))
+                    list
+                }
+            }
+        }
+
+        override suspend fun getTransitionSync(
+            playlistId: Long,
+            fromSongId: String,
+            toSongId: String,
+        ): PlaylistTransitionEntity? = synchronized(connection) {
+            connection.prepareStatement(
+                "SELECT * FROM playlist_transitions WHERE playlistId = ? AND fromSongId = ? AND toSongId = ? LIMIT 1"
+            ).use { ps ->
+                ps.setLong(1, playlistId)
+                ps.setString(2, fromSongId)
+                ps.setString(3, toSongId)
+                ps.executeQuery().use { rs ->
+                    if (rs.next()) readTransition(rs) else null
+                }
+            }
+        }
+
+        override suspend fun upsert(transition: PlaylistTransitionEntity) {
+            synchronized(connection) {
+                connection.prepareStatement("""
+                    INSERT OR REPLACE INTO playlist_transitions (
+                        playlistId, fromSongId, toSongId, outStartMs, inStartMs, durationMs,
+                        outEffect, inEffect, outFadeStart, outFadeEnd, inFadeStart, inFadeEnd,
+                        beatMatchMode, snapToBeat, bassSwap, swapFrac, beatNudgeMs, customSpeedRatio,
+                        presetName, outVoiceLevel, outBassLevel, outInstrumentLevel,
+                        inVoiceLevel, inBassLevel, inInstrumentLevel, updatedAt
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """.trimIndent()).use { ps ->
+                    ps.setLong(1, transition.playlistId)
+                    ps.setString(2, transition.fromSongId)
+                    ps.setString(3, transition.toSongId)
+                    ps.setLong(4, transition.outStartMs)
+                    ps.setLong(5, transition.inStartMs)
+                    ps.setLong(6, transition.durationMs)
+                    ps.setString(7, transition.outEffect)
+                    ps.setString(8, transition.inEffect)
+                    ps.setFloat(9, transition.outFadeStart)
+                    ps.setFloat(10, transition.outFadeEnd)
+                    ps.setFloat(11, transition.inFadeStart)
+                    ps.setFloat(12, transition.inFadeEnd)
+                    ps.setString(13, transition.beatMatchMode)
+                    ps.setInt(14, if (transition.snapToBeat) 1 else 0)
+                    ps.setInt(15, if (transition.bassSwap) 1 else 0)
+                    ps.setFloat(16, transition.swapFrac)
+                    ps.setInt(17, transition.beatNudgeMs)
+                    ps.setFloat(18, transition.customSpeedRatio)
+                    ps.setString(19, transition.presetName)
+                    ps.setFloat(20, transition.outVoiceLevel)
+                    ps.setFloat(21, transition.outBassLevel)
+                    ps.setFloat(22, transition.outInstrumentLevel)
+                    ps.setFloat(23, transition.inVoiceLevel)
+                    ps.setFloat(24, transition.inBassLevel)
+                    ps.setFloat(25, transition.inInstrumentLevel)
+                    ps.setLong(26, transition.updatedAt)
+                    ps.executeUpdate()
+                }
+            }
+            notifyChange("playlist_transitions")
+        }
+
+        override suspend fun deleteTransition(playlistId: Long, fromSongId: String, toSongId: String) {
+            synchronized(connection) {
+                connection.prepareStatement(
+                    "DELETE FROM playlist_transitions WHERE playlistId = ? AND fromSongId = ? AND toSongId = ?"
+                ).use { ps ->
+                    ps.setLong(1, playlistId)
+                    ps.setString(2, fromSongId)
+                    ps.setString(3, toSongId)
+                    ps.executeUpdate()
+                }
+            }
+            notifyChange("playlist_transitions")
+        }
+
+        override suspend fun deleteAllForPlaylist(playlistId: Long) {
+            synchronized(connection) {
+                connection.prepareStatement("DELETE FROM playlist_transitions WHERE playlistId = ?").use { ps ->
+                    ps.setLong(1, playlistId)
+                    ps.executeUpdate()
+                }
+            }
+            notifyChange("playlist_transitions")
         }
     }
 }

@@ -69,7 +69,7 @@ class PlaybackSourceResolver @Inject constructor(
         if (directLocalFile != null) {
             val absPath = directLocalFile.absolutePath
             Log.d("PlaybackSourceResolver", "Playing direct local file on Windows: $absPath")
-            _currentAudioQuality.value = losslessStreamResolver.inspectQuality(absPath, isLocalFile = true)
+            _currentAudioQuality.value = inspectLocalQuality(absPath)
             return absPath
         }
 
@@ -89,7 +89,7 @@ class PlaybackSourceResolver @Inject constructor(
             if (resolvedDownloadFile != null) {
                 val absPath = resolvedDownloadFile.absolutePath
                 Log.d("PlaybackSourceResolver", "Playing from local downloaded file: $absPath")
-                _currentAudioQuality.value = losslessStreamResolver.inspectQuality(absPath, isLocalFile = true)
+                _currentAudioQuality.value = inspectLocalQuality(absPath)
                 return absPath
             }
         }
@@ -143,7 +143,7 @@ class PlaybackSourceResolver @Inject constructor(
                     }
                     if (mappedFile != null) {
                         val absPath = mappedFile.absolutePath
-                        _currentAudioQuality.value = losslessStreamResolver.inspectQuality(absPath, isLocalFile = true)
+                        _currentAudioQuality.value = inspectLocalQuality(absPath)
                         return absPath
                     }
                 }
@@ -187,6 +187,30 @@ class PlaybackSourceResolver @Inject constructor(
         }
 
         return resolveOnlineStream(cleanId, setCustomError, forceRefresh = false)
+    }
+
+    private fun inspectLocalQuality(absPath: String): AudioQualityInfo {
+        val base = losslessStreamResolver.inspectQuality(absPath, isLocalFile = true)
+        val header = AudioHeaderInspector.inspect(context, absPath) ?: return base
+        return if (header.isDsd) {
+            AudioQualityInfo(
+                format = header.dsdBadge ?: "DSD64",
+                bitDepth = 1,
+                sampleRateHz = header.dsdOutputRateHz ?: 176_400,
+                bitrateKbps = header.bitrateKbps ?: base.bitrateKbps,
+                isLossless = true,
+                sourceName = "Local DSD"
+            )
+        } else {
+            base.copy(
+                format = header.containerLabel.ifBlank { base.format },
+                bitDepth = header.bitDepth ?: base.bitDepth,
+                sampleRateHz = header.sampleRateHz ?: base.sampleRateHz,
+                bitrateKbps = header.bitrateKbps ?: base.bitrateKbps,
+                isLossless = header.isLossless || base.isLossless,
+                sourceName = if (header.containerLabel.isNotBlank()) "Local ${header.containerLabel}" else base.sourceName
+            )
+        }
     }
 
     /**

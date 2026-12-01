@@ -76,6 +76,7 @@ object AppContainer {
         register(CachedLyricsDao::class.java, db.cachedLyricsDao())
         register(CachedRecommendationDao::class.java, db.cachedRecommendationDao())
         register(PlayedSongHistoryDao::class.java, db.playedSongHistoryDao())
+        register(PlaylistTransitionDao::class.java, db.playlistTransitionDao())
 
         val okHttpClient = NetworkModule.provideOkHttpClient(NetworkSecurityManager())
         register(OkHttpClient::class.java, okHttpClient)
@@ -152,6 +153,21 @@ object AppContainer {
         val playbackEventBus = PlaybackEventBus()
         register(PlaybackEventBus::class.java, playbackEventBus)
 
+        val crossmixAnalysisRepository = com.example.myplayer.playback.automix.CrossmixAnalysisRepository(
+            appContext,
+            androidx.media3.datasource.cache.CacheDataSource.Factory()
+        )
+        register(com.example.myplayer.playback.automix.CrossmixAnalysisRepository::class.java, crossmixAnalysisRepository)
+
+        val audioFeatureManagers = com.example.myplayer.playback.AudioFeatureManagers(
+            context = appContext,
+            okHttpClient = okHttpClient,
+            analysisRepository = crossmixAnalysisRepository,
+            playlistTransitionDao = db.playlistTransitionDao(),
+            cachedLyricsDao = db.cachedLyricsDao()
+        )
+        register(com.example.myplayer.playback.AudioFeatureManagers::class.java, audioFeatureManagers)
+
         val musicController = MusicController(
             context = appContext,
             musicRepository = musicRepository,
@@ -165,7 +181,8 @@ object AppContainer {
             downloadedSongDao = db.downloadedSongDao(),
             playedSongHistoryDao = db.playedSongHistoryDao(),
             playbackSourceResolver = playbackSourceResolver,
-            mediaItemFactory = mediaItemFactory
+            mediaItemFactory = mediaItemFactory,
+            audioFeatureManagers = audioFeatureManagers
         )
         register(MusicController::class.java, musicController)
 
@@ -301,15 +318,13 @@ object AppContainer {
         register(com.example.myplayer.playback.dsp.LastWaveDspAudioProcessor::class.java, centralLastWave)
         register(SpatialAudioProcessor::class.java, centralSpatial)
         MyPlayerAudioFxDspBridge.attach(audioFxService, centralDsp, mixerStore, appContext)
+        MyPlayerAudioFxDspBridge.loadFineTune(appContext)
 
         MyPlayerAudioFxDspBridge.onUpdateCrossfadeConfig = { enabled, seconds ->
             scope.launch {
                 runCatching { audioPlaybackStore.setCrossfade(enabled, seconds) }
             }
         }
-
-        val audioFeatureManagers = com.example.myplayer.playback.AudioFeatureManagers(okHttpClient)
-        register(com.example.myplayer.playback.AudioFeatureManagers::class.java, audioFeatureManagers)
 
         // Crossfade engine — checks BOTH AudioPlaybackStore AND Audio Lab (MyPlayerAudioFxDspBridge)
         try {
@@ -322,7 +337,7 @@ object AppContainer {
                     if (MyPlayerAudioFxDspBridge.isAnyCrossfadeActive) MyPlayerAudioFxDspBridge.crossfadeSeconds
                     else masterAudioState.crossfadeSeconds.toFloat()
                 },
-                onTriggerNextTrack = { musicController.skipToNext() }
+                onTriggerNextTrack = { musicController.skipToNext(fromAutoCrossfade = true) }
             )
         } catch (e: Throwable) {
             println("[AppContainer] Crossfade monitor unavailable: ${e.message}")
@@ -331,6 +346,7 @@ object AppContainer {
         scope.launch {
             audioPlaybackStore.stateFlow.collect { state ->
                 masterAudioState = state
+                audioFeatureManagers.autoMixProEnabled = state.autoMixProEnabled
                 audioFxService.bitPerfectBypass = state.bitPerfectMode || state.usbExclusiveOutput
                 centralDsp.updateState(state)
                 centralSpatial.updateParams(

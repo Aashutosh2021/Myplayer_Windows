@@ -38,6 +38,12 @@ interface PlaylistDao {
     @Query("UPDATE playlists SET name = :newName WHERE id = :playlistId")
     fun renamePlaylist(playlistId: Long, newName: String): Unit
 
+    @Query("UPDATE playlists SET mixItEnabled = :enabled WHERE id = :playlistId")
+    suspend fun setPlaylistMixItEnabled(playlistId: Long, enabled: Boolean)
+
+    @Query("UPDATE playlists SET mixItFallback = :fallback WHERE id = :playlistId")
+    suspend fun setPlaylistMixItFallback(playlistId: Long, fallback: String?)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insertSongToPlaylist(crossRef: PlaylistSongCrossReference): Unit
 

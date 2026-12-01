@@ -65,7 +65,6 @@ fun AudioAndPlaybackScreen(
     var showLoudnessDialog by remember { mutableStateOf(false) }
     var showClarityPresetDialog by remember { mutableStateOf(false) }
     var showSpatialDialog by remember { mutableStateOf(false) }
-    var isBatteryUnrestricted by remember { mutableStateOf(featureManagers.isBatteryUnrestricted()) }
 
     androidx.activity.compose.BackHandler(enabled = currentSubScreen != SubScreen.MAIN) {
         currentSubScreen = SubScreen.MAIN
@@ -210,12 +209,18 @@ fun AudioAndPlaybackScreen(
                 )
             }
 
-            // 3. Bit-Perfect Mode
+            // 3. Bit-Perfect Mode (Desktop Direct WASAPI / JavaSound DAC)
             item {
+                val liveBitPerfect = com.example.myplayer.playback.DesktopAudioBackend.bitPerfectActive
+                val liveRateHz = com.example.myplayer.playback.DesktopAudioBackend.activeSampleRateHz
                 SettingsRowToggle(
                     icon = Icons.Default.Tune,
                     title = "Bit-Perfect Mode (Direct DAC)",
-                    subtitle = "Bypass DSP for bit-exact hardware output",
+                    subtitle = when {
+                        liveBitPerfect -> "On • Active SourceDataLine @ $liveRateHz Hz (DSP Bypassed)"
+                        state.bitPerfectMode -> "On • Bypasses DSP & matches source sample rate ($liveRateHz Hz)"
+                        else -> "Bypass DSP & match source sample rate via Windows JavaSound / WASAPI"
+                    },
                     checked = state.bitPerfectMode,
                     onCheckedChange = { scope.launch { store.setBitPerfect(it) } }
                 )
@@ -243,20 +248,6 @@ fun AudioAndPlaybackScreen(
                 )
             }
 
-            // 7. Background Playback (Battery Unrestricted)
-            item {
-                SettingsRowNav(
-                    icon = Icons.Default.Bolt,
-                    title = "Background Playback (Battery)",
-                    subtitle = if (isBatteryUnrestricted) "Unrestricted • Exempt from background killer"
-                    else "Restricted • Tap to exempt from background kill",
-                    onClick = {
-                        runCatching { context.startActivity(featureManagers.buildBatteryExemptionIntent()) }
-                        isBatteryUnrestricted = featureManagers.isBatteryUnrestricted()
-                    }
-                )
-            }
-
             item {
                 Text(
                     "Output & Loudness",
@@ -266,13 +257,13 @@ fun AudioAndPlaybackScreen(
                 )
             }
 
-            // 8. USB Exclusive Output
+            // 8. Exclusive DAC Output
             item {
                 SettingsRowToggle(
                     icon = Icons.Default.Usb,
-                    title = "USB Exclusive Output",
-                    subtitle = if (state.usbExclusiveOutput) "On • Direct Bit-Perfect USB active"
-                    else "Off • Needs a USB DAC and Bit-Perfect mode",
+                    title = "USB / External DAC Exclusive Output",
+                    subtitle = if (state.usbExclusiveOutput) "On • Direct Bit-Perfect JavaSound / WASAPI DAC path active"
+                    else "Off • Route bit-exact PCM to external DAC when Bit-Perfect is enabled",
                     checked = state.usbExclusiveOutput,
                     onCheckedChange = { scope.launch { store.setUsbExclusive(it) } }
                 )
@@ -282,8 +273,9 @@ fun AudioAndPlaybackScreen(
             item {
                 SettingsRowToggle(
                     icon = Icons.Default.Memory,
-                    title = "Internal Direct Output",
-                    subtitle = "Direct hardware path without OS resampling",
+                    title = "Direct Desktop Output (WASAPI / JavaSound)",
+                    subtitle = if (state.internalDirectOutput) "On • Direct JavaSound SourceDataLine hardware path active"
+                    else "Direct SourceDataLine path minimizing OS mixer resampling",
                     checked = state.internalDirectOutput,
                     onCheckedChange = { scope.launch { store.setInternalDirect(it) } }
                 )
@@ -342,6 +334,30 @@ fun AudioAndPlaybackScreen(
                     else "Off • Clarity processes all sources",
                     checked = state.claritySpatialBypass,
                     onCheckedChange = { scope.launch { store.setClaritySpatialBypass(it) } }
+                )
+            }
+
+            item {
+                Text(
+                    "DJ AutoMix Pro",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 14.dp, bottom = 4.dp, start = 4.dp)
+                )
+            }
+
+            // 17. AutoMix Pro (BPM + Camelot Key + Vocal-Gap Cues)
+            item {
+                SettingsRowToggle(
+                    icon = Icons.Default.QueueMusic,
+                    title = "Pro DJ AutoMix (BPM & Harmonic Key)",
+                    subtitle = if (state.autoMixProEnabled) {
+                        "Analyzes BPM, downbeats, Camelot key & vocal gaps during crossfade"
+                    } else {
+                        "Fixed-curve crossfade ramp"
+                    },
+                    checked = state.autoMixProEnabled,
+                    onCheckedChange = { scope.launch { store.setAutoMixProEnabled(it) } }
                 )
             }
         }

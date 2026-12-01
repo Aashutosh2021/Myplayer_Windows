@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -24,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -205,7 +209,13 @@ private fun OutputCard(
     onUpdateStage: ((StageSettings) -> StageSettings) -> Unit,
 ) {
     val context = LocalContext.current
-    val activeOutput = remember { StageOutput.detect(context) }
+    val windowInfo = LocalWindowInfo.current
+    var activeOutput by remember { mutableStateOf(StageOutput.detect(context)) }
+    LaunchedEffect(windowInfo.isWindowFocused) {
+        if (windowInfo.isWindowFocused) {
+            activeOutput = StageOutput.detect(context)
+        }
+    }
     val kinds by remember { derivedStateOf { stage.value.outputKinds } }
     val onSpeakers by remember { derivedStateOf { stage.value.onSpeakers } }
     val chosen = kinds[activeOutput.key]
@@ -225,6 +235,17 @@ private fun OutputCard(
                 Icon(
                     imageVector = Icons.Default.Headphones,
                     contentDescription = "Headphones",
+                    tint = LabColors.Secondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            IconButton(
+                onClick = { activeOutput = StageOutput.detect(context) },
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Refresh audio output",
                     tint = LabColors.Secondary,
                     modifier = Modifier.size(18.dp),
                 )

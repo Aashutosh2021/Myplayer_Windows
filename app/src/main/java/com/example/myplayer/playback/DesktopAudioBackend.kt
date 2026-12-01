@@ -2,7 +2,12 @@ package com.example.myplayer.playback
 
 import android.content.Context
 import android.os.Environment
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import com.example.myplayer.di.AppContainer
+import com.example.myplayer.myplayerfx.AudioFxService
 import com.example.myplayer.myplayerfx.DesktopMyPlayerDspPipeline
+import com.example.myplayer.playback.dsp.MyPlayerCrossmixAudioProcessor
 import com.example.myplayer.ui.myplayer.MyPlayerAudioFxDspBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +25,11 @@ import uk.co.caprica.vlcj.player.base.callback.DefaultAudioCallbackAdapter
 import java.io.File
 import java.net.URI
 import java.net.URLDecoder
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Locale
 import javax.sound.sampled.AudioSystem
+import javax.sound.sampled.DataLine
 import javax.sound.sampled.SourceDataLine
 import kotlin.math.PI
 import kotlin.math.abs
@@ -36,12 +45,17 @@ object DesktopAudioBackend {
     @Volatile var isVlcAvailable: Boolean = false
         private set
 
-    private const val CALLBACK_RATE = 48000
+    const val DEFAULT_CALLBACK_RATE = 48000
     private const val CALLBACK_CHANNELS = 2
     private const val BYTES_PER_SAMPLE = 2
     private const val BLOCK_ALIGN = CALLBACK_CHANNELS * BYTES_PER_SAMPLE
     @Volatile private var soundLine: SourceDataLine? = null
     @Volatile private var currentRate: Float = 1f
+    @Volatile var activeSampleRateHz: Int = DEFAULT_CALLBACK_RATE
+        private set
+    @Volatile var bitPerfectActive: Boolean = false
+        private set
+    @Volatile var pendingStartPositionMs: Long = 0L
 
     // Separate user volume slider (0..1) from crossfade/pause-fade envelope (0..1)
     @Volatile private var userTargetVolume: Float = 1f
@@ -54,9 +68,18 @@ object DesktopAudioBackend {
     // Secondary Deck for True Apple-Style Overlapping Crossfade
     @Volatile private var outgoingMediaPlayer: MediaPlayer? = null
     @Volatile private var outgoingSoundLine: SourceDataLine? = null
-    @Volatile private var outgoingEnvelope: Float = 0f
+    @Volatile private var outgoingDeckRateHz: Int = DEFAULT_CALLBACK_RATE
+    @Volatile var outgoingEnvelope: Float = 0f
     private var outgoingFadeJob: Job? = null
     private var manualCrossfadeRampInJob: Job? = null
+
+    val outgoingCrossmixProcessor: MyPlayerCrossmixAudioProcessor = MyPlayerCrossmixAudioProcessor()
+    fun incomingCrossmixProcessor(): MyPlayerCrossmixAudioProcessor? = DesktopMyPlayerDspPipeline.crossmixProcessor
+
+    private val outgoingCrossmixLock = Any()
+    private var outgoingStagingBuffer: ByteBuffer = ByteBuffer.allocateDirect(65536).order(ByteOrder.nativeOrder())
+    @Volatile private var activeMediaFrameCursor: Double = 0.0
+    @Volatile private var outgoingMediaFrameCursor: Double = 0.0
 
     private val backendScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -126,9 +149,11 @@ object DesktopAudioBackend {
                     "--audio-resampler=soxr"
                 )
                 mediaPlayerFactory = factory
-                val primaryDeck = createDeckPlayer(factory)
+                val primaryDeck = createDeckPlayer(factory, DEFAULT_CALLBACK_RATE)
                 mediaPlayer = primaryDeck.first
                 soundLine = primaryDeck.second
+                activeSampleRateHz = DEFAULT_CALLBACK_RATE
+                ensureOutgoingCrossmixConfigured(DEFAULT_CALLBACK_RATE)
                 isVlcAvailable = true
                 println("[DesktopAudioBackend] Async VLC Media Engine initialized (Dual-Deck Crossfade ready).")
             } catch (t: Throwable) {
@@ -140,6 +165,17 @@ object DesktopAudioBackend {
         }
     }
 
+    private fun ensureOutgoingCrossmixConfigured(rateHz: Int) {
+        val safeRate = rateHz.coerceAtLeast(8000)
+        val desired = "$safeRate Hz, $CALLBACK_CHANNELS ch, enc ${C.ENCODING_PCM_16BIT}"
+        if (outgoingCrossmixProcessor.format != desired) {
+            outgoingCrossmixProcessor.configure(
+                AudioProcessor.AudioFormat(safeRate, CALLBACK_CHANNELS, C.ENCODING_PCM_16BIT)
+            )
+            outgoingCrossmixProcessor.flush()
+        }
+    }
+
     private fun awaitEngineReady(timeoutMs: Long = 2500L) {
         if (!initStarted) init()
         if (initLatch.count > 0L) {
@@ -147,7 +183,11 @@ object DesktopAudioBackend {
         }
     }
 
-    private fun createDeckPlayer(factory: MediaPlayerFactory): Pair<MediaPlayer, SourceDataLine?> {
+    private fun createDeckPlayer(
+        factory: MediaPlayerFactory,
+        targetRateHz: Int = DEFAULT_CALLBACK_RATE
+    ): Pair<MediaPlayer, SourceDataLine?> {
+        val deckRateHz = targetRateHz.coerceAtLeast(8000)
         val player = factory.mediaPlayers().newMediaPlayer()
         player.events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
             override fun finished(mp: MediaPlayer?) {
@@ -194,10 +234,10 @@ object DesktopAudioBackend {
         var deckLine: SourceDataLine? = null
         try {
             val lineFormat = javax.sound.sampled.AudioFormat(
-                CALLBACK_RATE.toFloat(), 16, CALLBACK_CHANNELS, true, false
+                deckRateHz.toFloat(), 16, CALLBACK_CHANNELS, true, false
             )
             val line = AudioSystem.getSourceDataLine(lineFormat)
-            val bufferBytes = (((CALLBACK_RATE * BLOCK_ALIGN * 150) / 1000) / BLOCK_ALIGN) * BLOCK_ALIGN
+            val bufferBytes = (((deckRateHz * BLOCK_ALIGN * 150) / 1000) / BLOCK_ALIGN) * BLOCK_ALIGN
             line.open(lineFormat, bufferBytes)
             line.start()
             deckLine = line
@@ -226,20 +266,37 @@ object DesktopAudioBackend {
 
                         val activeLine = deckLine ?: return
                         if (!activeLine.isRunning) activeLine.start()
+                        val frames = alignedByteCount / BLOCK_ALIGN
 
                         if (mp === mediaPlayer) {
-                            val frame = DesktopMyPlayerDspPipeline.process(samples, alignedByteCount)
+                            val ptsUs = ((activeMediaFrameCursor * 1_000_000.0) / deckRateHz.toDouble()).toLong()
+                            activeMediaFrameCursor += frames * currentRate.toDouble()
+                            val frame = DesktopMyPlayerDspPipeline.process(samples, alignedByteCount, ptsUs)
                             val writeLen = (frame.size / BLOCK_ALIGN) * BLOCK_ALIGN
                             if (writeLen > 0) {
                                 activeLine.write(frame, 0, writeLen)
                             }
                         } else if (mp === outgoingMediaPlayer) {
-                            // Outgoing crossfade deck: apply equal-power cosine envelope + 110Hz sub-bass mud-guard
+                            val outRate = outgoingDeckRateHz.coerceAtLeast(8000).toDouble()
+                            val outPtsUs = ((outgoingMediaFrameCursor * 1_000_000.0) / outRate).toLong()
+                            outgoingMediaFrameCursor += frames.toDouble()
+
+                            if (!outgoingCrossmixProcessor.idle) {
+                                ensureOutgoingCrossmixConfigured(outgoingDeckRateHz)
+                                val outBytes = processOutgoingCrossmix(samples, alignedByteCount, outPtsUs)
+                                val writeLen = (outBytes.size / BLOCK_ALIGN) * BLOCK_ALIGN
+                                if (writeLen > 0) {
+                                    activeLine.write(outBytes, 0, writeLen)
+                                }
+                                return
+                            }
+
+                            // Fallback outgoing crossfade deck: equal-power cosine envelope + 110Hz sub-bass mud-guard
                             val gain = (userTargetVolume * outgoingEnvelope).coerceIn(0f, 1f).toDouble()
                             if (gain <= 0.001) return
                             val frame = samples.copyOfRange(0, alignedByteCount)
                             val rc = 1.0 / (2.0 * PI * 110.0)
-                            val dt = 1.0 / CALLBACK_RATE.toDouble()
+                            val dt = 1.0 / outRate
                             val alpha = rc / (rc + dt)
                             val cut = 0.55
                             var i = 0
@@ -293,8 +350,8 @@ object DesktopAudioBackend {
                     }
                 }
             }
-            player.audio().callback("S16N", CALLBACK_RATE, CALLBACK_CHANNELS, adapter)
-            DesktopMyPlayerDspPipeline.beginStream(CALLBACK_RATE, CALLBACK_CHANNELS)
+            player.audio().callback("S16N", deckRateHz, CALLBACK_CHANNELS, adapter)
+            DesktopMyPlayerDspPipeline.beginStream(deckRateHz, CALLBACK_CHANNELS)
             DesktopMyPlayerDspPipeline.markCallbackMode()
         } catch (t: Throwable) {
             println("[DesktopAudioBackend] Callback audio fallback on deck: ${t.message}")
@@ -302,54 +359,98 @@ object DesktopAudioBackend {
         return player to deckLine
     }
 
+    private fun processOutgoingCrossmix(samples: ByteArray, alignedByteCount: Int, ptsUs: Long): ByteArray {
+        synchronized(outgoingCrossmixLock) {
+            if (outgoingStagingBuffer.capacity() < alignedByteCount) {
+                outgoingStagingBuffer = ByteBuffer.allocateDirect(alignedByteCount * 2).order(ByteOrder.nativeOrder())
+            }
+            outgoingStagingBuffer.clear()
+            outgoingStagingBuffer.put(samples, 0, alignedByteCount)
+            outgoingStagingBuffer.flip()
+            outgoingCrossmixProcessor.onInputTimestamp(ptsUs)
+            outgoingCrossmixProcessor.queueInput(outgoingStagingBuffer)
+            val outBuf = outgoingCrossmixProcessor.getOutput()
+            val outLen = outBuf.remaining().coerceAtMost(alignedByteCount)
+            if (outLen <= 0) return ByteArray(0)
+            outBuf.order(ByteOrder.nativeOrder())
+            val out = ByteArray(outLen)
+            outBuf.get(out)
+            val vol = userTargetVolume.coerceIn(0f, 1f).toDouble()
+            if (vol < 0.999) {
+                var i = 0
+                while (i <= out.size - 2) {
+                    val s = ((out[i].toInt() and 0xFF) or (out[i + 1].toInt() shl 8)).toShort().toInt()
+                    val scaled = (s * vol).roundToInt().coerceIn(-32768, 32767)
+                    out[i] = (scaled and 0xFF).toByte()
+                    out[i + 1] = (scaled shr 8).toByte()
+                    i += 2
+                }
+            }
+            return out
+        }
+    }
+
     /**
      * Hands off the currently playing VLC deck to [outgoingMediaPlayer] so the outgoing track
-     * continues playing its tail and fading out smoothly with an Apple Music equal-power cosine curve
-     * while the new track loads and fades in on the new primary [mediaPlayer].
+     * continues playing its tail and fading out smoothly (via [outgoingCrossmixProcessor] when armed,
+     * or equal-power cosine + 110Hz mud-guard otherwise) while the new track loads on [mediaPlayer].
      */
     @Synchronized
-    fun beginCrossfadeHandoff(fadeDurationMs: Long = (MyPlayerAudioFxDspBridge.crossfadeSeconds * 1000f).toLong()): Boolean {
+    fun beginCrossfadeHandoff(
+        fadeDurationMs: Long = (MyPlayerAudioFxDspBridge.crossfadeSeconds * 1000f).toLong(),
+        managedExternally: Boolean = false
+    ): Boolean {
         val factory = mediaPlayerFactory ?: return false
         val currentMp = mediaPlayer ?: return false
+        val fx = AppContainer.resolveDependency(AudioFxService::class.java) as? AudioFxService
+        if (bitPerfectActive || fx?.bitPerfectBypass == true) return false
         if (!isVlcAvailable || !isPlaying()) return false
         if (outgoingMediaPlayer != null && isCrossfading) return true
 
-        stopOutgoingDeckImmediate()
+        if (outgoingMediaPlayer != null || outgoingSoundLine != null) {
+            stopOutgoingDeckImmediate(clearCrossmix = true)
+        }
 
         return try {
             val currentLine = soundLine
             outgoingMediaPlayer = currentMp
             outgoingSoundLine = currentLine
+            outgoingDeckRateHz = activeSampleRateHz
+            outgoingMediaFrameCursor = activeMediaFrameCursor
+            activeMediaFrameCursor = 0.0
             outgoingEnvelope = crossfadeEnvelope.coerceIn(0.15f, 1.0f)
+            ensureOutgoingCrossmixConfigured(outgoingDeckRateHz)
 
-            val newDeck = createDeckPlayer(factory)
+            val newDeck = createDeckPlayer(factory, activeSampleRateHz)
             mediaPlayer = newDeck.first
             soundLine = newDeck.second
             lastDspSignature = null
 
             isCrossfading = true
-            crossfadeEnvelope = 0.04f
+            crossfadeEnvelope = if (managedExternally) 1.0f else 0.04f
             applyEffectiveVolume()
 
-            val totalFadeMs = fadeDurationMs.coerceIn(1000L, 12_000L)
-            val startEnv = outgoingEnvelope
-            outgoingFadeJob = backendScope.launch {
-                val steps = 36
-                val stepDelay = (totalFadeMs / steps).coerceAtLeast(30L)
-                for (step in 1..steps) {
-                    if (!isActive) break
-                    val progress = step.toFloat() / steps.toFloat()
-                    outgoingEnvelope = (startEnv * cos(progress * (PI / 2.0)).toFloat()).coerceIn(0f, 1f)
-                    if (!DesktopMyPlayerDspPipeline.isCallbackMode) {
-                        try {
-                            val vlcVol = (userTargetVolume * outgoingEnvelope * 100f).roundToInt().coerceIn(0, 100)
-                            outgoingMediaPlayer?.audio()?.setVolume(vlcVol)
-                        } catch (_: Throwable) {}
+            if (!managedExternally) {
+                val totalFadeMs = fadeDurationMs.coerceIn(800L, 28_000L)
+                val startEnv = outgoingEnvelope
+                outgoingFadeJob = backendScope.launch {
+                    val steps = 36
+                    val stepDelay = (totalFadeMs / steps).coerceAtLeast(30L)
+                    for (step in 1..steps) {
+                        if (!isActive) break
+                        val progress = step.toFloat() / steps.toFloat()
+                        outgoingEnvelope = (startEnv * cos(progress * (PI / 2.0)).toFloat()).coerceIn(0f, 1f)
+                        if (!DesktopMyPlayerDspPipeline.isCallbackMode) {
+                            try {
+                                val vlcVol = (userTargetVolume * outgoingEnvelope * 100f).roundToInt().coerceIn(0, 100)
+                                outgoingMediaPlayer?.audio()?.setVolume(vlcVol)
+                            } catch (_: Throwable) {}
+                        }
+                        delay(stepDelay)
                     }
-                    delay(stepDelay)
+                    outgoingEnvelope = 0f
+                    stopOutgoingDeckImmediate(clearCrossmix = true)
                 }
-                outgoingEnvelope = 0f
-                stopOutgoingDeckImmediate()
             }
             true
         } catch (t: Throwable) {
@@ -358,7 +459,7 @@ object DesktopAudioBackend {
         }
     }
 
-    private fun stopOutgoingDeckImmediate() {
+    private fun stopOutgoingDeckImmediate(clearCrossmix: Boolean = true) {
         outgoingFadeJob?.cancel()
         outgoingFadeJob = null
         val oldMp = outgoingMediaPlayer
@@ -366,6 +467,12 @@ object DesktopAudioBackend {
         outgoingMediaPlayer = null
         outgoingSoundLine = null
         outgoingEnvelope = 0f
+        outgoingMediaFrameCursor = 0.0
+        if (clearCrossmix) {
+            synchronized(outgoingCrossmixLock) {
+                outgoingCrossmixProcessor.clear()
+            }
+        }
         if (oldMp != null || oldLine != null) {
             backendScope.launch(Dispatchers.IO) {
                 try { oldMp?.controls()?.stop() } catch (_: Throwable) {}
@@ -373,6 +480,21 @@ object DesktopAudioBackend {
                 try { oldLine?.stop(); oldLine?.close() } catch (_: Throwable) {}
             }
         }
+    }
+
+    @Synchronized
+    fun finishCrossfadeHandoff() {
+        isAutoCrossfadePending = false
+        manualCrossfadeRampInJob?.cancel()
+        manualCrossfadeRampInJob = null
+        stopOutgoingDeckImmediate(clearCrossmix = true)
+        incomingCrossmixProcessor()?.let { proc ->
+            if (proc.finishing || proc.idle) proc.clear()
+        }
+        isCrossfading = false
+        crossfadeEnvelope = 1.0f
+        DesktopMyPlayerDspPipeline.crossfadeBassCutFactor = 0f
+        applyEffectiveVolume()
     }
 
     // Only true when AudioFeatureManagers initiates an automatic end-of-track crossfade.
@@ -388,7 +510,8 @@ object DesktopAudioBackend {
         isAutoCrossfadePending = false
         manualCrossfadeRampInJob?.cancel()
         manualCrossfadeRampInJob = null
-        stopOutgoingDeckImmediate()
+        stopOutgoingDeckImmediate(clearCrossmix = true)
+        incomingCrossmixProcessor()?.clear()
         isCrossfading = false
         crossfadeEnvelope = 1.0f
         DesktopMyPlayerDspPipeline.crossfadeBassCutFactor = 0f
@@ -470,9 +593,48 @@ object DesktopAudioBackend {
         return null
     }
 
+    private fun resolvePlayableSampleRateHz(candidateHz: Int?): Int {
+        val rate = candidateHz?.takeIf { it in 8000..384000 } ?: return DEFAULT_CALLBACK_RATE
+        if (rate == DEFAULT_CALLBACK_RATE) return rate
+        return try {
+            val fmt = javax.sound.sampled.AudioFormat(rate.toFloat(), 16, CALLBACK_CHANNELS, true, false)
+            if (AudioSystem.isLineSupported(DataLine.Info(SourceDataLine::class.java, fmt))) {
+                rate
+            } else {
+                DEFAULT_CALLBACK_RATE
+            }
+        } catch (_: Throwable) {
+            DEFAULT_CALLBACK_RATE
+        }
+    }
+
+    @Synchronized
+    private fun switchPrimaryDeckRate(targetRateHz: Int) {
+        val factory = mediaPlayerFactory ?: return
+        val safeRate = targetRateHz.coerceAtLeast(8000)
+        if (safeRate == activeSampleRateHz && mediaPlayer != null) return
+        val oldMp = mediaPlayer
+        val oldLine = soundLine
+        val newDeck = createDeckPlayer(factory, safeRate)
+        mediaPlayer = newDeck.first
+        soundLine = newDeck.second
+        activeSampleRateHz = safeRate
+        lastDspSignature = null
+        if (oldMp != null || oldLine != null) {
+            backendScope.launch(Dispatchers.IO) {
+                try { oldMp?.controls()?.stop() } catch (_: Throwable) {}
+                try { oldMp?.release() } catch (_: Throwable) {}
+                try { oldLine?.stop(); oldLine?.close() } catch (_: Throwable) {}
+            }
+        }
+    }
+
     fun play(pathOrUri: String, startPositionMs: Long = 0L) {
         awaitEngineReady(2500L)
         pauseFadeJob?.cancel()
+        val resolvedStartMs = if (startPositionMs > 0L) startPositionMs else pendingStartPositionMs
+        pendingStartPositionMs = 0L
+
         if (!isCrossfading) {
             crossfadeEnvelope = 1.0f
         }
@@ -490,18 +652,37 @@ object DesktopAudioBackend {
             DesktopChunkStreamProxy.wrapUrlIfNeeded(rawCleanPath)
         }
 
-        if (cleanPath == currentPath && isPaused && startPositionMs <= 0L) {
+        val audioFx = AppContainer.resolveDependency(AudioFxService::class.java) as? AudioFxService
+        val wantsBitPerfect = audioFx?.bitPerfectBypass == true
+        bitPerfectActive = wantsBitPerfect
+        if (!isCrossfading && isVlcAvailable && mediaPlayerFactory != null) {
+            val targetRate = if (wantsBitPerfect && localFile != null) {
+                val inspected = AudioHeaderInspector.inspect(Context.DEFAULT, localFile.absolutePath)
+                val targetPcmHz = if (inspected?.isDsd == true) inspected.dsdOutputRateHz else inspected?.sampleRateHz
+                resolvePlayableSampleRateHz(targetPcmHz)
+            } else {
+                DEFAULT_CALLBACK_RATE
+            }
+            if (targetRate != activeSampleRateHz) {
+                switchPrimaryDeckRate(targetRate)
+            }
+        }
+
+        if (cleanPath == currentPath && isPaused && resolvedStartMs <= 0L) {
             resume()
             return
         }
         DesktopMyPlayerDspPipeline.onTrackChange()
+        activeMediaFrameCursor = (resolvedStartMs.coerceAtLeast(0L) * activeSampleRateHz.toDouble()) / 1000.0
         currentPath = cleanPath
         isPaused = false
         if (isVlcAvailable && mediaPlayer != null) {
             try {
-                mediaPlayer?.media()?.play(cleanPath)
-                if (startPositionMs > 0L) {
-                    mediaPlayer?.controls()?.setTime(startPositionMs)
+                if (resolvedStartMs > 0L) {
+                    val startArg = ":start-time=${String.format(Locale.US, "%.3f", resolvedStartMs / 1000.0)}"
+                    mediaPlayer?.media()?.play(cleanPath, startArg)
+                } else {
+                    mediaPlayer?.media()?.play(cleanPath)
                 }
                 if (abs(currentRate - 1f) > 0.001f) {
                     try { mediaPlayer?.controls()?.setRate(currentRate) } catch (_: Exception) {}
@@ -511,7 +692,7 @@ object DesktopAudioBackend {
                 println("[DesktopAudioBackend] Error playing via VLC: ${e.message}")
             }
         }
-        simulatedStartTime = System.currentTimeMillis() - startPositionMs
+        simulatedStartTime = System.currentTimeMillis() - resolvedStartMs
         isSimulatedPlaying = true
         onPlayingChangedCallback?.invoke(true)
     }
@@ -617,6 +798,8 @@ object DesktopAudioBackend {
 
     fun seekTo(positionMs: Long) {
         val validPos = positionMs.coerceAtLeast(0L)
+        activeMediaFrameCursor = (validPos * activeSampleRateHz.toDouble()) / 1000.0
+        incomingCrossmixProcessor()?.onInputTimestamp(validPos * 1000L)
         if (isVlcAvailable && mediaPlayer != null) {
             try {
                 mediaPlayer?.controls()?.setTime(validPos)

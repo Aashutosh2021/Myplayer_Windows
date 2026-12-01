@@ -22,7 +22,10 @@ class MediaScanner @Inject constructor(
     private val songDao: SongDao,
     private val folderDao: FolderDao
 ) {
-    private val supportedExtensions = setOf("mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "wma")
+    private val supportedExtensions = setOf(
+        "mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "wma",
+        "aiff", "aif", "aifc", "dsf", "dff"
+    )
 
     suspend fun scanAllFolders() = withContext(Dispatchers.IO) {
         songDao.clearAllLocalSongs()

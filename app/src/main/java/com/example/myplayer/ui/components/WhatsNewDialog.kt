@@ -46,24 +46,29 @@ object WhatsNewRepository {
 
     fun getCurrentFeatures(): List<WhatsNewFeature> = listOf(
         WhatsNewFeature(
-            icon = Icons.Filled.LibraryMusic,
-            title = "MyPlayer Library UI Redesign & Replay Dialog",
-            description = "Redesigned Library screen matching Android with Experience cards, 2-column shortcuts, separated Custom/YouTube/Spotify playlist carousels, and Replay stats."
-        ),
-        WhatsNewFeature(
             icon = Icons.Filled.QueueMusic,
-            title = "Separated Playlist Sources & YTM-Only Filter",
-            description = "Database backfill & migration keep your normal playlists safe alongside separate YouTube Music and Spotify playlists, filtering non-music video playlists."
-        ),
-        WhatsNewFeature(
-            icon = Icons.Filled.Keyboard,
-            title = "Desktop Shortcuts, Hover UX & Signal Path Inspector",
-            description = "Full Ctrl+Space/Arrows/M/F & Escape shortcuts, mouse-wheel volume, hover states, MiniPlayer Prev/Next buttons, and the Signal Path Inspector."
+            title = "Pro DJ AutoMix & Mix It Studio",
+            description = "Beat-matched BPM, Camelot harmonic key lock, vocal-gap cues, and per-pair Mix It playlist transitions with custom fade curves and DJ FX."
         ),
         WhatsNewFeature(
             icon = Icons.Filled.GraphicEq,
-            title = "Stream Renewal & 429 Backoff + Notifications Fix",
-            description = "Automatic HTTP 403/410 stream URL renewal and 429 Retry-After backoff in DesktopChunkStreamProxy, plus ordered notification delivery without 429 storms."
+            title = "DSD / AIFF & Bit-Perfect Direct Output",
+            description = "Native DSF/DFF & AIFF header inspection, sample-rate-matched JavaSound SourceDataLine output in Bit-Perfect mode, and live Signal Path details."
+        ),
+        WhatsNewFeature(
+            icon = Icons.Filled.Headphones,
+            title = "Unified 8D / 16D Spatial Orbit & 3D Sims",
+            description = "Combined 8D/16D Spatial & 3-Band Imager card with Reset, quick presets, EQ shortcut, and live desktop audio output refresh in 3D Sims."
+        ),
+        WhatsNewFeature(
+            icon = Icons.Filled.History,
+            title = "Search History & Settings Song History",
+            description = "Search focuses on your recent queries with Clear All, while your 15-day played songs live inside Settings → Listening history & Replay → Song History."
+        ),
+        WhatsNewFeature(
+            icon = Icons.Filled.NotificationsActive,
+            title = "Reliable Notifications & HTTP 429 Fix",
+            description = "Cached ETag polling and persistent 429 backoff prevent rate-limit storms while keeping desktop notifications responsive."
         )
     )
 }

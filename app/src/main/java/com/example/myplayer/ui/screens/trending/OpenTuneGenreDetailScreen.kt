@@ -135,33 +135,40 @@ fun OpenTuneGenreMoodDetailScreen(
         mutableStateOf(shelves.isNullOrEmpty())
     }
     var errorMessage by remember(genreTitle) { mutableStateOf<String?>(null) }
+    var activeLoadJob by remember(genreTitle, browseId, params) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val scope = rememberCoroutineScope()
 
     fun loadShelves(forceRefresh: Boolean = false) {
-        scope.launch {
+        activeLoadJob?.cancel()
+        activeLoadJob = scope.launch {
             if (forceRefresh || shelves.isNullOrEmpty()) {
                 isLoading = true
                 errorMessage = null
             }
-            val result = runCatching {
-                innertubeApi.fetchGenreOrMoodShelves(
-                    genreTitle = genreTitle,
-                    browseId = browseId,
-                    params = params,
-                    forceRefresh = forceRefresh,
-                    preferredLanguages = preferredLanguages,
-                    preferredGenres = preferredGenres,
-                    preferredArtists = preferredArtists
-                )
-            }.getOrNull()
+            try {
+                val result = kotlinx.coroutines.withTimeoutOrNull(15_000L) {
+                    runCatching {
+                        innertubeApi.fetchGenreOrMoodShelves(
+                            genreTitle = genreTitle,
+                            browseId = browseId,
+                            params = params,
+                            forceRefresh = forceRefresh,
+                            preferredLanguages = preferredLanguages,
+                            preferredGenres = preferredGenres,
+                            preferredArtists = preferredArtists
+                        )
+                    }.getOrNull()
+                }
 
-            if (!result.isNullOrEmpty()) {
-                shelves = result
-                errorMessage = null
-            } else if (shelves.isNullOrEmpty()) {
-                errorMessage = "Couldn't load playlists for $genreTitle. Check your connection and try again."
+                if (!result.isNullOrEmpty()) {
+                    shelves = result
+                    errorMessage = null
+                } else if (shelves.isNullOrEmpty()) {
+                    errorMessage = "Couldn't load playlists for $genreTitle. Check your connection and try again."
+                }
+            } finally {
+                isLoading = false
             }
-            isLoading = false
         }
     }
 
@@ -516,10 +523,15 @@ fun OpenTunePlaylistCollectionSubscreen(
     LaunchedEffect(item) {
         if (collectionPage == null) {
             isLoading = true
-            collectionPage = runCatching {
-                innertubeApi.fetchCollectionSongs(item)
-            }.getOrNull()
-            isLoading = false
+            try {
+                collectionPage = kotlinx.coroutines.withTimeoutOrNull(14_000L) {
+                    runCatching {
+                        innertubeApi.fetchCollectionSongs(item)
+                    }.getOrNull()
+                }
+            } finally {
+                isLoading = false
+            }
         }
     }
 

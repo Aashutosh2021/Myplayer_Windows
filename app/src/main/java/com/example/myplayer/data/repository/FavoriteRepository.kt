@@ -32,20 +32,27 @@ class FavoriteRepository @Inject constructor(
             val songId = song.id
             if (isCurrentlyFavorite) {
                 favoriteDao.removeFavorite(songId)
-            } else {
-                when (song) {
-                    is PlayableSong.Online -> {
-                        val entity = song.toSongEntity()
-                        songDao.insertSongs(listOf(entity))
-                    }
-                    is PlayableSong.Downloaded -> {
-                        val entity = song.toSongEntity()
-                        songDao.insertSongs(listOf(entity))
-                    }
-                    is PlayableSong.Local -> {
-                        // Local songs are already in the DB, no insertion needed.
+                if (song is PlayableSong.Local) {
+                    song.entity.videoId?.takeIf { it.isNotBlank() && it != songId }?.let { vid ->
+                        favoriteDao.removeFavorite(vid)
                     }
                 }
+            } else {
+                val entityToPersist: SongEntity = when (song) {
+                    is PlayableSong.Online -> song.toSongEntity()
+                    is PlayableSong.Downloaded -> song.toSongEntity()
+                    is PlayableSong.Local -> {
+                        val e = song.entity
+                        val vid = e.videoId?.takeIf { it.isNotBlank() }
+                        val safePath = if ((e.path.startsWith("http://") || e.path.startsWith("https://")) && vid != null) {
+                            "online://$vid"
+                        } else {
+                            e.path
+                        }
+                        e.copy(path = safePath)
+                    }
+                }
+                songDao.insertSongs(listOf(entityToPersist))
                 favoriteDao.addFavorite(FavoriteEntity(songId))
             }
         } catch (e: Exception) {

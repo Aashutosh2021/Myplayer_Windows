@@ -43,11 +43,18 @@ class EightDAudioProcessor(private val audioFx: AudioFxService) : BaseAudioProce
     private var builtSampleRate = 0
     private var roomEmpty = true
 
-    // skips the buffer copy while 8d panning is turned off and settled or bit-perfect bypass is active
+    // skips the buffer copy while 8d panning is turned off and settled or bit-perfect bypass is active.
+    // When Multiband8d16dAudioProcessor handles 8D/16D panning (orbitMode != OFF), EightDAudioProcessor
+    // only contributes its Freeverb room tail when reverbLevel > 0.
     fun canBypass(): Boolean {
         if (audioFx.bitPerfectBypass) {
             smoothedEnabled = 0f
             smoothedWet = 0f
+            if (!roomEmpty) clearRoom()
+            return true
+        }
+        val multibandHandlesPan = audioFx.imager8d.orbitMode != SpatialOrbitMode.OFF
+        if (multibandHandlesPan && audioFx.eightD.reverbLevel <= 0f && smoothedWet == 0f) {
             if (!roomEmpty) clearRoom()
             return true
         }
@@ -132,6 +139,7 @@ class EightDAudioProcessor(private val audioFx: AudioFxService) : BaseAudioProce
         for (c in combsR) c.set(feedback, damp)
 
         val speed = settings.rotationSpeedHz.coerceIn(0.05f, 0.5f).toDouble()
+        val multibandHandlesPan = audioFx.imager8d.orbitMode != SpatialOrbitMode.OFF
         val smoothingStep = 1f / (sampleRate * SmoothingSeconds).coerceAtLeast(1f)
         val reverbSmoothStep = 1f / (sampleRate * ReverbSmoothSeconds).coerceAtLeast(1f)
         val output = replaceOutputBuffer(byteCount).order(ByteOrder.nativeOrder())
@@ -147,10 +155,17 @@ class EightDAudioProcessor(private val audioFx: AudioFxService) : BaseAudioProce
         var frame = 0
         while (frame < frameCount) {
             val block = min(TrigBlockFrames, frameCount - frame)
-            val pan = sin(phase) * smoothedDepth
-            val theta = (pan + 1.0) * PI / 4.0
-            val gainLeft = cos(theta).toFloat()
-            val gainRight = sin(theta).toFloat()
+            val gainLeft: Float
+            val gainRight: Float
+            if (multibandHandlesPan) {
+                gainLeft = 1f
+                gainRight = 1f
+            } else {
+                val pan = sin(phase) * smoothedDepth
+                val theta = (pan + 1.0) * PI / 4.0
+                gainLeft = cos(theta).toFloat()
+                gainRight = sin(theta).toFloat()
+            }
             for (b in 0 until block) {
                 smoothedEnabled = approach(smoothedEnabled, targetEnabled, smoothingStep)
                 smoothedDepth = approach(smoothedDepth, targetDepth, smoothingStep)

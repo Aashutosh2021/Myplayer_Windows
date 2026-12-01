@@ -9,7 +9,9 @@ data class PlaylistEntity(
     val name: String,
     val createdAt: Long = System.currentTimeMillis(),
     val source: String = SOURCE_MANUAL,
-    val externalId: String? = null
+    val externalId: String? = null,
+    val mixItEnabled: Boolean = false,
+    val mixItFallback: String = "STANDARD",
 ) {
     companion object {
         const val SOURCE_MANUAL = "MANUAL"

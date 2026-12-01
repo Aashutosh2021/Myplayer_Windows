@@ -58,11 +58,115 @@ class SettingsViewModel @Inject constructor(
     val youtubeManager: com.example.myplayer.data.youtube.YouTubeIntegrationManager,
     private val audioSettingsRepository: AudioSettingsRepository,
     val audioPlaybackStore: com.example.myplayer.data.preferences.AudioPlaybackStore,
-    val audioFeatureManagers: com.example.myplayer.playback.AudioFeatureManagers
+    val audioFeatureManagers: com.example.myplayer.playback.AudioFeatureManagers,
+    val musicController: com.example.myplayer.playback.MusicController,
+    private val innertubeApi: com.example.myplayer.data.online.InnertubeApi,
+    private val playedSongHistoryDao: com.example.myplayer.data.local.dao.PlayedSongHistoryDao,
+    private val downloadedSongDao: com.example.myplayer.data.local.dao.DownloadedSongDao
 ) : ViewModel() {
 
     val audioConfig = audioSettingsRepository.configFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AudioPlaybackConfig())
+
+    private val fifteenDaysCutoff = System.currentTimeMillis() - 15L * 24 * 60 * 60 * 1000L
+
+    val playedHistory: kotlinx.coroutines.flow.StateFlow<List<com.example.myplayer.data.local.entity.PlayedSongHistoryEntity>> =
+        playedSongHistoryDao
+            .getPlayedHistory(fifteenDaysCutoff)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    init {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                playedSongHistoryDao.pruneOldHistory(fifteenDaysCutoff)
+                val downloads = downloadedSongDao.getAllDownloadsSync()
+                downloads.filter { it.downloadedAt >= fifteenDaysCutoff }.forEach { dl ->
+                    playedSongHistoryDao.insertOrUpdate(
+                        com.example.myplayer.data.local.entity.PlayedSongHistoryEntity(
+                            id = dl.id,
+                            title = dl.title,
+                            artist = dl.artist,
+                            thumbnailUrl = dl.thumbnailUrl,
+                            durationMs = dl.durationMs,
+                            isOnline = false,
+                            playedAt = dl.downloadedAt
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("SettingsViewModel", "Failed to sync initial played history", e)
+            }
+        }
+    }
+
+    fun deletePlayedHistoryItem(id: String) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            playedSongHistoryDao.deleteById(id)
+        }
+    }
+
+    fun clearPlayedHistory() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            playedSongHistoryDao.clearHistory()
+        }
+    }
+
+    fun playHistorySong(song: com.example.myplayer.data.local.entity.PlayedSongHistoryEntity) {
+        viewModelScope.launch {
+            try {
+                val dl = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    downloadedSongDao.getById(song.id)?.takeIf { java.io.File(it.localPath).exists() }
+                }
+                if (dl != null) {
+                    val localEntity = com.example.myplayer.data.local.entity.SongEntity(
+                        id = dl.id,
+                        title = dl.title,
+                        artist = dl.artist,
+                        album = dl.album.ifBlank { "Downloaded" },
+                        duration = dl.durationMs,
+                        path = dl.localPath,
+                        albumArt = dl.thumbnailUrl,
+                        dateAdded = dl.downloadedAt,
+                        videoId = dl.id
+                    )
+                    musicController.playSongs(listOf(localEntity), 0)
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        playedSongHistoryDao.insertOrUpdate(
+                            song.copy(playedAt = System.currentTimeMillis(), isOnline = false)
+                        )
+                    }
+                } else {
+                    val url = innertubeApi.getStreamUrl(song.id)
+                    if (url != null) {
+                        val onlineSong = com.example.myplayer.data.online.model.OnlineSong(
+                            videoId = song.id,
+                            title = song.title,
+                            artist = song.artist,
+                            thumbnailUrl = song.thumbnailUrl ?: "https://img.youtube.com/vi/${song.id}/hqdefault.jpg",
+                            durationMs = song.durationMs,
+                            streamUrl = url
+                        )
+                        musicController.playOnlineSong(onlineSong)
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            playedSongHistoryDao.insertOrUpdate(
+                                song.copy(playedAt = System.currentTimeMillis(), isOnline = true)
+                            )
+                        }
+                    } else {
+                        _spotifySyncMessage.value = com.example.myplayer.playback.userErrorMessage(
+                            "Couldn't play '${song.title}'.",
+                            "Could not resolve stream URL"
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _spotifySyncMessage.value = com.example.myplayer.playback.userErrorMessage(
+                    "Couldn't play this song. Please try again.",
+                    e
+                )
+            }
+        }
+    }
 
     val isSpotifyLoggedIn = spotifyManager.isLoggedIn
     val spotifyUsername = spotifyManager.username

@@ -106,6 +106,7 @@ fun NowPlayingScreen(
     onRemoveDownloadClick: () -> Unit = {},
     onExportAudioFileClick: (String) -> Unit = {},
     audioQuality: AudioQualityInfo = AudioQualityInfo(),
+    automixTelemetry: com.example.myplayer.playback.automix.AutoMixTelemetry = com.example.myplayer.playback.automix.AutoMixTelemetry(),
     lyricsViewModel: LyricsViewModel = hiltViewModel(),
     sideTracks: List<SideTrackItem> = emptyList(),
     sideTrackTitle: String = "Recommended",
@@ -124,6 +125,7 @@ fun NowPlayingScreen(
     var showSleepTimer by remember { mutableStateOf(false) }
     var showRemoveConfirm by remember { mutableStateOf(false) }
     var showQualityDetails by remember { mutableStateOf(false) }
+    var showAutoMixPopup by remember { mutableStateOf(false) }
     var showCustomLyricsDialog by remember { mutableStateOf(false) }
     var showMoreSheet by remember { mutableStateOf(false) }
     var showContextDropdown by remember { mutableStateOf(false) }
@@ -134,7 +136,7 @@ fun NowPlayingScreen(
 
     val shortcutState = com.example.myplayer.ui.screens.main.LocalDesktopShortcutState.current
     val hasAnyNowPlayingModal = showSleepTimer || showRemoveConfirm || showQualityDetails ||
-        showCustomLyricsDialog || showMoreSheet || showContextDropdown || showAddToPlaylistDialog
+        showAutoMixPopup || showCustomLyricsDialog || showMoreSheet || showContextDropdown || showAddToPlaylistDialog
     LaunchedEffect(shortcutState, hasAnyNowPlayingModal) {
         shortcutState?.hasNowPlayingModal = hasAnyNowPlayingModal
     }
@@ -143,6 +145,7 @@ fun NowPlayingScreen(
             when {
                 showAddToPlaylistDialog -> { showAddToPlaylistDialog = false; selectedSideTrackForPlaylist = null; true }
                 showCustomLyricsDialog -> { showCustomLyricsDialog = false; true }
+                showAutoMixPopup -> { showAutoMixPopup = false; true }
                 showQualityDetails -> { showQualityDetails = false; true }
                 showSleepTimer -> { showSleepTimer = false; true }
                 showRemoveConfirm -> { showRemoveConfirm = false; true }
@@ -257,7 +260,16 @@ fun NowPlayingScreen(
             eqEnabled = myplayerState.eqEnabled,
             spatialEnabled = myplayerState.spatialAudioEnabled,
             autoEqModel = myplayerState.selectedAutoEqModel,
+            bitPerfectActive = com.example.myplayer.playback.DesktopAudioBackend.bitPerfectActive,
+            activeSampleRateHz = com.example.myplayer.playback.DesktopAudioBackend.activeSampleRateHz,
             onDismiss = { showQualityDetails = false }
+        )
+    }
+
+    if (showAutoMixPopup && automixTelemetry.phase != com.example.myplayer.playback.automix.AutoMixPhase.IDLE) {
+        AutoMixPopupDialog(
+            telemetry = automixTelemetry,
+            onDismiss = { showAutoMixPopup = false }
         )
     }
 
@@ -679,6 +691,7 @@ fun NowPlayingScreen(
                             onRemoveDownloadClick = onRemoveDownloadClick,
                             onExportAudioFileClick = onExportAudioFileClick,
                             audioQuality = audioQuality,
+                            automixTelemetry = automixTelemetry,
                             lyricsViewModel = lyricsViewModel,
                             onOpenCustomizeStyles = onOpenCustomizeStyles
                         )
@@ -1074,7 +1087,11 @@ fun NowPlayingScreen(
                                         )
                                         if (myplayerState.audioFormatBadge) {
                                             Spacer(Modifier.width(8.dp))
-                                            Box(modifier = Modifier.clickable { showQualityDetails = true }) {
+                                            AudioQualityMixBadge(
+                                                telemetry = automixTelemetry,
+                                                onOpenAutoMix = { showAutoMixPopup = true },
+                                                onOpenQualityDetails = { showQualityDetails = true },
+                                            ) {
                                                 MyPlayerFormatBadge(
                                                     formatText = audioQuality.format.ifBlank { "AAC" },
                                                     sampleRateHz = audioQuality.sampleRateHz

@@ -651,6 +651,9 @@ object DesktopAudioBackend {
         applyEffectiveVolume()
     }
 
+    /** Returns the current user-selected linear player volume (0..1). */
+    fun currentVolume(): Float = userTargetVolume
+
     /** Called by AudioFeatureManagers / MediaController for crossfade volume enveloping. */
     fun setCrossfadeEnvelope(envelope: Float) {
         val clamped = envelope.coerceIn(0f, 1f)
@@ -697,7 +700,7 @@ object DesktopAudioBackend {
     }
 
     fun setSpeed(speed: Float) {
-        currentRate = speed.coerceIn(0.25f, 4f)
+        currentRate = speed.coerceIn(0.10f, 8.00f)
         if (isVlcAvailable && mediaPlayer != null) {
             try {
                 mediaPlayer?.controls()?.setRate(currentRate)

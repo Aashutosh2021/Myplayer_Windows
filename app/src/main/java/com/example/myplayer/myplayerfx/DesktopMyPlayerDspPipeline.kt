@@ -1,13 +1,19 @@
 package com.example.myplayer.myplayerfx
 
+import android.content.Context
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import com.example.myplayer.di.AppContainer
+import com.example.myplayer.myplayerfx.audio.EightDAudioProcessor
 import com.example.myplayer.myplayerfx.audio.LoudnessAudioProcessor
+import com.example.myplayer.myplayerfx.audio.Multiband8d16dAudioProcessor
 import com.example.myplayer.myplayerfx.audio.MyPlayerAudioTap
 import com.example.myplayer.myplayerfx.audio.ReplayGainTags
 import com.example.myplayer.myplayerfx.audio.ReverbAudioProcessor
 import com.example.myplayer.myplayerfx.audio.SpatialAudioProcessor
+import com.example.myplayer.myplayerfx.audio.StageAudioProcessor
+import com.example.myplayer.myplayerfx.mixer.MixerAudioProcessor
+import com.example.myplayer.myplayerfx.mixer.MixerStore
 import com.example.myplayer.playback.dsp.MasterAudioDspProcessor
 import com.example.myplayer.playback.dsp.SpatialAudioProcessor as SurroundSpatialAudioProcessor
 import com.example.myplayer.ui.myplayer.MyPlayerAudioFxDspBridge
@@ -27,8 +33,10 @@ import kotlin.math.tanh
  *    animate in real time with the music!
  * 2. Implements a 110 Hz sub-bass Mud-Guard high-pass filter during Apple Music AutoMix / Crossfade
  *    transitions (`crossfadeBassCutFactor`) so overlapping basslines never boom or clip.
- * 3. Runs [MasterAudioDspProcessor] -> [SurroundSpatialAudioProcessor] -> [SpatialAudioProcessor] ->
- *    [ReverbAudioProcessor] -> [LoudnessAudioProcessor] -> Exponential Volume + Soft-Clip Limiter.
+ * 3. Runs [MasterAudioDspProcessor] -> [SurroundSpatialAudioProcessor] -> [MixerAudioProcessor] ->
+ *    [StageAudioProcessor] -> [Multiband8d16dAudioProcessor] -> [SpatialAudioProcessor] ->
+ *    [ReverbAudioProcessor] -> [EightDAudioProcessor] -> [LoudnessAudioProcessor] ->
+ *    Exponential Volume + Soft-Clip Limiter.
  */
 object DesktopMyPlayerDspPipeline {
 
@@ -44,6 +52,9 @@ object DesktopMyPlayerDspPipeline {
 
     @Volatile private var installed = false
     @Volatile private var fx: AudioFxService? = null
+    @Volatile private var installedMaster: MasterAudioDspProcessor? = null
+    @Volatile private var installedSurroundSpatial: SurroundSpatialAudioProcessor? = null
+    @Volatile private var installedMixerStore: MixerStore? = null
     @Volatile private var chain: List<AudioProcessor> = emptyList()
     private var configApplied = false
     private var configuredSampleRate = 48000
@@ -68,7 +79,9 @@ object DesktopMyPlayerDspPipeline {
         install(
             AppContainer.resolveDependency(AudioFxService::class.java) as? AudioFxService,
             AppContainer.resolveDependency(MasterAudioDspProcessor::class.java) as? MasterAudioDspProcessor,
-            AppContainer.resolveDependency(SurroundSpatialAudioProcessor::class.java) as? SurroundSpatialAudioProcessor
+            AppContainer.resolveDependency(SurroundSpatialAudioProcessor::class.java) as? SurroundSpatialAudioProcessor,
+            AppContainer.resolveDependency(MixerStore::class.java) as? MixerStore,
+            (AppContainer.resolveDependency(Context::class.java) as? Context) ?: Context.DEFAULT
         )
     }
 
@@ -76,18 +89,39 @@ object DesktopMyPlayerDspPipeline {
     fun install(
         audioFx: AudioFxService?,
         master: MasterAudioDspProcessor?,
-        surroundSpatial: SurroundSpatialAudioProcessor? = null
+        surroundSpatial: SurroundSpatialAudioProcessor? = null,
+        mixerStore: MixerStore? = AppContainer.resolveDependency(MixerStore::class.java) as? MixerStore,
+        context: Context = (AppContainer.resolveDependency(Context::class.java) as? Context) ?: Context.DEFAULT
     ) {
-        if (installed && chain.isNotEmpty()) return
+        val shouldRebuild = !installed || chain.isEmpty() ||
+            (audioFx != null && audioFx !== fx) ||
+            (master != null && installedMaster == null) ||
+            (surroundSpatial != null && installedSurroundSpatial == null) ||
+            (mixerStore != null && installedMixerStore == null)
+        if (!shouldRebuild) return
+
         installed = true
         try {
-            val resolvedFx = audioFx ?: AudioFxService().also {
+            val resolvedFx = audioFx ?: fx ?: AudioFxService().also {
                 AppContainer.register(AudioFxService::class.java, it)
             }
-            fx = resolvedFx
-            chain = buildChain(resolvedFx, master, surroundSpatial)
-            println("[DesktopMyPlayerDspPipeline] installed ${chain.size} DSP stage(s); audioFx=true, master=${master != null}, spatial=${surroundSpatial != null}")
-            MyPlayerAudioFxDspBridge.attach(resolvedFx)
+            val resolvedMaster = master ?: installedMaster
+            val resolvedSurround = surroundSpatial ?: installedSurroundSpatial
+            val resolvedMixer = mixerStore ?: installedMixerStore
+            val newChain = buildChain(resolvedFx, resolvedMaster, resolvedSurround, resolvedMixer, context)
+            synchronized(dspProcessLock) {
+                fx = resolvedFx
+                installedMaster = resolvedMaster
+                installedSurroundSpatial = resolvedSurround
+                installedMixerStore = resolvedMixer
+                chain = newChain
+                configApplied = false
+            }
+            println(
+                "[DesktopMyPlayerDspPipeline] installed ${newChain.size} DSP stage(s); " +
+                    "audioFx=true, master=${resolvedMaster != null}, spatial=${resolvedSurround != null}, mixer=${resolvedMixer != null}"
+            )
+            MyPlayerAudioFxDspBridge.attach(resolvedFx, resolvedMaster, resolvedMixer, context)
         } catch (t: Throwable) {
             println("[DesktopMyPlayerDspPipeline] install failed: ${t.message}")
             if (chain.isEmpty()) chain = emptyList()
@@ -97,13 +131,19 @@ object DesktopMyPlayerDspPipeline {
     private fun buildChain(
         audioFx: AudioFxService?,
         master: MasterAudioDspProcessor?,
-        surroundSpatial: SurroundSpatialAudioProcessor?
+        surroundSpatial: SurroundSpatialAudioProcessor?,
+        mixerStore: MixerStore?,
+        context: Context
     ): List<AudioProcessor> = buildList {
         if (master != null) add(master)
         val fxService = audioFx ?: return@buildList
         if (surroundSpatial != null) add(surroundSpatial)
+        if (mixerStore != null) add(MixerAudioProcessor(mixerStore, fxService))
+        add(StageAudioProcessor(fxService, context))
+        add(Multiband8d16dAudioProcessor(fxService))
         add(SpatialAudioProcessor(fxService))
         add(ReverbAudioProcessor(fxService))
+        add(EightDAudioProcessor(fxService))
         add(LoudnessAudioProcessor(fxService))
     }
 
@@ -156,6 +196,14 @@ object DesktopMyPlayerDspPipeline {
             var buffer: ByteBuffer = stagingBuffer
             for (processor in chain) {
                 if (!processor.isActive()) continue
+                val skip = when (processor) {
+                    is MixerAudioProcessor -> processor.canBypass()
+                    is StageAudioProcessor -> processor.canBypass()
+                    is SpatialAudioProcessor -> processor.canBypass()
+                    is EightDAudioProcessor -> processor.canBypass()
+                    else -> false
+                }
+                if (skip) continue
                 val currentRemaining = buffer.remaining()
                 if (currentRemaining <= 0) break
                 try {
@@ -181,15 +229,19 @@ object DesktopMyPlayerDspPipeline {
                 } catch (_: Throwable) {}
             }
 
+            val bitPerfect = fx?.bitPerfectBypass == true
+            val effectiveGain = if (bitPerfect) 1f else volumeGain
+            val effectiveBassCut = if (bitPerfect) 0f else crossfadeBassCutFactor
+
             val remaining = (buffer.remaining() / 4) * 4
             if (remaining <= 0) {
                 val fallback = input.copyOfRange(0, safeBytes)
-                applyPostStageAndLimiter(fallback, volumeGain, crossfadeBassCutFactor)
+                applyPostStageAndLimiter(fallback, effectiveGain, effectiveBassCut)
                 return fallback
             }
             val out = ByteArray(remaining)
             buffer.get(out, 0, remaining)
-            applyPostStageAndLimiter(out, volumeGain, crossfadeBassCutFactor)
+            applyPostStageAndLimiter(out, effectiveGain, effectiveBassCut)
             return out
         }
     }
@@ -207,6 +259,10 @@ object DesktopMyPlayerDspPipeline {
         val audioFx = fx
         if (audioFx == null) {
             volumeGain = lastVolume
+            return
+        }
+        if (audioFx.bitPerfectBypass) {
+            volumeGain = 1f
             return
         }
         try {

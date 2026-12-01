@@ -279,11 +279,13 @@ object AppContainer {
         val audioPlaybackStore = com.example.myplayer.data.preferences.AudioPlaybackStore(appContext)
         register(com.example.myplayer.data.preferences.AudioPlaybackStore::class.java, audioPlaybackStore)
 
-        // Explicitly register AudioFxService BEFORE DesktopAudioBackend.init() so all Audio Lab
-        // DSP processors (Reverb, Spatial, Loudness, VolumeCurve) attach cleanly!
+        // Explicitly register AudioFxService, MixerStore, MasterAudioDspProcessor, and SpatialAudioProcessor
+        // BEFORE DesktopAudioBackend.init() so all Audio Lab DSP processors attach cleanly!
+        val mixerStore = com.example.myplayer.myplayerfx.mixer.MixerStore(appContext)
+        register(com.example.myplayer.myplayerfx.mixer.MixerStore::class.java, mixerStore)
+
         val audioFxService = AudioFxService()
         register(AudioFxService::class.java, audioFxService)
-        MyPlayerAudioFxDspBridge.attach(audioFxService)
 
         // Wire Audio Lab Speed & Pitch hook directly in AppContainer (since MusicService is not started on Desktop)
         MyPlayerAudioFxDspBridge.onUpdatePlaybackSpeedPitch = { speed, _ ->
@@ -298,7 +300,7 @@ object AppContainer {
         register(com.example.myplayer.playback.dsp.MasterAudioDspProcessor::class.java, centralDsp)
         register(com.example.myplayer.playback.dsp.LastWaveDspAudioProcessor::class.java, centralLastWave)
         register(SpatialAudioProcessor::class.java, centralSpatial)
-        MyPlayerAudioFxDspBridge.attach(audioFxService, centralDsp)
+        MyPlayerAudioFxDspBridge.attach(audioFxService, centralDsp, mixerStore, appContext)
 
         MyPlayerAudioFxDspBridge.onUpdateCrossfadeConfig = { enabled, seconds ->
             scope.launch {
@@ -329,6 +331,7 @@ object AppContainer {
         scope.launch {
             audioPlaybackStore.stateFlow.collect { state ->
                 masterAudioState = state
+                audioFxService.bitPerfectBypass = state.bitPerfectMode || state.usbExclusiveOutput
                 centralDsp.updateState(state)
                 centralSpatial.updateParams(
                     SpatialParams(

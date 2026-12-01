@@ -73,6 +73,13 @@ class ReverbAudioProcessor(private val service: AudioFxService) : AudioProcessor
             inputBuffer.position(inputBuffer.limit())
             return
         }
+        if (service.bitPerfectBypass) {
+            if (!roomEmpty) clearRoom()
+            val out = replaceOutputBuffer(bytes)
+            out.put(inputBuffer)
+            out.flip()
+            return
+        }
         val params = service.reverb
         val target = if (params.enabled) 1f else 0f
         val out = replaceOutputBuffer(bytes)

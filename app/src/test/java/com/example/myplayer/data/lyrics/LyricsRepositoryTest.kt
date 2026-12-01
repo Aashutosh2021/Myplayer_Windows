@@ -17,6 +17,7 @@ class LyricsRepositoryTest {
     fun setup() {
         fakeDao = FakeCachedLyricsDao()
         repository = LyricsRepository(
+            context = android.content.Context.DEFAULT,
             okHttpClient = OkHttpClient(),
             cachedLyricsDao = fakeDao
         )

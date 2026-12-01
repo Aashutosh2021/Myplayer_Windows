@@ -80,11 +80,27 @@ class SpatialAudioProcessor(private val service: AudioFxService) : AudioProcesso
 
     override fun isActive(): Boolean = pendingFormat != AudioProcessor.AudioFormat.NOT_SET
 
+    // skips copying through spatial audio when stereo crossfeed, speakers, and mono fold-down are all off or bit-perfect bypass is active
+    fun canBypass(): Boolean {
+        if (service.bitPerfectBypass) return true
+        if (surround || inChannels == 0) return false
+        val params = service.spatial
+        if (inChannels == 2 && params.surround) return false
+        val target = if (params.enabled && !service.stage.enabled) params.amount.coerceIn(0f, 1f) else 0f
+        return target == 0f && amount == 0f && !params.mono && monoAmount == 0f
+    }
+
     override fun queueInput(inputBuffer: ByteBuffer) {
         val bytes = inputBuffer.remaining()
         if (bytes == 0) return
         if (inChannels == 0) {
             inputBuffer.position(inputBuffer.limit())
+            return
+        }
+        if (service.bitPerfectBypass) {
+            val out = replaceOutputBuffer(bytes)
+            out.put(inputBuffer)
+            out.flip()
             return
         }
         val frames = bytes / (2 * inChannels)
@@ -102,12 +118,13 @@ class SpatialAudioProcessor(private val service: AudioFxService) : AudioProcesso
                 out.putShort(toPcm(renderer.left * SurroundGain))
                 out.putShort(toPcm(renderer.right * SurroundGain))
             }
+            if (inputBuffer.hasRemaining()) inputBuffer.position(inputBuffer.limit())
             out.flip()
-            inputBuffer.position(inputBuffer.limit())
             return
         }
 
-        val target = if (params.enabled) params.amount.coerceIn(0f, 1f) else 0f
+        // 3d sims already places the song for two ears; crossfeed/speakers on top would smear it
+        val target = if (params.enabled && !service.stage.enabled) params.amount.coerceIn(0f, 1f) else 0f
         val monoTarget = if (params.mono) 1f else 0f
         val out = replaceOutputBuffer(bytes)
         if (target == 0f && amount == 0f && monoTarget == 0f && monoAmount == 0f) {
@@ -115,7 +132,7 @@ class SpatialAudioProcessor(private val service: AudioFxService) : AudioProcesso
             out.flip()
             return
         }
-        val step = 1f / (sampleRate * ToggleSeconds)
+        val step = if (sampleRate > 0) 1f / (sampleRate * ToggleSeconds) else 0f
         when (params.mode) {
             SpatialMode.Crossfeed -> {
                 val cf = crossfeed?.takeIf { it.matches(params.cutoffHz, params.feedDb) }
@@ -158,8 +175,8 @@ class SpatialAudioProcessor(private val service: AudioFxService) : AudioProcesso
                 }
             }
         }
+        if (inputBuffer.hasRemaining()) inputBuffer.position(inputBuffer.limit())
         out.flip()
-        inputBuffer.position(inputBuffer.limit())
     }
 
     private fun glide(value: Float, target: Float, step: Float): Float =
@@ -205,7 +222,7 @@ class SpatialAudioProcessor(private val service: AudioFxService) : AudioProcesso
         crossfeed?.clear()
         head?.clear()
         val params = service.spatial
-        amount = if (params.enabled) params.amount.coerceIn(0f, 1f) else 0f
+        amount = if (params.enabled && !service.stage.enabled) params.amount.coerceIn(0f, 1f) else 0f
         monoAmount = if (params.mono) 1f else 0f
     }
 
@@ -364,7 +381,7 @@ class SpatialAudioProcessor(private val service: AudioFxService) : AudioProcesso
         }
 
         companion object {
-            private const val DelaySize = 64
+            private const val DelaySize = 128 // supports full Woodworth ITD up to 96 kHz
             private const val HeadRadius = 0.0875
             private const val SpeedOfSound = 343.0
             private const val AlphaMin = 0.1

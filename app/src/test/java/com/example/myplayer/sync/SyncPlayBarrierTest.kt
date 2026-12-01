@@ -118,12 +118,14 @@ class SyncPlayBarrierTest {
             override fun getTrendingSongs(): Flow<List<SongEntity>> = flowOf(emptyList())
             override fun getSongById(id: String): SongEntity? = localSongs.find { it.id == id }
             override fun insertSongs(songs: List<SongEntity>) { localSongs.addAll(songs) }
+            override suspend fun insertSong(song: SongEntity) { localSongs.add(song) }
             override fun deleteSongsByFolder(folderUri: String) {}
             override fun clearAllLocalSongs() {}
             override fun getRecentlyAddedSongs(): Flow<List<SongEntity>> = flowOf(emptyList())
             override fun getMostPlayedSongs(): Flow<List<SongEntity>> = flowOf(emptyList())
             override fun incrementPlayCount(id: String) {}
             override fun updateSongPath(id: String, path: String) {}
+            override suspend fun updateSongArtwork(id: String, albumArt: String) {}
             override fun searchSongs(query: String): Flow<List<SongEntity>> = flowOf(emptyList())
             override suspend fun getAllSongsSync(): List<SongEntity> = localSongs.toList()
             override suspend fun getSongByVideoId(videoId: String): SongEntity? = localSongs.find { it.videoId == videoId }

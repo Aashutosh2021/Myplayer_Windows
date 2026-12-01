@@ -264,6 +264,32 @@ import androidx.media3.common.Player
 
 
 
+import com.example.myplayer.myplayerfx.EightDSettings
+import com.example.myplayer.myplayerfx.LoudnessSettings
+import com.example.myplayer.myplayerfx.PlaybackSettings
+import com.example.myplayer.myplayerfx.ReverbSettings
+import com.example.myplayer.myplayerfx.SpatialSettings
+import com.example.myplayer.myplayerfx.VolumeSettings
+import com.example.myplayer.ui.myplayer.audiolab.AudioLabPage
+import com.example.myplayer.ui.myplayer.audiolab.EightDAudioCard
+import com.example.myplayer.ui.myplayer.audiolab.FxCardStack
+import com.example.myplayer.ui.myplayer.audiolab.FxPresetsSection
+import com.example.myplayer.ui.myplayer.audiolab.LabChip
+import com.example.myplayer.ui.myplayer.audiolab.LabChips
+import com.example.myplayer.ui.myplayer.audiolab.LabCollapsible
+import com.example.myplayer.ui.myplayer.audiolab.LabPanel
+import com.example.myplayer.ui.myplayer.audiolab.LabSlider
+import com.example.myplayer.ui.myplayer.audiolab.LabStage
+import com.example.myplayer.ui.myplayer.audiolab.LabTitle
+import com.example.myplayer.ui.myplayer.audiolab.SpeedPicture
+import com.example.myplayer.ui.myplayer.audiolab.VolumeCurvePicture
+import com.example.myplayer.ui.myplayer.audiolab.activeEffects
+import com.example.myplayer.ui.myplayer.mixer.BusScreen
+import com.example.myplayer.ui.myplayer.mixer.LiveprogEditorScreen
+import com.example.myplayer.ui.myplayer.mixer.MixerCard
+import com.example.myplayer.ui.myplayer.mixer.MixerScreen
+import com.example.myplayer.ui.myplayer.stage.StageCard
+import com.example.myplayer.ui.myplayer.stage.StageScreen
 import com.example.myplayer.ui.screens.nowplaying.CustomLyricsDialog
 
 
@@ -18274,724 +18300,311 @@ fun MyPlayerAudioLabHubScreen(
 
 
 
+private const val MinSpeed = 0.10f
+private const val MaxSpeed = 8.00f
+
+private sealed interface AudioFxSubScreen {
+    object Main : AudioFxSubScreen
+    object Stage3D : AudioFxSubScreen
+    object MixerRack : AudioFxSubScreen
+    data class MixerBus(val busId: Int) : AudioFxSubScreen
+    data class Liveprog(val slotUid: Long) : AudioFxSubScreen
+}
+
+private fun AudioFxSubScreen.depth(): Int = when (this) {
+    AudioFxSubScreen.Main -> 0
+    AudioFxSubScreen.Stage3D, AudioFxSubScreen.MixerRack -> 1
+    is AudioFxSubScreen.MixerBus -> 2
+    is AudioFxSubScreen.Liveprog -> 3
+}
+
 @Composable
-
-
-
 fun MyPlayerAudioFxScreen(
     myplayerState: MyPlayerUiStateHolder,
     onOpenEqualizer: () -> Unit = {},
     onBack: () -> Unit
 ) {
+    var subScreen by remember { mutableStateOf<AudioFxSubScreen>(AudioFxSubScreen.Main) }
+    var lastBusId by remember { mutableIntStateOf(0) }
+    var liveprogFromRack by remember { mutableStateOf(false) }
 
+    BackHandler(enabled = subScreen != AudioFxSubScreen.Main) {
+        subScreen = when (subScreen) {
+            is AudioFxSubScreen.Liveprog ->
+                if (liveprogFromRack) AudioFxSubScreen.MixerRack else AudioFxSubScreen.MixerBus(lastBusId)
+            is AudioFxSubScreen.MixerBus -> AudioFxSubScreen.MixerRack
+            AudioFxSubScreen.Stage3D, AudioFxSubScreen.MixerRack -> AudioFxSubScreen.Main
+            AudioFxSubScreen.Main -> AudioFxSubScreen.Main
+        }
+    }
 
-
-    var selectedReverbPreset by remember {
+    var selectedReverbPreset by remember(myplayerState.reverbPreset) {
         mutableStateOf(
             MyPlayerReverbPreset.entries.firstOrNull {
                 it.label.equals(myplayerState.reverbPreset, ignoreCase = true)
             } ?: MyPlayerReverbPreset.ROOM
         )
     }
-    LaunchedEffect(myplayerState.reverbPreset) {
-        MyPlayerReverbPreset.entries.firstOrNull {
-            it.label.equals(myplayerState.reverbPreset, ignoreCase = true)
-        }?.let { selectedReverbPreset = it }
+
+    var selectedLoudnessPreset by remember {
+        mutableStateOf(
+            MyPlayerLoudnessPreset.entries.firstOrNull {
+                it.label.equals(MyPlayerAudioFxDspBridge.loudnessPresetName, ignoreCase = true)
+            } ?: MyPlayerLoudnessPreset.PUNCHY
+        )
     }
-
-
-
-    var selectedLoudnessPreset by remember { mutableStateOf(MyPlayerLoudnessPreset.PUNCHY) }
-
-
 
     val fxContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
 
-
-
     // feed the audio tap while the FX screen shows its live pictures
-
-
-
     MyPlayerLabListenToAudio()
 
-
+    val stageState by MyPlayerAudioFxDspBridge.stage.collectAsState()
+    val fxPresets by MyPlayerAudioFxDspBridge.fxPresets.collectAsState()
+    val pickedFxPresetId by MyPlayerAudioFxDspBridge.pickedFxPresetId.collectAsState()
 
     var loudnessBoostDb by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.loudnessBoostDb) }
-
-
-
     var loudnessCompression by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.loudnessCompression) }
-
-
-
     var reverbDry by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.reverbDry) }
-
-
-
     var reverbWidth by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.reverbWidth) }
-
-
-
     var reverbPreDelayMs by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.reverbPreDelayMs) }
-
-
-
     var reverbLowCutHz by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.reverbLowCutHz) }
-
-
-
     var speakerAngleDeg by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.speakerAngleDeg) }
-
-
-
-
-
-
+    var orbitMode by remember { mutableStateOf(MyPlayerAudioFxDspBridge.orbitMode) }
+    var orbitSpeedHz by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.orbitSpeedHz) }
+    var orbitDepth by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.orbitDepth) }
+    var stereoImagerEnabled by remember { mutableStateOf(MyPlayerAudioFxDspBridge.stereoImagerEnabled) }
+    var lowWidth by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.lowWidth) }
+    var midWidth by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.midWidth) }
+    var highWidth by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.highWidth) }
+    var lowCrossoverHz by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.lowCrossoverHz) }
+    var highCrossoverHz by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.highCrossoverHz) }
+    var headphoneSurroundPlus by remember { mutableStateOf(MyPlayerAudioFxDspBridge.headphoneSurroundPlus) }
+    var eightDEnabled by remember { mutableStateOf(MyPlayerAudioFxDspBridge.eightDEnabled) }
+    var eightDRotationSpeedHz by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.eightDRotationSpeedHz) }
+    var eightDDepth by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.eightDDepth) }
+    var eightDReverbLevel by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.eightDReverbLevel) }
+    var volumeExponent by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.volumeExponent) }
+    var volumeLimit by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.volumeLimit) }
 
     // Sync any state change straight into the real-time DSP bridge!
-
-
-
     LaunchedEffect(
-
-
-
         myplayerState.reverbEnabled, myplayerState.reverbMix, myplayerState.reverbRoomSize,
-
-
-
         myplayerState.reverbDamping, myplayerState.reverbWet, reverbDry, reverbWidth,
-
-
-
         reverbPreDelayMs, reverbLowCutHz, myplayerState.loudnessEnabled, loudnessBoostDb,
-
-
-
         loudnessCompression, myplayerState.evenOutSongs, myplayerState.replayGainPreampDb,
-
-
-
         myplayerState.spatialAudioEnabled, myplayerState.spatialMode, myplayerState.headShadowHz,
-
-
-
         myplayerState.crossfeedDb, speakerAngleDeg, myplayerState.spatialAmount,
-
-
-
         myplayerState.monoAudio, myplayerState.dolbyAtmosSurround, myplayerState.playbackSpeed,
-
-
-
-        myplayerState.preservePitch, myplayerState.pitchSemitones, myplayerState.exponentialVolume
-
-
-
+        myplayerState.preservePitch, myplayerState.pitchSemitones, myplayerState.exponentialVolume,
+        orbitMode, orbitSpeedHz, orbitDepth, stereoImagerEnabled,
+        lowWidth, midWidth, highWidth, lowCrossoverHz, highCrossoverHz, headphoneSurroundPlus,
+        eightDEnabled, eightDRotationSpeedHz, eightDDepth, eightDReverbLevel,
+        volumeExponent, volumeLimit
     ) {
-
-
-
         MyPlayerAudioFxDspBridge.reverbDry = reverbDry
-
-
-
         MyPlayerAudioFxDspBridge.reverbWidth = reverbWidth
-
-
-
         MyPlayerAudioFxDspBridge.reverbPreDelayMs = reverbPreDelayMs
-
-
-
         MyPlayerAudioFxDspBridge.reverbLowCutHz = reverbLowCutHz
-
-
-
         MyPlayerAudioFxDspBridge.loudnessBoostDb = loudnessBoostDb
-
-
-
         MyPlayerAudioFxDspBridge.loudnessCompression = loudnessCompression
-
-
-
         MyPlayerAudioFxDspBridge.speakerAngleDeg = speakerAngleDeg
-
-
-
+        MyPlayerAudioFxDspBridge.orbitMode = orbitMode
+        MyPlayerAudioFxDspBridge.orbitSpeedHz = orbitSpeedHz
+        MyPlayerAudioFxDspBridge.orbitDepth = orbitDepth
+        MyPlayerAudioFxDspBridge.stereoImagerEnabled = stereoImagerEnabled
+        MyPlayerAudioFxDspBridge.lowWidth = lowWidth
+        MyPlayerAudioFxDspBridge.midWidth = midWidth
+        MyPlayerAudioFxDspBridge.highWidth = highWidth
+        MyPlayerAudioFxDspBridge.lowCrossoverHz = lowCrossoverHz
+        MyPlayerAudioFxDspBridge.highCrossoverHz = highCrossoverHz
+        MyPlayerAudioFxDspBridge.headphoneSurroundPlus = headphoneSurroundPlus
+        MyPlayerAudioFxDspBridge.eightDEnabled = eightDEnabled
+        MyPlayerAudioFxDspBridge.eightDRotationSpeedHz = eightDRotationSpeedHz
+        MyPlayerAudioFxDspBridge.eightDDepth = eightDDepth
+        MyPlayerAudioFxDspBridge.eightDReverbLevel = eightDReverbLevel
+        MyPlayerAudioFxDspBridge.volumeExponent = volumeExponent
+        MyPlayerAudioFxDspBridge.volumeLimit = volumeLimit
         MyPlayerAudioFxDspBridge.syncFromUiState(myplayerState, selectedLoudnessPreset)
-
-
-
         MyPlayerAudioFxDspBridge.saveFineTune(fxContext)
-
-
-
     }
 
-
-
-
-
-
-
-    val activeFxNames = remember(
-
-
-
-        myplayerState.reverbEnabled, myplayerState.loudnessEnabled,
-
-
-
-        myplayerState.spatialAudioEnabled, myplayerState.monoAudio,
-
-
-
-        myplayerState.dolbyAtmosSurround, myplayerState.playbackSpeed,
-
-
-
-        myplayerState.exponentialVolume
-
-
-
-    ) {
-
-
-
-        buildList {
-
-
-
-            if (myplayerState.loudnessEnabled) add("LOUDNESS")
-
-
-
-            if (myplayerState.reverbEnabled) add("REVERB")
-
-
-
-            if (myplayerState.spatialAudioEnabled) add("SPATIAL")
-
-
-
-            if (myplayerState.dolbyAtmosSurround) add("SURROUND")
-
-
-
-            if (myplayerState.monoAudio) add("MONO")
-
-
-
-            if (myplayerState.playbackSpeed != 1.0f || !myplayerState.preservePitch) add("SPEED")
-
-
-
-            if (myplayerState.exponentialVolume) add("VOLUME")
-
-
-
-        }
-
-
-
-    }
-
-
-
-
-
-
-
-    LazyColumn(
-
-
-
-        modifier = Modifier
-
-
-
-            .fillMaxSize()
-
-
-
-            .background(MyPlayerBlack)
-
-
-
-            .statusBarsPadding(),
-
-
-
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-
-
-
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-
-
-
-    ) {
-
-
-
-        // ── TOP HEADER: "Audio / FX" + Tilted Active FX Card Stack (Screenshot match) ──
-
-
-
-        item {
-
-
-
-            Row(
-
-
-
-                modifier = Modifier
-
-
-
-                    .fillMaxWidth()
-
-
-
-                    .padding(top = 4.dp),
-
-
-
-                horizontalArrangement = Arrangement.SpaceBetween,
-
-
-
-                verticalAlignment = Alignment.Top
-
-
-
-            ) {
-
-
-
-                Column {
-
-
-
-                    IconButton(
-
-
-
-                        onClick = onBack,
-
-
-
-                        modifier = Modifier
-
-
-
-                            .size(44.dp)
-
-
-
-                            .clip(CircleShape)
-
-
-
-                            .background(MyPlayerSurfaceHigh)
-
-
-
-                    ) {
-
-
-
-                        Icon(
-
-
-
-                            Icons.AutoMirrored.Filled.ArrowBack,
-
-
-
-                            contentDescription = "Back",
-
-
-
-                            tint = MyPlayerTextPrimary,
-
-
-
-                            modifier = Modifier.size(20.dp)
-
-
-
-                        )
-
-
-
-                    }
-
-
-
-                    Spacer(Modifier.height(16.dp))
-
-
-
-                    Text(
-
-
-
-                        text = "Audio",
-
-
-
-                        fontSize = 34.sp,
-
-
-
-                        fontWeight = FontWeight.Bold,
-
-
-
-                        color = MyPlayerTextSecondary
-
-
-
-                    )
-
-
-
-                    Text(
-
-
-
-                        text = "FX",
-
-
-
-                        fontSize = 64.sp,
-
-
-
-                        lineHeight = 64.sp,
-
-
-
-                        fontWeight = FontWeight.Black,
-
-
-
-                        color = MyPlayerTextPrimary
-
-
-
-                    )
-
-
-
-                }
-
-
-
-
-
-
-
-                // Tilted Active FX Card on Top-Right (exact match to screenshot)
-
-
-
-                Box(
-
-
-
-                    modifier = Modifier
-
-
-
-                        .padding(top = 6.dp, end = 4.dp)
-
-
-
-                        .graphicsLayer { rotationZ = -7f }
-
-
-
-                ) {
-
-
-
-                    val activeFxCount = activeFxNames.size
-
-
-
-                    val topFxName = activeFxNames.firstOrNull() ?: "SPATIAL"
-
-
-
-                    Surface(
-
-
-
-                        shape = RoundedCornerShape(22.dp),
-
-
-
-                        color = MyPlayerSurface,
-
-
-
-                        border = BorderStroke(1.dp, MyPlayerCardBorder),
-
-
-
-                        modifier = Modifier.size(width = 138.dp, height = 142.dp)
-
-
-
-                    ) {
-
-
-
-                        Column(
-
-
-
-                            modifier = Modifier.padding(14.dp),
-
-
-
-                            verticalArrangement = Arrangement.SpaceBetween
-
-
-
-                        ) {
-
-
-
-                            Column {
-
-
-
-                                Row(
-
-
-
-                                    modifier = Modifier.fillMaxWidth(),
-
-
-
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-
-
-
-                                    verticalAlignment = Alignment.CenterVertically
-
-
-
-                                ) {
-
-
-
-                                    Text(
-
-
-
-                                        text = if (activeFxCount > 0) "ON" else "OFF",
-
-
-
-                                        fontSize = 10.sp,
-
-
-
-                                        fontWeight = FontWeight.Bold,
-
-
-
-                                        color = if (activeFxCount > 0) MyPlayerAccentGreen else MyPlayerTextSecondary
-
-
-
-                                    )
-
-
-
-                                    Text(
-
-
-
-                                        text = "${if (activeFxCount > 0) 1 else 1} of ${activeFxCount.coerceAtLeast(1)}",
-
-
-
-                                        fontSize = 10.sp,
-
-
-
-                                        fontWeight = FontWeight.Medium,
-
-
-
-                                        color = MyPlayerTextSecondary
-
-
-
-                                    )
-
-
-
-                                }
-
-
-
-                                Spacer(Modifier.height(10.dp))
-
-
-
-                                Text(
-
-
-
-                                    text = topFxName,
-
-
-
-                                    fontSize = 17.sp,
-
-
-
-                                    fontWeight = FontWeight.ExtraBold,
-
-
-
-                                    color = MyPlayerTextPrimary,
-
-
-
-                                    maxLines = 1,
-
-
-
-                                    overflow = TextOverflow.Ellipsis
-
-
-
-                                )
-
-
-
-                            }
-
-
-
-
-
-
-
-                            // 12 Spectrum bars matching the screenshot
-
-
-
-                            Canvas(modifier = Modifier.fillMaxWidth().height(42.dp)) {
-
-
-
-                                val bars = listOf(0.38f, 0.62f, 0.45f, 0.76f, 0.52f, 0.92f, 0.68f, 0.48f, 0.78f, 0.58f, 0.68f, 0.42f)
-
-
-
-                                val barWidth = 2.8.dp.toPx()
-
-
-
-                                val totalBarsWidth = bars.size * barWidth
-
-
-
-                                val spacing = (size.width - totalBarsWidth) / (bars.size - 1).coerceAtLeast(1)
-
-
-
-                                val barColor = if (ThemeState.isDarkMode) Color.White.copy(alpha = 0.65f) else Color(0xFF17171C).copy(alpha = 0.65f)
-
-
-
-                                bars.forEachIndexed { i, factor ->
-
-
-
-                                    val x = i * (barWidth + spacing) + barWidth / 2f
-
-
-
-                                    val h = (size.height * factor).coerceIn(4f, size.height)
-
-
-
-                                    drawLine(
-
-
-
-                                        color = barColor,
-
-
-
-                                        start = Offset(x, size.height),
-
-
-
-                                        end = Offset(x, size.height - h),
-
-
-
-                                        strokeWidth = barWidth,
-
-
-
-                                        cap = StrokeCap.Round
-
-
-
-                                    )
-
-
-
-                                }
-
-
-
-                            }
-
-
-
-                        }
-
-
-
-                    }
-
-
-
-                }
-
-
-
+    val activeFxList = activeEffects(
+        reverb = ReverbSettings(
+            enabled = myplayerState.reverbEnabled,
+            mix = myplayerState.reverbMix,
+            roomSize = myplayerState.reverbRoomSize,
+            damping = myplayerState.reverbDamping,
+            wet = myplayerState.reverbWet,
+            dry = reverbDry,
+            width = reverbWidth,
+            preDelayMs = reverbPreDelayMs,
+            lowCutHz = reverbLowCutHz,
+            presetId = selectedReverbPreset.label.lowercase(),
+        ),
+        loudness = LoudnessSettings(
+            enabled = myplayerState.loudnessEnabled,
+            boostDb = loudnessBoostDb,
+            compression = loudnessCompression,
+            presetName = selectedLoudnessPreset.label,
+        ),
+        spatial = SpatialSettings(
+            enabled = myplayerState.spatialAudioEnabled,
+            isSpeakersMode = myplayerState.spatialMode == "Speakers",
+            headShadowHz = myplayerState.headShadowHz,
+            crossfeedDb = myplayerState.crossfeedDb,
+            speakerAngleDeg = speakerAngleDeg,
+            amount = myplayerState.spatialAmount,
+            mono = myplayerState.monoAudio,
+            surround = myplayerState.dolbyAtmosSurround,
+        ),
+        eightD = EightDSettings(
+            enabled = eightDEnabled,
+            rotationSpeedHz = eightDRotationSpeedHz,
+            depth = eightDDepth,
+            reverbLevel = eightDReverbLevel,
+        ),
+        playback = PlaybackSettings(
+            speed = myplayerState.playbackSpeed,
+            preservePitch = myplayerState.preservePitch,
+            pitchSemitones = myplayerState.pitchSemitones,
+        ),
+        volume = VolumeSettings(
+            enabled = myplayerState.exponentialVolume,
+            exponent = volumeExponent,
+            limit = volumeLimit,
+        ),
+        stage = stageState,
+    )
+
+    AnimatedContent(
+        targetState = subScreen,
+        transitionSpec = {
+            val forward = targetState.depth() >= initialState.depth()
+            if (forward) {
+                (slideInHorizontally(tween(260)) { it } + fadeIn(tween(200)))
+                    .togetherWith(slideOutHorizontally(tween(260)) { -it / 3 } + fadeOut(tween(200)))
+            } else {
+                (slideInHorizontally(tween(260)) { -it / 3 } + fadeIn(tween(200)))
+                    .togetherWith(slideOutHorizontally(tween(260)) { it } + fadeOut(tween(200)))
             }
+        },
+        label = "audioFxNav",
+    ) { screen ->
+        when (screen) {
+            AudioFxSubScreen.Stage3D -> {
+                StageScreen(
+                    stage = stageState,
+                    stageLevels = MyPlayerAudioFxDspBridge.stageLevels,
+                    onUpdateStage = { transform -> MyPlayerAudioFxDspBridge.updateStage(fxContext, transform) },
+                    onBack = { subScreen = AudioFxSubScreen.Main },
+                )
+            }
+            AudioFxSubScreen.MixerRack -> {
+                val store = MyPlayerAudioFxDspBridge.mixerStore
+                if (store != null) {
+                    MixerScreen(
+                        store = store,
+                        onOpenBus = { busId ->
+                            lastBusId = busId
+                            subScreen = AudioFxSubScreen.MixerBus(busId)
+                        },
+                        onBack = { subScreen = AudioFxSubScreen.Main },
+                        onOpenLiveprog = { uid ->
+                            liveprogFromRack = true
+                            subScreen = AudioFxSubScreen.Liveprog(uid)
+                        },
+                    )
+                } else {
+                    LaunchedEffect(Unit) { subScreen = AudioFxSubScreen.Main }
+                }
+            }
+            is AudioFxSubScreen.MixerBus -> {
+                val store = MyPlayerAudioFxDspBridge.mixerStore
+                if (store != null) {
+                    BusScreen(
+                        store = store,
+                        busId = screen.busId,
+                        onOpenLiveprog = { uid ->
+                            liveprogFromRack = false
+                            subScreen = AudioFxSubScreen.Liveprog(uid)
+                        },
+                        onBack = { subScreen = AudioFxSubScreen.MixerRack },
+                    )
+                } else {
+                    LaunchedEffect(Unit) { subScreen = AudioFxSubScreen.Main }
+                }
+            }
+            is AudioFxSubScreen.Liveprog -> {
+                val store = MyPlayerAudioFxDspBridge.mixerStore
+                if (store != null) {
+                    LiveprogEditorScreen(
+                        store = store,
+                        slotUid = screen.slotUid,
+                        onBack = {
+                            subScreen = if (liveprogFromRack) {
+                                AudioFxSubScreen.MixerRack
+                            } else {
+                                AudioFxSubScreen.MixerBus(lastBusId)
+                            }
+                        },
+                    )
+                } else {
+                    LaunchedEffect(Unit) { subScreen = AudioFxSubScreen.Main }
+                }
+            }
+            AudioFxSubScreen.Main -> {
+                AudioLabPage(
+                    title = LabTitle("Audio", "FX", firstSize = 40.sp, secondSize = 84.sp, firstDim = true),
+                    onBack = onBack,
+                    art = { hidden -> FxCardStack(effects = activeFxList, hidden = hidden) },
+                ) {
+                    FxPresetsSection(
+                        presets = fxPresets,
+                        pickedId = pickedFxPresetId,
+                        onApply = { id ->
+                            MyPlayerAudioFxDspBridge.applyFxPreset(fxContext, id, myplayerState)
+                            reverbDry = MyPlayerAudioFxDspBridge.reverbDry
+                            reverbWidth = MyPlayerAudioFxDspBridge.reverbWidth
+                            reverbPreDelayMs = MyPlayerAudioFxDspBridge.reverbPreDelayMs
+                            reverbLowCutHz = MyPlayerAudioFxDspBridge.reverbLowCutHz
+                            loudnessBoostDb = MyPlayerAudioFxDspBridge.loudnessBoostDb
+                            loudnessCompression = MyPlayerAudioFxDspBridge.loudnessCompression
+                            speakerAngleDeg = MyPlayerAudioFxDspBridge.speakerAngleDeg
+                            eightDEnabled = MyPlayerAudioFxDspBridge.eightDEnabled
+                            eightDRotationSpeedHz = MyPlayerAudioFxDspBridge.eightDRotationSpeedHz
+                            eightDDepth = MyPlayerAudioFxDspBridge.eightDDepth
+                            eightDReverbLevel = MyPlayerAudioFxDspBridge.eightDReverbLevel
+                            volumeExponent = MyPlayerAudioFxDspBridge.volumeExponent
+                            volumeLimit = MyPlayerAudioFxDspBridge.volumeLimit
+                            selectedReverbPreset = MyPlayerReverbPreset.entries.firstOrNull {
+                                it.label.equals(myplayerState.reverbPreset, ignoreCase = true)
+                            } ?: MyPlayerReverbPreset.ROOM
+                            selectedLoudnessPreset = MyPlayerLoudnessPreset.entries.firstOrNull {
+                                it.label.equals(MyPlayerAudioFxDspBridge.loudnessPresetName, ignoreCase = true)
+                            } ?: MyPlayerLoudnessPreset.PUNCHY
+                        },
+                        onRelease = { MyPlayerAudioFxDspBridge.releaseFxPreset(fxContext) },
+                        onSaveNew = { name -> MyPlayerAudioFxDspBridge.saveFxPreset(fxContext, name) },
+                        onRename = { id, name -> MyPlayerAudioFxDspBridge.renameFxPreset(fxContext, id, name) },
+                        onDelete = { id -> MyPlayerAudioFxDspBridge.deleteFxPreset(fxContext, id) },
+                    )
+                    Spacer(Modifier.height(24.dp))
 
+                    StageCard(
+                        stage = stageState,
+                        onToggle = { on -> MyPlayerAudioFxDspBridge.updateStage(fxContext) { it.copy(enabled = on) } },
+                        onOpen = { subScreen = AudioFxSubScreen.Stage3D },
+                    )
+                    Spacer(Modifier.height(14.dp))
 
-
-        }
-
-
-
-
-
-
+                    MyPlayerAudioFxDspBridge.mixerStore?.let { store ->
+                        MixerCard(store = store, onOpen = { subScreen = AudioFxSubScreen.MixerRack })
+                        Spacer(Modifier.height(14.dp))
+                    }
 
         // ── CARD 0: APPLE MUSIC STYLE EQUAL-POWER CROSSFADE ────────────────
-        item {
-            Surface(
+        Surface(
                 shape = RoundedCornerShape(28.dp),
                 color = MyPlayerSurface,
                 border = BorderStroke(1.dp, if (myplayerState.autoCrossfade || myplayerState.manualCrossfade) MyPlayerAccentGreen.copy(alpha = 0.65f) else MyPlayerCardBorder),
@@ -19039,17 +18652,11 @@ fun MyPlayerAudioFxScreen(
                     )
                 }
             }
-        }
+        Spacer(Modifier.height(14.dp))
 
         // ── CARD 1: REVERB (Exact match to screenshot) ───────────────────────
 
-
-
-        item {
-
-
-
-            Surface(
+        Surface(
 
 
 
@@ -19562,26 +19169,168 @@ fun MyPlayerAudioFxScreen(
 
 
             }
+        Spacer(Modifier.height(14.dp))
 
+        // ── CARD 1B: 8D AUDIO (OrbitIndicator + presets + controls) ───────────
+        EightDAudioCard(
+            enabled = eightDEnabled,
+            rotationSpeedHz = eightDRotationSpeedHz,
+            depth = eightDDepth,
+            reverbLevel = eightDReverbLevel,
+            onUpdate = { en, spd, d, rev ->
+                eightDEnabled = en
+                eightDRotationSpeedHz = spd
+                eightDDepth = d
+                eightDReverbLevel = rev
+            },
+        )
+        Spacer(Modifier.height(14.dp))
 
+        // ── CARD 5B: 16D SPLIT & 3-BAND STEREO IMAGER ─────────────────────────
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MyPlayerSurface,
+            border = BorderStroke(1.dp, MyPlayerCardBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "16D Split & 3-Band Stereo Imager",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = when (orbitMode) {
+                                com.example.myplayer.myplayerfx.audio.SpatialOrbitMode.MODE_8D ->
+                                    "Full-mix 360° binaural orbit around your head (use headphones)"
+                                com.example.myplayer.myplayerfx.audio.SpatialOrbitMode.MODE_16D ->
+                                    "Bass anchored deep, Vocals orbiting clockwise, Highs counter-orbiting"
+                                else ->
+                                    "Split Bass, Mid Vocals & Treble into independent 3D zones"
+                            },
+                            fontSize = 12.sp,
+                            color = MyPlayerTextSecondary
+                        )
+                    }
+                }
 
+                Spacer(Modifier.height(14.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.example.myplayer.myplayerfx.audio.SpatialOrbitMode.entries.forEach { mode ->
+                        val selected = orbitMode == mode
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = if (selected) MyPlayerTextPrimary else MyPlayerSurfaceHigh,
+                            modifier = Modifier.clickable { orbitMode = mode }
+                        ) {
+                            Text(
+                                text = mode.label,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) Color.Black else Color.White,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = orbitMode != com.example.myplayer.myplayerfx.audio.SpatialOrbitMode.OFF) {
+                    Column {
+                        Spacer(Modifier.height(14.dp))
+                        MyPlayerLabeledSlider(
+                            label = "Rotation Speed",
+                            valueText = "${"%.2f".format(orbitSpeedHz)} Hz",
+                            value = orbitSpeedHz,
+                            valueRange = 0.04f..0.40f,
+                            onValueChange = { orbitSpeedHz = it }
+                        )
+                        MyPlayerLabeledSlider(
+                            label = "3D Orbit Depth",
+                            valueText = "${(orbitDepth * 100).roundToInt()}%",
+                            value = orbitDepth,
+                            valueRange = 0f..1f,
+                            onValueChange = { orbitDepth = it }
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+                HorizontalDivider(color = MyPlayerCardBorder)
+                Spacer(Modifier.height(14.dp))
+
+                MyPlayerSwitchRow(
+                    title = "Stereo Imager (3-Band Split)",
+                    subtitle = "Split Low (Bass), Mid (Voice) & High (Treble) stereo width independently",
+                    checked = stereoImagerEnabled,
+                    onCheckedChange = { stereoImagerEnabled = it }
+                )
+
+                AnimatedVisibility(visible = stereoImagerEnabled) {
+                    Column {
+                        Spacer(Modifier.height(12.dp))
+                        MyPlayerLabeledSlider(
+                            label = "Low Width (Bass)",
+                            valueText = "${(lowWidth * 100).roundToInt()}%",
+                            value = lowWidth,
+                            valueRange = 0f..2f,
+                            onValueChange = { lowWidth = it }
+                        )
+                        MyPlayerLabeledSlider(
+                            label = "Mid Width (Vocals)",
+                            valueText = "${(midWidth * 100).roundToInt()}%",
+                            value = midWidth,
+                            valueRange = 0f..2f,
+                            onValueChange = { midWidth = it }
+                        )
+                        MyPlayerLabeledSlider(
+                            label = "High Width (Treble)",
+                            valueText = "${(highWidth * 100).roundToInt()}%",
+                            value = highWidth,
+                            valueRange = 0f..2f,
+                            onValueChange = { highWidth = it }
+                        )
+                        MyPlayerLabeledSlider(
+                            label = "Low Crossover",
+                            valueText = "${lowCrossoverHz.roundToInt()} Hz",
+                            value = lowCrossoverHz,
+                            valueRange = 60f..500f,
+                            onValueChange = { lowCrossoverHz = it }
+                        )
+                        MyPlayerLabeledSlider(
+                            label = "High Crossover",
+                            valueText = "${highCrossoverHz.roundToInt()} Hz",
+                            value = highCrossoverHz,
+                            valueRange = 1500f..10000f,
+                            onValueChange = { highCrossoverHz = it }
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = MyPlayerCardBorder)
+                Spacer(Modifier.height(12.dp))
+
+                MyPlayerSwitchRow(
+                    title = "Headphone Surround+",
+                    subtitle = "Adds binaural early-reflection widening for an expansive out-of-head soundstage",
+                    checked = headphoneSurroundPlus,
+                    onCheckedChange = { headphoneSurroundPlus = it }
+                )
+            }
         }
-
-
-
-
-
-
+        Spacer(Modifier.height(14.dp))
 
         // ── CARD 2: LOUDNESS & REPLAYGAIN (Exact match to screenshot) ─────────
 
-
-
-        item {
-
-
-
-            Surface(
+        Surface(
 
 
 
@@ -20090,26 +19839,11 @@ fun MyPlayerAudioFxScreen(
 
 
             }
-
-
-
-        }
-
-
-
-
-
-
+        Spacer(Modifier.height(14.dp))
 
         // ── CARD 3: SPATIAL AUDIO (CROSSFEED & SPEAKERS - 00:29 - 00:38) ─────
 
-
-
-        item {
-
-
-
-            Surface(
+        Surface(
 
 
 
@@ -20658,6 +20392,14 @@ fun MyPlayerAudioFxScreen(
 
 
                     }
+                    if (stageState.enabled && myplayerState.spatialAudioEnabled) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "3D Sims is on, so it places the sound instead.",
+                            fontSize = 12.sp,
+                            color = MyPlayerTextSecondary
+                        )
+                    }
 
 
 
@@ -20666,26 +20408,11 @@ fun MyPlayerAudioFxScreen(
 
 
             }
-
-
-
-        }
-
-
-
-
-
-
+        Spacer(Modifier.height(14.dp))
 
         // ── CARD 4: MONO AUDIO (00:38 - 00:42) ───────────────────────────────
 
-
-
-        item {
-
-
-
-            Surface(
+        Surface(
 
 
 
@@ -20742,26 +20469,11 @@ fun MyPlayerAudioFxScreen(
 
 
             }
-
-
-
-        }
-
-
-
-
-
-
+        Spacer(Modifier.height(14.dp))
 
         // ── CARD 5: DOLBY ATMOS & SURROUND (00:39 - 00:45) ───────────────────
 
-
-
-        item {
-
-
-
-            Surface(
+        Surface(
 
 
 
@@ -20994,26 +20706,11 @@ fun MyPlayerAudioFxScreen(
 
 
             }
+        Spacer(Modifier.height(14.dp))
 
+        // ── CARD 6: PLAYBACK SPEED (NORMAL | SLOWED | SLOWED + REVERB | NIGHTCORE) ──
 
-
-        }
-
-
-
-
-
-
-
-        // ── CARD 6: PLAYBACK SPEED (NORMAL | SLOWED | SLOWED + REVERB | NIGHTCORE - 00:46 - 00:56) ──
-
-
-
-        item {
-
-
-
-            Surface(
+        Surface(
 
 
 
@@ -21041,118 +20738,12 @@ fun MyPlayerAudioFxScreen(
 
 
 
-                    // Mini Vinyl + Sine Wave Speed Visualizer (00:47 - 00:55)
-
-
-
-                    Box(
-
-
-
-                        modifier = Modifier
-
-
-
-                            .fillMaxWidth()
-
-
-
-                            .height(106.dp)
-
-
-
-                            .clip(RoundedCornerShape(20.dp))
-
-
-
-                            .background(Color(0xFF0A0A0D))
-
-
-
-                            .border(1.dp, MyPlayerCardBorder, RoundedCornerShape(20.dp))
-
-
-
-                            .padding(horizontal = 20.dp),
-
-
-
-                        contentAlignment = Alignment.Center
-
-
-
-                    ) {
-
-
-
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-
-
-
-                            val discX = 38.dp.toPx()
-
-
-
-                            val cy = size.height / 2f
-
-
-
-                            drawCircle(Color(0xFF232329), radius = 32.dp.toPx(), center = Offset(discX, cy))
-
-
-
-                            drawCircle(Color.White, radius = 10.dp.toPx(), center = Offset(discX, cy))
-
-
-
-
-
-
-
-                            val startX = 96.dp.toPx()
-
-
-
-                            val w = size.width - startX - 12.dp.toPx()
-
-
-
-                            val path = Path()
-
-
-
-                            val freq = myplayerState.playbackSpeed * 2.5f
-
-
-
-                            for (px in 0..w.toInt() step 3) {
-
-
-
-                                val t = px.toFloat() / w
-
-
-
-                                val y = cy + sin(t * Math.PI * 2 * freq).toFloat() * 22.dp.toPx()
-
-
-
-                                if (px == 0) path.moveTo(startX + px, y) else path.lineTo(startX + px, y)
-
-
-
-                            }
-
-
-
-                            drawPath(path, color = Color.White.copy(alpha = 0.8f), style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
-
-
-
-                        }
-
-
-
+                    LabStage(height = 132.dp) {
+                        SpeedPicture(
+                            speed = myplayerState.playbackSpeed,
+                            preservePitch = myplayerState.preservePitch,
+                            pitchSemitones = myplayerState.pitchSemitones,
+                        )
                     }
 
 
@@ -21285,7 +20876,7 @@ fun MyPlayerAudioFxScreen(
 
 
 
-                                        myplayerState.playbackSpeed = (myplayerState.playbackSpeed - 0.05f).coerceIn(0.50f, 2.00f)
+                                        myplayerState.playbackSpeed = (myplayerState.playbackSpeed - 0.05f).coerceIn(MinSpeed, MaxSpeed)
 
 
 
@@ -21345,7 +20936,7 @@ fun MyPlayerAudioFxScreen(
 
 
 
-                                        myplayerState.playbackSpeed = (myplayerState.playbackSpeed + 0.05f).coerceIn(0.50f, 2.00f)
+                                        myplayerState.playbackSpeed = (myplayerState.playbackSpeed + 0.05f).coerceIn(MinSpeed, MaxSpeed)
 
 
 
@@ -21614,29 +21205,11 @@ fun MyPlayerAudioFxScreen(
 
 
                     MyPlayerLabeledSlider(
-
-
-
                         label = "Speed",
-
-
-
                         valueText = "${"%.2f".format(myplayerState.playbackSpeed)}×",
-
-
-
-                        value = myplayerState.playbackSpeed,
-
-
-
-                        valueRange = 0.50f..2.00f,
-
-
-
-                        onValueChange = { myplayerState.playbackSpeed = it }
-
-
-
+                        value = log10(myplayerState.playbackSpeed.coerceIn(MinSpeed, MaxSpeed)),
+                        valueRange = log10(MinSpeed)..log10(MaxSpeed),
+                        onValueChange = { myplayerState.playbackSpeed = (10f.pow(it) * 100f).roundToInt() / 100f }
                     )
 
 
@@ -21790,233 +21363,86 @@ fun MyPlayerAudioFxScreen(
 
 
             }
-
-
-
-        }
-
-
-
-
-
-
-
-        // ── CARD 7: EXPONENTIAL VOLUME (00:56 - 00:59) ───────────────────────
-
-
-
-        item {
-
-
-
-            Surface(
-
-
-
-                shape = RoundedCornerShape(28.dp),
-
-
-
-                color = MyPlayerSurface,
-
-
-
-                border = BorderStroke(1.dp, MyPlayerCardBorder),
-
-
-
-                modifier = Modifier.fillMaxWidth()
-
-
-
-            ) {
-
-
-
-                Column(modifier = Modifier.padding(18.dp)) {
-
-
-
-                    Box(
-
-
-
-                        modifier = Modifier
-
-
-
-                            .fillMaxWidth()
-
-
-
-                            .height(104.dp)
-
-
-
-                            .clip(RoundedCornerShape(20.dp))
-
-
-
-                            .background(Color(0xFF0A0A0D))
-
-
-
-                            .border(1.dp, MyPlayerCardBorder, RoundedCornerShape(20.dp))
-
-
-
-                            .padding(16.dp)
-
-
-
-                    ) {
-
-
-
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-
-
-
-                            val bars = 12
-
-
-
-                            val step = size.width / bars
-
-
-
-                            for (i in 0 until bars) {
-
-
-
-                                val t = (i + 1).toFloat() / bars
-
-
-
-                                val h = size.height * (if (myplayerState.exponentialVolume) t.pow(2.1f) else t)
-
-
-
-                                drawRect(
-
-
-
-                                    color = Color.White.copy(alpha = 0.14f),
-
-
-
-                                    topLeft = Offset(i * step + 4f, size.height - h),
-
-
-
-                                    size = Size(step - 8f, h)
-
-
-
-                                )
-
-
-
-                            }
-
-
-
-                            drawLine(
-
-
-
-                                color = Color.White,
-
-
-
-                                start = Offset(0f, size.height),
-
-
-
-                                end = Offset(size.width, 0f),
-
-
-
-                                strokeWidth = 2.dp.toPx()
-
-
-
-                            )
-
-
-
-                            drawCircle(Color.White, radius = 5.dp.toPx(), center = Offset(size.width, 0f))
-
-
-
-                        }
-
-
-
-                    }
-
-
-
-
-
-
-
-                    Spacer(Modifier.height(14.dp))
-
-
-
-
-
-
-
-                    MyPlayerSwitchRow(
-
-
-
-                        title = "Exponential volume",
-
-
-
-                        subtitle = "A logarithmic curve, for finer control at low volume",
-
-
-
-                        checked = myplayerState.exponentialVolume,
-
-
-
-                        onCheckedChange = { myplayerState.exponentialVolume = it }
-
-
-
+        Spacer(Modifier.height(14.dp))
+
+        // ── CARD 7: EXPONENTIAL VOLUME ────────────────────────────────────────
+
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MyPlayerSurface,
+            border = BorderStroke(1.dp, MyPlayerCardBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                LabStage(height = 132.dp) {
+                    VolumeCurvePicture(
+                        enabled = myplayerState.exponentialVolume,
+                        exponent = volumeExponent,
+                        limit = volumeLimit,
+                        playerVolume = com.example.myplayer.playback.DesktopAudioBackend.currentVolume().coerceIn(0f, 1f),
                     )
-
-
-
                 }
 
+                Spacer(Modifier.height(14.dp))
 
+                MyPlayerSwitchRow(
+                    title = "Exponential volume",
+                    subtitle = "A logarithmic curve, for finer control at low volume",
+                    checked = myplayerState.exponentialVolume,
+                    onCheckedChange = { myplayerState.exponentialVolume = it }
+                )
 
+                LabCollapsible(visible = myplayerState.exponentialVolume) {
+                    Spacer(Modifier.height(10.dp))
+                    val selectedCurveKey = when {
+                        abs(volumeExponent - 1.6f) < 0.05f -> "gentle"
+                        abs(volumeExponent - 2.2f) < 0.05f -> "exponential"
+                        abs(volumeExponent - 3.2f) < 0.05f -> "steep"
+                        else -> null
+                    }
+                    LabChips(
+                        chips = listOf(
+                            LabChip("gentle", "Gentle"),
+                            LabChip("exponential", "Exponential"),
+                            LabChip("steep", "Steep"),
+                        ),
+                        selectedKey = selectedCurveKey,
+                        onSelect = { key ->
+                            volumeExponent = when (key) {
+                                "gentle" -> 1.6f
+                                "exponential" -> 2.2f
+                                "steep" -> 3.2f
+                                else -> volumeExponent
+                            }
+                        },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    LabPanel {
+                        LabSlider(
+                            label = "Curve",
+                            valueText = String.format(Locale.US, "x^%.1f", volumeExponent),
+                            value = volumeExponent,
+                            onValueChange = { volumeExponent = (it * 10f).roundToInt() / 10f },
+                            valueRange = 1f..4f,
+                            steps = 29,
+                        )
+                        LabSlider(
+                            label = "Volume limit",
+                            valueText = "${(volumeLimit * 100).roundToInt()}%",
+                            value = volumeLimit,
+                            onValueChange = { volumeLimit = it },
+                            valueRange = 0.2f..1f,
+                        )
+                    }
+                }
             }
-
-
-
         }
 
-
-
-
-
-
-
-        item { Spacer(Modifier.height(90.dp)) }
-
-
-
+        Spacer(Modifier.height(90.dp))
+                }
+            }
+        }
     }
-
-
-
 }
 
 

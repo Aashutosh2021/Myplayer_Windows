@@ -61,6 +61,14 @@ class LoudnessAudioProcessor(private val service: AudioFxService) : AudioProcess
             inputBuffer.position(inputBuffer.limit())
             return
         }
+        if (service.bitPerfectBypass) {
+            service.loudnessReductionDb = 0f
+            MyPlayerAudioTap.loudnessReductionDb = 0f
+            val out = replaceOutputBuffer(bytes)
+            out.put(inputBuffer)
+            out.flip()
+            return
+        }
         val params = service.loudness
         val target = if (params.enabled) 1f else 0f
         val out = replaceOutputBuffer(bytes)

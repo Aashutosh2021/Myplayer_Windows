@@ -76,20 +76,9 @@ private fun resolveLocalArtworkFile(uriOrUrl: String): File? {
             val byNameInArtDir = File(artworkDir, "${f.nameWithoutExtension}.jpg")
             if (byNameInArtDir.exists() && byNameInArtDir.length() > 0) return byNameInArtDir
 
-            val cachedExtracted = File(artworkDir.apply { mkdirs() }, "embedded_${f.nameWithoutExtension.hashCode()}.jpg")
+            val cachedExtracted = File(artworkDir, "embedded_${f.absolutePath.hashCode().toUInt().toString(16)}.jpg")
             if (cachedExtracted.exists() && cachedExtracted.length() > 0) return cachedExtracted
-            val retriever = MediaMetadataRetriever()
-            try {
-                retriever.setDataSource(f.absolutePath)
-                val bytes = retriever.getEmbeddedPicture()
-                if (bytes != null && bytes.isNotEmpty()) {
-                    cachedExtracted.writeBytes(bytes)
-                    return cachedExtracted
-                }
-            } catch (_: Exception) {
-            } finally {
-                retriever.release()
-            }
+            return null
         }
     }
 
@@ -135,13 +124,22 @@ fun AsyncImage(
                     )
                     val target = res?.url ?: immediateModel.localUri
                     if (!target.isNullOrBlank()) {
-                        resolveLocalArtworkFile(target) ?: target
+                        resolveLocalArtworkFile(target) ?: extractEmbeddedArtworkAsync(target) ?: target
                     } else null
                 } catch (_: Exception) {
                     immediateModel.localUri
                 }
             }
             resolvedModel = fetched
+        }
+    } else if (immediateModel is String && isLocalAudioPath(immediateModel)) {
+        LaunchedEffect(immediateModel) {
+            val extracted = withContext(Dispatchers.IO) {
+                extractEmbeddedArtworkAsync(immediateModel)
+            }
+            if (extracted != null) {
+                resolvedModel = extracted
+            }
         }
     }
 
@@ -151,6 +149,43 @@ fun AsyncImage(
         modifier = modifier,
         contentScale = contentScale,
         error = error,
-        fallback = fallback
+        fallback = fallback,
+        onSuccess = onSuccess?.let { cb -> { cb() } },
+        onError = onError?.let { cb -> { cb() } }
     )
+}
+private fun isLocalAudioPath(uriOrPath: String): Boolean {
+    val clean = uriOrPath.trim().lowercase()
+    if (clean.startsWith("http://") || clean.startsWith("https://")) return false
+    val ext = clean.substringAfterLast('.', "")
+    return ext in setOf("m4a", "mp3", "flac", "wav", "ogg", "aac")
+}
+
+private fun extractEmbeddedArtworkAsync(uriOrUrl: String): File? {
+    val clean = uriOrUrl.trim()
+    val stripped = clean
+        .removePrefix("file:///")
+        .removePrefix("file://")
+        .removePrefix("file:/")
+        .removePrefix("file:")
+    val decoded = runCatching { URLDecoder.decode(stripped, "UTF-8") }.getOrDefault(stripped.replace("%20", " "))
+    val filePath = if (decoded.matches(Regex("^/[a-zA-Z]:[\\\\/].*"))) decoded.substring(1) else decoded
+    val f = File(filePath)
+    if (!f.exists() || !f.isFile) return null
+    val artworkDir = File(Context.DEFAULT.filesDir, "artwork").apply { mkdirs() }
+    val cachedExtracted = File(artworkDir, "embedded_${f.absolutePath.hashCode().toUInt().toString(16)}.jpg")
+    if (cachedExtracted.exists() && cachedExtracted.length() > 0) return cachedExtracted
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(f.absolutePath)
+        val bytes = retriever.getEmbeddedPicture()
+        if (bytes != null && bytes.isNotEmpty()) {
+            cachedExtracted.writeBytes(bytes)
+            cachedExtracted
+        } else null
+    } catch (_: Exception) {
+        null
+    } finally {
+        retriever.release()
+    }
 }

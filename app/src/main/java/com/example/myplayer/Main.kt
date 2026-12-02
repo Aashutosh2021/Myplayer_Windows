@@ -43,6 +43,7 @@ import com.example.myplayer.ui.components.WhatsNewRepository
 import com.example.myplayer.ui.myplayer.MyPlayerRemoteNotificationManager
 import com.example.myplayer.ui.myplayer.MyPlayerRemoteNotificationPopupDialog
 import com.example.myplayer.ui.screens.main.DesktopShortcutState
+import com.example.myplayer.ui.screens.main.FloatingMiniPlayerWindow
 import com.example.myplayer.ui.screens.main.LocalDesktopShortcutState
 import com.example.myplayer.ui.screens.main.MainScreen
 import com.example.myplayer.ui.theme.MyPlayerTheme
@@ -50,6 +51,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.awt.Desktop
+import java.awt.Frame
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
+import java.awt.event.WindowStateListener
 import java.net.URI
 
 fun main() {
@@ -68,10 +73,21 @@ fun main() {
 
     application {
         val shortcutState = remember { DesktopShortcutState() }
+        val mainWindowState = rememberWindowState(width = 1200.dp, height = 800.dp)
+        var isMainWindowMinimized by remember { mutableStateOf(false) }
+        var popupDismissedForMinimize by remember { mutableStateOf(false) }
+        var mainAwtWindow by remember { mutableStateOf<java.awt.Window?>(null) }
         var showWhatsNewState by remember { mutableStateOf<Boolean?>(null) }
         var availableUpdateState by remember { mutableStateOf<UpdateInfo?>(null) }
         var markWhatsNewSeen: (() -> Unit)? by remember { mutableStateOf(null) }
         var dismissUpdateDialog: (() -> Unit)? by remember { mutableStateOf(null) }
+
+        LaunchedEffect(mainWindowState.isMinimized) {
+            isMainWindowMinimized = mainWindowState.isMinimized
+            if (mainWindowState.isMinimized) {
+                popupDismissedForMinimize = false
+            }
+        }
 
         Window(
             onCloseRequest = {
@@ -83,7 +99,7 @@ fun main() {
             },
             title = "MyPlayer",
             icon = painterResource(R.drawable.app_icon_spark),
-            state = rememberWindowState(width = 1200.dp, height = 800.dp),
+            state = mainWindowState,
             onPreviewKeyEvent = { event ->
                 if (event.type != KeyEventType.KeyDown) {
                     false
@@ -172,6 +188,33 @@ fun main() {
                 }
             }
         ) {
+            DisposableEffect(window) {
+                mainAwtWindow = window
+                val stateListener = WindowStateListener { e ->
+                    val minimized = (e.newState and Frame.ICONIFIED) != 0
+                    isMainWindowMinimized = minimized
+                    if (minimized) {
+                        popupDismissedForMinimize = false
+                    }
+                }
+                val windowAdapter = object : WindowAdapter() {
+                    override fun windowIconified(e: WindowEvent?) {
+                        isMainWindowMinimized = true
+                        popupDismissedForMinimize = false
+                    }
+                    override fun windowDeiconified(e: WindowEvent?) {
+                        isMainWindowMinimized = false
+                    }
+                }
+                window.addWindowStateListener(stateListener)
+                window.addWindowListener(windowAdapter)
+                onDispose {
+                    window.removeWindowStateListener(stateListener)
+                    window.removeWindowListener(windowAdapter)
+                    if (mainAwtWindow === window) mainAwtWindow = null
+                }
+            }
+
             // Ensure fast non-blocking DI graph is ready before first composition frame
             remember {
                 runCatching { bootstrapThread.join(1500L) }
@@ -280,6 +323,24 @@ fun main() {
                     }
                 }
             }
+        }
+
+        if (isMainWindowMinimized && !popupDismissedForMinimize) {
+            FloatingMiniPlayerWindow(
+                onRestoreMainWindow = {
+                    mainWindowState.isMinimized = false
+                    isMainWindowMinimized = false
+                    (mainAwtWindow as? Frame)?.let { frame ->
+                        frame.extendedState = frame.extendedState and Frame.ICONIFIED.inv()
+                        frame.isVisible = true
+                        frame.toFront()
+                        frame.requestFocus()
+                    }
+                },
+                onDismissPopup = {
+                    popupDismissedForMinimize = true
+                }
+            )
         }
     }
 }

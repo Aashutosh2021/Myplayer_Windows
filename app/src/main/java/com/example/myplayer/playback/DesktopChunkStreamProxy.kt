@@ -2,6 +2,7 @@ package com.example.myplayer.playback
 
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -68,7 +69,8 @@ object DesktopChunkStreamProxy {
     private val activeUpstreamUrls = ConcurrentHashMap<String, String>()
     private val totalLengthCache = ConcurrentHashMap<String, Long>()
     private val contentTypeCache = ConcurrentHashMap<String, String>()
-    private val inFlightChunks = ConcurrentHashMap<String, Any>()
+    private val inFlightChunks = ConcurrentHashMap<String, CompletableDeferred<ByteArray?>>()
+    private val chunkWriteLock = Any()
     private val localFileRegistry = ConcurrentHashMap<String, File>()
 
     @Volatile
@@ -192,7 +194,8 @@ object DesktopChunkStreamProxy {
             // Route 2: Online 9-Second Chunk Streaming (`/stream?id=...&url=...`)
             val upstreamUrl = params["url"] ?: return
             val songKey = sanitizeKey(params["id"] ?: extractVideoIdOrHash(upstreamUrl))
-            activeUpstreamUrls.putIfAbsent(songKey, upstreamUrl)
+            // Always refresh active upstream URL when a fresh stream URL arrives (prevents reusing expired YouTube URLs)
+            activeUpstreamUrls[songKey] = upstreamUrl
 
             // Ensure metadata (total size & content-type) is known by fetching chunk 0 if needed
             val songDir = File(cacheRootDir, songKey).apply { mkdirs() }
@@ -412,12 +415,18 @@ object DesktopChunkStreamProxy {
         if (knownTotal > 0L && startByte >= knownTotal) return ByteArray(0)
 
         val lockKey = "$songKey:$chunkIndex"
-        val lock = inFlightChunks.computeIfAbsent(lockKey) { Any() }
+        val newDeferred = CompletableDeferred<ByteArray?>()
+        val existingDeferred = inFlightChunks.putIfAbsent(lockKey, newDeferred)
+        if (existingDeferred != null) {
+            return existingDeferred.await()
+        }
 
+        var result: ByteArray? = null
         return try {
             // Re-check disk cache if another coroutine just finished downloading this chunk
             if (chunkFile.exists() && chunkFile.length() > 0L) {
-                return chunkFile.readBytes()
+                result = chunkFile.readBytes()
+                return result
             }
 
             val endByte = if (knownTotal > 0L) {
@@ -441,7 +450,8 @@ object DesktopChunkStreamProxy {
 
                     httpClient.newCall(req).execute().use { response ->
                         if (response.code == 416) {
-                            return ByteArray(0)
+                            result = ByteArray(0)
+                            return result
                         }
                         if ((response.code == 403 || response.code == 410) && !renewedOnce) {
                             renewedOnce = true
@@ -496,20 +506,22 @@ object DesktopChunkStreamProxy {
 
                         val bytes = response.body?.bytes() ?: throw IOException("Empty chunk body")
                         if (bytes.isNotEmpty()) {
-                            synchronized(lock) {
+                            synchronized(chunkWriteLock) {
                                 val tmpFile = File(songDir, "chunk_${chunkIndex}_${System.nanoTime()}.tmp")
                                 tmpFile.writeBytes(bytes)
                                 if (!tmpFile.renameTo(chunkFile)) {
                                     if (chunkFile.exists() && chunkFile.length() > 0) {
                                         tmpFile.delete()
-                                        return chunkFile.readBytes()
+                                        result = chunkFile.readBytes()
+                                        return result
                                     }
                                     tmpFile.copyTo(chunkFile, overwrite = true)
                                     tmpFile.delete()
                                 }
                             }
                         }
-                        return bytes
+                        result = bytes
+                        return result
                     }
                 } catch (e: Exception) {
                     if (customDelayMs == 0L) {
@@ -525,7 +537,8 @@ object DesktopChunkStreamProxy {
             }
             null
         } finally {
-            inFlightChunks.remove(lockKey)
+            inFlightChunks.remove(lockKey, newDeferred)
+            newDeferred.complete(result)
         }
     }
 
@@ -577,6 +590,15 @@ object DesktopChunkStreamProxy {
     private fun extractVideoIdOrHash(url: String): String {
         val idMatch = Regex("""[?&]id=([a-zA-Z0-9_-]+)""").find(url)?.groupValues?.getOrNull(1)
         return idMatch?.take(24) ?: "stream_${url.hashCode().toUInt().toString(16)}"
+    }
+
+    @Synchronized
+    fun shutdown() {
+        try {
+            serverSocket?.close()
+        } catch (_: Throwable) {}
+        serverSocket = null
+        boundPort = -1
     }
 
     private fun sanitizeKey(raw: String): String {

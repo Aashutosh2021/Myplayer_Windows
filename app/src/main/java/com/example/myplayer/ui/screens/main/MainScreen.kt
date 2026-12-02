@@ -474,7 +474,8 @@ fun MainScreen(
                     val isFavorite by viewModel.isFavorite.collectAsStateWithLifecycle()
                     val isShuffleOn by viewModel.isShuffleOn.collectAsStateWithLifecycle()
                     val repeatMode by viewModel.repeatMode.collectAsStateWithLifecycle()
-                    val durationMs = currentSong?.duration ?: viewModel.currentDuration.collectAsStateWithLifecycle().value
+                    val liveDurationMs by viewModel.currentDuration.collectAsStateWithLifecycle()
+                    val durationMs = liveDurationMs.takeIf { it > 0L } ?: currentSong?.duration?.takeIf { it > 0L } ?: 0L
                     val canDownload by viewModel.isCurrentSongOnline.collectAsStateWithLifecycle()
                     val isDownloaded by viewModel.isCurrentSongDownloaded.collectAsStateWithLifecycle()
                     val isDownloading by viewModel.isCurrentSongDownloading.collectAsStateWithLifecycle()

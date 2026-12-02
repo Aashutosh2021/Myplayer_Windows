@@ -51,6 +51,11 @@ object DesktopMyPlayerDspPipeline {
         isCallbackMode = true
     }
 
+    @Synchronized
+    fun setCallbackMode(enabled: Boolean) {
+        isCallbackMode = enabled
+    }
+
     @Volatile private var installed = false
     @Volatile private var fx: AudioFxService? = null
     @Volatile private var installedMaster: MasterAudioDspProcessor? = null

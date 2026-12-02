@@ -462,6 +462,12 @@ object AppContainer {
         try {
             DesktopAudioBackend.release()
         } catch (_: Throwable) {}
+        try {
+            DesktopChunkStreamProxy.shutdown()
+        } catch (_: Throwable) {}
+        try {
+            (resolveDependency(DesktopAppDatabase::class.java) as? DesktopAppDatabase)?.close()
+        } catch (_: Throwable) {}
     }
 
     fun <T : Any> register(type: Class<T>, instance: T) {

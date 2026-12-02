@@ -370,6 +370,9 @@ object DesktopAudioBackend {
             DesktopMyPlayerDspPipeline.markCallbackMode()
         } catch (t: Throwable) {
             println("[DesktopAudioBackend] Callback audio fallback on deck: ${t.message}")
+            try { deckLine?.stop(); deckLine?.close() } catch (_: Throwable) {}
+            deckLine = null
+            DesktopMyPlayerDspPipeline.setCallbackMode(false)
         }
         return player to deckLine
     }
@@ -654,6 +657,7 @@ object DesktopAudioBackend {
         soundLine = newDeck.second
         activeSampleRateHz = safeRate
         lastDspSignature = null
+        currentPath = null
         if (oldMp != null || oldLine != null) {
             backendScope.launch(Dispatchers.IO) {
                 try { oldMp?.controls()?.stop() } catch (_: Throwable) {}
@@ -693,6 +697,7 @@ object DesktopAudioBackend {
         bitPerfectActive = wantsBitPerfect
         val trackIsOnline = if (localFile != null) false else (isCurrentTrackOnline || isOnlineUri(pathOrUri))
         isCurrentTrackOnline = trackIsOnline
+        var deckSwitched = false
         if (!isCrossfading && isVlcAvailable && mediaPlayerFactory != null) {
             val targetRate = if (wantsHighResDirect) {
                 if (localFile != null) {
@@ -719,10 +724,11 @@ object DesktopAudioBackend {
             }
             if (targetRate != activeSampleRateHz) {
                 switchPrimaryDeckRate(targetRate)
+                deckSwitched = true
             }
         }
 
-        if (cleanPath == currentPath && isPaused && resolvedStartMs <= 0L) {
+        if (!deckSwitched && cleanPath == currentPath && isPaused && resolvedStartMs <= 0L) {
             resume()
             return
         }
@@ -1023,7 +1029,7 @@ object DesktopAudioBackend {
             mediaPlayer = null
             mediaPlayerFactory = null
             soundLine = null
-            backendScope.launch(Dispatchers.IO) {
+            val shutdownThread = Thread({
                 try {
                     player?.controls()?.stop()
                     player?.release()
@@ -1035,7 +1041,11 @@ object DesktopAudioBackend {
                     line?.stop()
                     line?.close()
                 } catch (_: Throwable) {}
+            }, "MyPlayer-AudioShutdown").apply {
+                isDaemon = true
+                start()
             }
+            runCatching { shutdownThread.join(1200L) }
         } catch (_: Throwable) {}
     }
 }

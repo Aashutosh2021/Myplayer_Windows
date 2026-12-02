@@ -434,9 +434,8 @@ class MainViewModel @Inject constructor(
         _recommendedTracks,
         downloadRepository.getAllDownloads(),
         musicController.playbackQueue,
-        musicController.currentOnlineSong
-    ) { context, recs, downloads, queue, currentOnline ->
-        val currentLocal = musicController.currentSong.value
+        combine(musicController.currentSong, musicController.currentOnlineSong) { local, online -> local to online }
+    ) { context, recs, downloads, queue, (currentLocal, currentOnline) ->
         val activeId = currentOnline?.videoId
             ?: currentLocal?.videoId?.takeIf { it.isNotBlank() }
             ?: currentLocal?.id
@@ -608,5 +607,3 @@ class MainViewModel @Inject constructor(
         musicController.setPlayerVolume(clamped)
     }
 }
-
-

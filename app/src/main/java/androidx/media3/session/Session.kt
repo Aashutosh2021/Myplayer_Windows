@@ -13,8 +13,10 @@ class SessionToken(val context: Context, val componentName: ComponentName)
 
 class MediaController : Player {
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<Player.Listener>()
+    private val queueLock = Any()
     private val queue = mutableListOf<MediaItem>()
-    private var currentIndex = 0
+    @Volatile private var currentIndex = 0
+    @Volatile private var internalPlayWhenReady = false
 
     override var repeatMode: Int = Player.REPEAT_MODE_OFF
         set(value) {
@@ -28,9 +30,10 @@ class MediaController : Player {
             listeners.forEach { it.onShuffleModeEnabledChanged(value) }
         }
 
-    override var playWhenReady: Boolean = false
+    override var playWhenReady: Boolean
+        get() = internalPlayWhenReady
         set(value) {
-            field = value
+            internalPlayWhenReady = value
             if (value) play() else pause()
         }
 
@@ -48,10 +51,10 @@ class MediaController : Player {
         get() = com.example.myplayer.playback.DesktopAudioBackend.getDuration()
 
     override val mediaItemCount: Int
-        get() = queue.size
+        get() = synchronized(queueLock) { queue.size }
 
     override val currentMediaItem: MediaItem?
-        get() = queue.getOrNull(currentIndex)
+        get() = synchronized(queueLock) { queue.getOrNull(currentIndex) }
 
     override val currentMediaItemIndex: Int
         get() = currentIndex
@@ -84,10 +87,13 @@ class MediaController : Player {
             play()
             return
         }
-        if (hasNextMediaItem()) {
+        val hasNext = hasNextMediaItem()
+        val nonEmpty = synchronized(queueLock) { queue.isNotEmpty() }
+        if (hasNext) {
             seekToNext()
-        } else if (repeatMode == Player.REPEAT_MODE_ALL && queue.isNotEmpty()) {
-            currentIndex = 0
+        } else if (repeatMode == Player.REPEAT_MODE_ALL && nonEmpty) {
+            synchronized(queueLock) { currentIndex = 0 }
+            com.example.myplayer.playback.DesktopAudioBackend.prepareForTrackSwitch()
             notifyMediaItemTransition(Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
             play()
         } else {
@@ -110,6 +116,7 @@ class MediaController : Player {
 
     override fun play() {
         val item = currentMediaItem ?: return
+        internalPlayWhenReady = true
         val uri = item.localConfiguration?.uri?.toString() ?: item.mediaId
         playbackState = Player.STATE_READY
         listeners.forEach {
@@ -120,6 +127,7 @@ class MediaController : Player {
     }
 
     override fun pause() {
+        internalPlayWhenReady = false
         com.example.myplayer.playback.DesktopAudioBackend.pause()
         listeners.forEach { it.onIsPlayingChanged(false) }
     }
@@ -148,17 +156,42 @@ class MediaController : Player {
     }
 
     override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
-        if (mediaItemIndex in queue.indices) {
-            currentIndex = mediaItemIndex
+        val switched = synchronized(queueLock) {
+            if (mediaItemIndex in queue.indices) {
+                val changed = currentIndex != mediaItemIndex
+                currentIndex = mediaItemIndex
+                changed to true
+            } else {
+                false to false
+            }
+        }
+        if (!switched.second) return
+        val startPos = if (positionMs > 0L) positionMs else 0L
+        if (switched.first) {
+            com.example.myplayer.playback.DesktopAudioBackend.prepareForTrackSwitch()
+            if (startPos > 0L) {
+                com.example.myplayer.playback.DesktopAudioBackend.pendingStartPositionMs = startPos
+            }
             notifyMediaItemTransition(Player.MEDIA_ITEM_TRANSITION_REASON_SEEK)
-            com.example.myplayer.playback.DesktopAudioBackend.seekTo(positionMs)
-            if (playWhenReady) play()
+            if (internalPlayWhenReady) play()
+        } else {
+            com.example.myplayer.playback.DesktopAudioBackend.seekTo(startPos)
+            if (internalPlayWhenReady && !isPlaying) play()
         }
     }
 
     override fun seekToNext() {
-        if (hasNextMediaItem()) {
-            currentIndex++
+        val nextIdx = synchronized(queueLock) {
+            when {
+                shuffleModeEnabled && queue.size > 1 -> {
+                    queue.indices.filter { it != currentIndex }.randomOrNull()
+                }
+                currentIndex + 1 < queue.size -> currentIndex + 1
+                else -> null
+            }
+        }
+        if (nextIdx != null) {
+            synchronized(queueLock) { currentIndex = nextIdx }
             com.example.myplayer.playback.DesktopAudioBackend.prepareForTrackSwitch()
             notifyMediaItemTransition(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
             play()
@@ -168,8 +201,11 @@ class MediaController : Player {
     override fun seekToNextMediaItem() = seekToNext()
 
     override fun seekToPrevious() {
-        if (hasPreviousMediaItem()) {
-            currentIndex--
+        val prevIdx = synchronized(queueLock) {
+            if (currentIndex > 0) currentIndex - 1 else null
+        }
+        if (prevIdx != null) {
+            synchronized(queueLock) { currentIndex = prevIdx }
             com.example.myplayer.playback.DesktopAudioBackend.prepareForTrackSwitch()
             notifyMediaItemTransition(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
             play()
@@ -181,83 +217,108 @@ class MediaController : Player {
     override fun seekToPreviousMediaItem() = seekToPrevious()
 
     override fun setMediaItem(item: MediaItem) {
-        queue.clear()
-        queue.add(item)
-        currentIndex = 0
+        synchronized(queueLock) {
+            queue.clear()
+            queue.add(item)
+            currentIndex = 0
+        }
         com.example.myplayer.playback.DesktopAudioBackend.prepareForTrackSwitch()
         notifyMediaItemTransition(Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
     }
 
     override fun setMediaItem(item: MediaItem, startPositionMs: Long) {
         setMediaItem(item)
-        if (startPositionMs > 0L) seekTo(startPositionMs)
+        if (startPositionMs > 0L) {
+            com.example.myplayer.playback.DesktopAudioBackend.pendingStartPositionMs = startPositionMs
+        }
     }
 
     override fun setMediaItem(item: MediaItem, resetPosition: Boolean) {
         setMediaItem(item)
-        if (resetPosition) seekTo(0L)
+        if (resetPosition) {
+            com.example.myplayer.playback.DesktopAudioBackend.pendingStartPositionMs = 0L
+        }
     }
 
     override fun setMediaItems(items: List<MediaItem>) {
-        queue.clear()
-        queue.addAll(items)
-        currentIndex = 0
+        synchronized(queueLock) {
+            queue.clear()
+            queue.addAll(items)
+            currentIndex = 0
+        }
         com.example.myplayer.playback.DesktopAudioBackend.prepareForTrackSwitch()
         notifyMediaItemTransition(Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
     }
 
     override fun setMediaItems(items: List<MediaItem>, resetPosition: Boolean) {
         setMediaItems(items)
-        if (resetPosition) seekTo(0L)
+        if (resetPosition) {
+            com.example.myplayer.playback.DesktopAudioBackend.pendingStartPositionMs = 0L
+        }
     }
 
     override fun setMediaItems(items: List<MediaItem>, startIndex: Int, startPositionMs: Long) {
-        queue.clear()
-        queue.addAll(items)
-        currentIndex = startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+        synchronized(queueLock) {
+            queue.clear()
+            queue.addAll(items)
+            currentIndex = startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+        }
         com.example.myplayer.playback.DesktopAudioBackend.prepareForTrackSwitch()
+        if (startPositionMs > 0L) {
+            com.example.myplayer.playback.DesktopAudioBackend.pendingStartPositionMs = startPositionMs
+        }
         notifyMediaItemTransition(Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
-        if (startPositionMs > 0L) seekTo(startPositionMs)
     }
 
     override fun replaceMediaItem(index: Int, item: MediaItem) {
-        if (index in queue.indices) {
-            queue[index] = item
-            if (index == currentIndex) {
-                notifyMediaItemTransition(Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
+        val shouldNotify = synchronized(queueLock) {
+            if (index in queue.indices) {
+                queue[index] = item
+                index == currentIndex
+            } else false
+        }
+        if (shouldNotify) {
+            notifyMediaItemTransition(Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
+        }
+    }
+
+    override fun getMediaItemAt(index: Int): MediaItem? = synchronized(queueLock) { queue.getOrNull(index) }
+
+    override fun addMediaItem(item: MediaItem) {
+        synchronized(queueLock) { queue.add(item) }
+    }
+
+    override fun addMediaItem(index: Int, item: MediaItem) {
+        synchronized(queueLock) {
+            if (index in 0..queue.size) queue.add(index, item)
+        }
+    }
+
+    override fun removeMediaItem(index: Int) {
+        synchronized(queueLock) {
+            if (index in queue.indices) {
+                queue.removeAt(index)
+                if (currentIndex >= queue.size) currentIndex = (queue.size - 1).coerceAtLeast(0)
             }
         }
     }
 
-    override fun getMediaItemAt(index: Int): MediaItem? = queue.getOrNull(index)
-
-    override fun addMediaItem(item: MediaItem) {
-        queue.add(item)
-    }
-
-    override fun addMediaItem(index: Int, item: MediaItem) {
-        if (index in 0..queue.size) queue.add(index, item)
-    }
-
-    override fun removeMediaItem(index: Int) {
-        if (index in queue.indices) {
-            queue.removeAt(index)
-            if (currentIndex >= queue.size) currentIndex = (queue.size - 1).coerceAtLeast(0)
-        }
-    }
-
     override fun clearMediaItems() {
-        queue.clear()
-        currentIndex = 0
+        synchronized(queueLock) {
+            queue.clear()
+            currentIndex = 0
+        }
     }
 
     override fun setPlaybackSpeed(speed: Float) {
         playbackParameters = PlaybackParameters(speed, playbackParameters.pitch)
     }
 
-    override fun hasNextMediaItem(): Boolean = currentIndex + 1 < queue.size
+    override fun hasNextMediaItem(): Boolean = synchronized(queueLock) {
+        if (shuffleModeEnabled && queue.size > 1) true else currentIndex + 1 < queue.size
+    }
 
-    override fun hasPreviousMediaItem(): Boolean = currentIndex > 0
+    override fun hasPreviousMediaItem(): Boolean = synchronized(queueLock) { currentIndex > 0 }
 
     override fun getAvailableCommands(): Player.Commands = Player.Commands()
     override fun isCommandAvailable(command: Int): Boolean = true

@@ -59,7 +59,7 @@ class MediaScanner @Inject constructor(
         }
 
         val discoveredSongs = mutableListOf<SongEntity>()
-        scanDirectoryDirect(dir, discoveredSongs)
+        scanDirectoryRecursive(dir, discoveredSongs, depth = 0)
 
         if (discoveredSongs.isNotEmpty()) {
             songDao.insertSongs(discoveredSongs)
@@ -67,14 +67,14 @@ class MediaScanner @Inject constructor(
         }
     }
 
-    private fun scanDirectoryDirect(dir: File, out: MutableList<SongEntity>) {
+    private fun scanDirectoryRecursive(dir: File, out: MutableList<SongEntity>, depth: Int) {
+        if (depth > 6) return
         val files = dir.listFiles() ?: return
-        val targetDir = dir.absolutePath.trimEnd('/', '\\')
         for (file in files) {
-            if (file.isFile && !file.isDirectory &&
-                file.parentFile?.absolutePath?.trimEnd('/', '\\').equals(targetDir, ignoreCase = true) &&
-                file.extension.lowercase() in supportedExtensions
-            ) {
+            if (file.isHidden || file.name.startsWith(".")) continue
+            if (file.isDirectory) {
+                scanDirectoryRecursive(file, out, depth + 1)
+            } else if (file.isFile && file.extension.lowercase() in supportedExtensions) {
                 out.add(createSongEntityFromFile(file))
             }
         }
@@ -91,7 +91,14 @@ class MediaScanner @Inject constructor(
 
         val album = file.parentFile?.name ?: "Unknown Album"
         val songId = generateIdForPath(file.absolutePath)
-        val estimatedDuration = (file.length() / (128 * 1024 / 8)) * 1000 // Approximate duration for 128kbps audio
+        val approxBytesPerSec = when (file.extension.lowercase()) {
+            "wav", "aiff", "aif", "aifc" -> 176_400L // ~1411 kbps PCM
+            "flac" -> 112_500L // ~900 kbps lossless
+            "dsf", "dff" -> 705_600L // DSD64 stereo
+            "m4a", "aac", "opus", "ogg" -> 24_000L // ~192 kbps
+            else -> 32_000L // ~256 kbps MP3/WMA
+        }
+        val estimatedDuration = (file.length() / approxBytesPerSec) * 1000L
 
         return SongEntity(
             id = songId,

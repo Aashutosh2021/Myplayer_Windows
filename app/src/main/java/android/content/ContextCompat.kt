@@ -77,15 +77,24 @@ class DesktopSharedPreferences(private val name: String) : SharedPreferences {
 
     override fun edit(): SharedPreferences.Editor = EditorImpl(this)
 
-    @Synchronized
+    private val writeLock = Any()
+
     private fun persist() {
-        try {
-            val props = java.util.Properties()
-            data.forEach { (k, v) -> props[k] = v }
-            file.bufferedWriter(Charsets.UTF_8).use { writer ->
-                props.store(writer, null)
-            }
-        } catch (_: Exception) {}
+        synchronized(writeLock) {
+            try {
+                dir.mkdirs()
+                val props = java.util.Properties()
+                data.forEach { (k, v) -> props[k] = v }
+                val tmp = File(dir, "$name.properties.tmp")
+                tmp.bufferedWriter(Charsets.UTF_8).use { writer ->
+                    props.store(writer, null)
+                }
+                if (!tmp.renameTo(file)) {
+                    tmp.copyTo(file, overwrite = true)
+                    tmp.delete()
+                }
+            } catch (_: Exception) {}
+        }
     }
 
     private class EditorImpl(private val parent: DesktopSharedPreferences) : SharedPreferences.Editor {
@@ -212,7 +221,7 @@ open class Context {
     }
 
     open fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
-        return DesktopSharedPreferences(name)
+        return sharedPrefsCache.computeIfAbsent(name) { DesktopSharedPreferences(it) }
     }
 
     open fun getSystemService(name: String): Any? {
@@ -269,6 +278,7 @@ open class Context {
         const val CONNECTIVITY_SERVICE = "connectivity"
         const val NOTIFICATION_SERVICE = "notification"
 
+        private val sharedPrefsCache = java.util.concurrent.ConcurrentHashMap<String, DesktopSharedPreferences>()
         val DEFAULT = Context()
     }
 }

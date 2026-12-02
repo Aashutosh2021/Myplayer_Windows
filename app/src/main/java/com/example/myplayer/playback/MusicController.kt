@@ -1700,17 +1700,12 @@ class MusicController @Inject constructor(
 
     fun setPlayerVolume(volume: Float) {
         val clamped = volume.coerceIn(0.0f, 1.0f)
+        // User volume is owned exclusively by DesktopAudioBackend.userTargetVolume;
+        // MediaController.volume is reserved for crossfade enveloping in Session.kt.
         DesktopAudioBackend.setVolume(clamped)
-        runOnApplicationThread { it.volume = clamped }
     }
 
-    fun getPlayerVolume(): Float {
-        return if (Looper.myLooper() == Looper.getMainLooper()) {
-            mediaController?.volume ?: 1.0f
-        } else {
-            1.0f
-        }
-    }
+    fun getPlayerVolume(): Float = DesktopAudioBackend.currentVolume()
 
     fun addSongToQueue(song: SongEntity) {
         _songQueue.add(song)
@@ -1769,5 +1764,3 @@ class MusicController @Inject constructor(
         val RETRY_DELAYS_MS = longArrayOf(500L, 1500L, 3000L)
     }
 }
-
-

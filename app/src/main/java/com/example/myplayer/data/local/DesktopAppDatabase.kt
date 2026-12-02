@@ -268,6 +268,17 @@ class DesktopAppDatabase : AppDatabase() {
         }
     }
 
+    override fun close() {
+        try {
+            synchronized(connection) {
+                if (!connection.isClosed) {
+                    runCatching { connection.createStatement().use { it.execute("PRAGMA wal_checkpoint(TRUNCATE);") } }
+                    connection.close()
+                }
+            }
+        } catch (_: Throwable) {}
+    }
+
     override fun clearAllTables() {
         synchronized(connection) {
             connection.createStatement().use { stmt ->

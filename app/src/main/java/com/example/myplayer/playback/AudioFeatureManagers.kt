@@ -80,6 +80,7 @@ class AudioFeatureManagers @Inject constructor(
     private var preparedTransition: PreparedTransition? = null
     private var preparingKey: String? = null
     @Volatile private var abortRequested: Boolean = false
+    @Volatile private var autoMixSpeedShifted: Boolean = false
 
     private val _automixTelemetry = sharedTelemetry
     val automixTelemetry: StateFlow<AutoMixTelemetry> = _automixTelemetry.asStateFlow()
@@ -192,10 +193,13 @@ class AudioFeatureManagers @Inject constructor(
                 val nextItem = resolveNextMediaItem(player)
                 val transitionKey = if (nextItem != null) "$currentMediaId->${nextItem.mediaId}" else currentMediaId
 
-                if (transitionKey != lastPreparedCheckKey && !isCrossfading && position < 2_000L) {
-                    lastPreparedCheckKey = transitionKey
-                    if (_automixTelemetry.value.phase == AutoMixPhase.ARMED) {
-                        _automixTelemetry.value = AutoMixTelemetry()
+                if (!isCrossfading && position < 2_000L) {
+                    lastTriggeredKey = null
+                    if (transitionKey != lastPreparedCheckKey) {
+                        lastPreparedCheckKey = transitionKey
+                        if (_automixTelemetry.value.phase == AutoMixPhase.ARMED) {
+                            _automixTelemetry.value = AutoMixTelemetry()
+                        }
                     }
                 }
 
@@ -392,6 +396,7 @@ class AudioFeatureManagers @Inject constructor(
                 val outSpeed = if (plan.beatMatched) plan.outSpeed.coerceIn(0.88f, 1.15f) else 1f
                 if (abs(outSpeed - 1f) > 0.002f) {
                     DesktopAudioBackend.setSpeed(outSpeed)
+                    autoMixSpeedShifted = true
                 }
                 outProc.arm(
                     MyPlayerCrossmixAudioProcessor.Script(
@@ -436,6 +441,7 @@ class AudioFeatureManagers @Inject constructor(
                         DesktopAudioBackend.setSpeed(targetInSpeed)
                         player.playbackParameters = PlaybackParameters(targetInSpeed, 1f)
                         speedShifted = true
+                        autoMixSpeedShifted = true
                     }
                 }
                 inProc.arm(
@@ -543,9 +549,11 @@ class AudioFeatureManagers @Inject constructor(
             if (!abortRequested) {
                 inProc?.finish()
                 player.volume = 1.0f
-                if (speedShifted || abs(player.playbackParameters.speed - 1.0f) > 0.002f) {
-                    DesktopAudioBackend.setSpeed(1.0f)
-                    player.playbackParameters = PlaybackParameters.DEFAULT
+                if (speedShifted || autoMixSpeedShifted) {
+                    val userSpeed = MyPlayerAudioFxDspBridge.configuredPlaybackSpeed.coerceIn(0.1f, 8.0f)
+                    DesktopAudioBackend.setSpeed(userSpeed)
+                    player.playbackParameters = PlaybackParameters(userSpeed, player.playbackParameters.pitch)
+                    autoMixSpeedShifted = false
                 }
                 DesktopAudioBackend.finishCrossfadeHandoff()
                 _automixTelemetry.value = _automixTelemetry.value.copy(
@@ -564,9 +572,11 @@ class AudioFeatureManagers @Inject constructor(
             if (abortRequested) {
                 DesktopAudioBackend.abortActiveCrossfade()
             }
-            if (speedShifted) {
-                DesktopAudioBackend.setSpeed(1.0f)
-                player.playbackParameters = PlaybackParameters.DEFAULT
+            if (speedShifted || autoMixSpeedShifted) {
+                val userSpeed = MyPlayerAudioFxDspBridge.configuredPlaybackSpeed.coerceIn(0.1f, 8.0f)
+                DesktopAudioBackend.setSpeed(userSpeed)
+                player.playbackParameters = PlaybackParameters(userSpeed, player.playbackParameters.pitch)
+                autoMixSpeedShifted = false
             }
             player.volume = 1.0f
             isCrossfading = false
@@ -583,7 +593,11 @@ class AudioFeatureManagers @Inject constructor(
         telemetryClearJob?.cancel()
         telemetryClearJob = null
         DesktopAudioBackend.abortActiveCrossfade()
-        DesktopAudioBackend.setSpeed(1.0f)
+        if (autoMixSpeedShifted) {
+            val userSpeed = MyPlayerAudioFxDspBridge.configuredPlaybackSpeed.coerceIn(0.1f, 8.0f)
+            DesktopAudioBackend.setSpeed(userSpeed)
+            autoMixSpeedShifted = false
+        }
         _automixTelemetry.value = AutoMixTelemetry()
     }
 

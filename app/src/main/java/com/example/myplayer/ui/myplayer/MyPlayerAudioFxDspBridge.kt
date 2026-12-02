@@ -146,7 +146,8 @@ object MyPlayerAudioFxDspBridge {
         get() = crossfadeEnabled
 
     // ---- Speed / pitch: applied through DesktopAudioBackend / PlaybackParameters ----
-    private var lastSpeed = 1.0f
+    @Volatile private var lastSpeed = 1.0f
+    val configuredPlaybackSpeed: Float get() = lastSpeed
     private var lastPitch = 1.0f
     @Volatile private var preservePitch: Boolean = true
     @Volatile private var pitchSemitones: Float = 0f

@@ -2,6 +2,21 @@
 
 package com.example.myplayer.ui.myplayer.audiolab
 
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.RectangleShape
+import com.example.myplayer.ui.theme.CrimsonDayBg
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDayMuted
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.CrimsonDaySurfaceHigh
+import com.example.myplayer.ui.theme.CrimsonDaySurfaceLow
+import com.example.myplayer.ui.theme.CrimsonGold
+import com.example.myplayer.ui.theme.CrimsonHeroRed
+import com.example.myplayer.ui.theme.CrimsonRoyalBlue
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.brutalistShadow
+import com.example.myplayer.ui.theme.themeCircleOrSquare
+import com.example.myplayer.ui.theme.themeShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -83,7 +98,7 @@ fun FxPresetsSection(
             fontWeight = FontWeight.Bold,
             fontSize = 20.sp,
             letterSpacing = (-0.02).em,
-            color = Color.White,
+            color = LabColors.Primary,
             modifier = Modifier.weight(1f),
         )
         pickedId?.let { id ->
@@ -137,7 +152,7 @@ fun FxPresetsSection(
             containerColor = LabColors.Card,
             titleContentColor = LabColors.Primary,
             textContentColor = LabColors.Secondary,
-            shape = RoundedCornerShape(24.dp),
+            shape = themeShape(24.dp),
             title = {
                 Text(
                     text = "Delete \"${preset.name}\"?",
@@ -200,7 +215,7 @@ private fun PresetNameDialog(
         containerColor = LabColors.Card,
         titleContentColor = LabColors.Primary,
         textContentColor = LabColors.Secondary,
-        shape = RoundedCornerShape(24.dp),
+        shape = themeShape(24.dp),
         title = {
             Text(
                 text = title,
@@ -226,14 +241,14 @@ private fun PresetNameDialog(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = LabColors.Primary,
                         unfocusedTextColor = LabColors.Primary,
-                        focusedBorderColor = Color.White,
+                        focusedBorderColor = LabColors.Primary,
                         unfocusedBorderColor = LabColors.StageLine,
                         errorBorderColor = TakenColor,
-                        cursorColor = Color.White,
+                        cursorColor = LabColors.Primary,
                         focusedContainerColor = LabColors.Stage,
                         unfocusedContainerColor = LabColors.Stage,
                     ),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = themeShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focus),
@@ -262,7 +277,7 @@ private fun PresetNameDialog(
                 ) {
                     Text(
                         text = confirmLabel,
-                        color = if (canSave) Color.White else LabColors.Faint,
+                        color = if (canSave) LabColors.Primary else LabColors.Faint,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -283,14 +298,14 @@ private fun AddPresetButton(onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(38.dp)
-            .clip(CircleShape)
-            .background(LabColors.Chip)
+            .clip(themeCircleOrSquare())
+            .brutalistShadow(offsetX = 2.dp, offsetY = 2.dp).background(LabColors.Chip).then(if (ThemeState.isCrimsonTheme) Modifier.border(2.dp, CrimsonDayInk, RectangleShape) else Modifier)
             .clickable(remember { MutableInteractionSource() }, RemoteFocus, role = Role.Button, onClick = onClick),
     ) {
         Icon(
             imageVector = Icons.Default.Add,
             contentDescription = "New FX preset",
-            tint = Color.White,
+            tint = LabColors.Primary,
             modifier = Modifier.size(18.dp),
         )
     }

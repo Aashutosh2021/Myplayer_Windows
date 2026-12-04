@@ -85,6 +85,10 @@ import com.example.myplayer.ui.components.WhatsNewDialog
 import com.example.myplayer.ui.myplayer.*
 
 import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.UiThemePickerSection
+import com.example.myplayer.ui.theme.DualUiTourPrefs
+import com.example.myplayer.ui.theme.DualUiInteractiveTourOverlay
+import com.example.myplayer.ui.theme.CrimsonColorCustomizerSection
 
 
 
@@ -189,6 +193,7 @@ fun SettingsScreen(
     var showUserManualDialog by remember { mutableStateOf(false) }
     var showDonateDialog by remember { mutableStateOf(false) }
     var showInteractiveTour by remember { mutableStateOf(false) }
+    var showDualUiTour by remember { mutableStateOf(false) }
     var showSongHistoryDialog by remember { mutableStateOf(false) }
 
     if (showSongHistoryDialog) {
@@ -274,6 +279,22 @@ fun SettingsScreen(
     }
 
 
+
+    if (showDualUiTour) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = {
+                DualUiTourPrefs.markCompleted(context)
+                showDualUiTour = false
+            }
+        ) {
+            DualUiInteractiveTourOverlay(
+                onComplete = {
+                    DualUiTourPrefs.markCompleted(context)
+                    showDualUiTour = false
+                }
+            )
+        }
+    }
 
     if (showWhatsNewDialog) {
 
@@ -1331,17 +1352,40 @@ fun SettingsScreen(
 
 
 
-        // Section: Appearance
-        item { MyPlayerSectionHeader(title = "Appearance") }
+        // Section: Appearance & Dual UI Theme
+        item { MyPlayerSectionHeader(title = "Appearance & UI Theme") }
         item {
             MyPlayerSettingsCard {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    UiThemePickerSection(
+                        selectedTheme = ThemeState.uiTheme,
+                        onSelectTheme = { nextTheme ->
+                            ThemeState.setUiTheme(nextTheme)
+                        }
+                    )
+                }
+                if (ThemeState.isCrimsonTheme) {
+                    MyPlayerSettingsDivider()
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        CrimsonColorCustomizerSection(
+                            palette = ThemeState.crimsonPalette
+                        )
+                    }
+                }
+                MyPlayerSettingsDivider()
                 MyPlayerSettingsToggleRow(
                     icon = Icons.Filled.DarkMode,
                     title = "Dark Mode",
-                    subtitle = if (ThemeState.isDarkMode) "Dark theme active" else "Light theme active",
-                    checked = ThemeState.isDarkMode,
+                    subtitle = when {
+                        ThemeState.isCrimsonTheme -> "Light Mode locked (Crimson UI is Light Mode only)"
+                        ThemeState.isDarkMode -> "Dark theme active"
+                        else -> "Light theme active"
+                    },
+                    checked = ThemeState.effectiveDarkMode,
                     onCheckedChange = { enabled ->
-                        ThemeState.setDark(enabled)
+                        if (!ThemeState.isCrimsonTheme) {
+                            ThemeState.setDark(enabled)
+                        }
                     }
                 )
                 MyPlayerSettingsDivider()
@@ -1436,6 +1480,13 @@ fun SettingsScreen(
                         }
                     )
                 }
+                MyPlayerSettingsDivider()
+                MyPlayerSettingsNavigationRow(
+                    icon = Icons.Filled.Palette,
+                    title = "Dual UI & Crimson Color Studio Tour",
+                    subtitle = "Replay the 5-step interactive walkthrough for Original UI, Crimson UI & Color Studio",
+                    onClick = { showDualUiTour = true }
+                )
 
             }
 

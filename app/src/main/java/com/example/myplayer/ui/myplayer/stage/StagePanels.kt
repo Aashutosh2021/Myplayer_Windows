@@ -1,5 +1,19 @@
 package com.example.myplayer.ui.myplayer.stage
 
+import androidx.compose.ui.graphics.RectangleShape
+import com.example.myplayer.ui.theme.CrimsonDayBg
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDayMuted
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.CrimsonDaySurfaceHigh
+import com.example.myplayer.ui.theme.CrimsonDaySurfaceLow
+import com.example.myplayer.ui.theme.CrimsonGold
+import com.example.myplayer.ui.theme.CrimsonHeroRed
+import com.example.myplayer.ui.theme.CrimsonRoyalBlue
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.brutalistShadow
+import com.example.myplayer.ui.theme.themeCircleOrSquare
+import com.example.myplayer.ui.theme.themeShape
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -8,10 +22,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -19,6 +31,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -34,7 +48,6 @@ import androidx.compose.ui.unit.sp
 import com.example.myplayer.myplayerfx.stage.StageBox
 import com.example.myplayer.myplayerfx.stage.StageListener
 import com.example.myplayer.myplayerfx.stage.StageObject
-import com.example.myplayer.myplayerfx.stage.StagePresets
 import com.example.myplayer.myplayerfx.stage.StageSettings
 import com.example.myplayer.myplayerfx.stage.StageSource
 import com.example.myplayer.ui.myplayer.audiolab.LabCard
@@ -77,7 +90,7 @@ internal fun StageControlsCard(
                     onUpdateStage { s ->
                         StageSettings(enabled = s.enabled, outputKinds = s.outputKinds)
                     }
-                    onSelect(StagePresets.Default.objects.firstOrNull()?.id)
+                    onSelect(com.example.myplayer.myplayerfx.stage.StagePresets.Default.objects.firstOrNull()?.id)
                 },
                 modifier = Modifier.size(40.dp),
             ) {
@@ -102,7 +115,7 @@ private fun SourceChips(stage: State<StageSettings>, selected: Int?, onSelect: (
     val objects by remember { derivedStateOf { stage.value.objects.map { it.id to it.source } } }
     val labels = labelsOf(objects)
     val chips = objects.map { (id, source) -> LabChip(id.toString(), labels.getValue(id), sourceColor(source)) } +
-        LabChip(YouKey, "You", Color.White)
+        LabChip(YouKey, "You", LabColors.Primary)
     LabChips(
         chips = chips,
         selectedKey = when (selected) {
@@ -190,12 +203,12 @@ private fun ListenerControls(
 /** A small on/off pill, white while on, like the chips. */
 @Composable
 internal fun StagePill(label: String, on: Boolean, onClick: () -> Unit) {
-    val background by animateColorAsState(if (on) Color.White else LabColors.Chip, tween(180), label = "pillBg")
-    val foreground by animateColorAsState(if (on) Color.Black else Color.White, tween(180), label = "pillFg")
+    val background by animateColorAsState(if (on) LabColors.Primary else LabColors.Chip, tween(180), label = "pillBg")
+    val foreground by animateColorAsState(if (on) Color.Black else LabColors.Primary, tween(180), label = "pillFg")
     Box(
         modifier = Modifier
             .height(34.dp)
-            .clip(RoundedCornerShape(17.dp))
+            .clip(themeShape(17.dp))
             .background(background)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp),

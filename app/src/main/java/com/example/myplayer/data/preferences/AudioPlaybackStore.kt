@@ -104,7 +104,30 @@ enum class Eq15Preset(val label: String, val gainsDb: FloatArray) {
     val displayName: String get() = label
 }
 
+enum class PhoneHiResSampleRate(val hz: Int, val label: String, val subtitle: String) {
+    AUTO(0, "Auto", "Match track native sample rate"),
+    HZ_48000(48_000, "48 kHz", "Standard Hi-Res output"),
+    HZ_88200(88_200, "88.2 kHz", "2× CD studio Hi-Res upsampling"),
+    HZ_96000(96_000, "96 kHz", "Hi-Res 96 kHz Kaiser-sinc upsampling");
+
+    companion object {
+        fun fromHz(hz: Int): PhoneHiResSampleRate = entries.firstOrNull { it.hz == hz } ?: AUTO
+
+        fun resolveEffectiveOutputSampleRateHz(
+            sourceSampleRateHz: Int?,
+            selected: PhoneHiResSampleRate,
+            usbBitPerfectActive: Boolean,
+            usbActiveSampleRateHz: Int
+        ): Int {
+            if (usbBitPerfectActive && usbActiveSampleRateHz > 0) return usbActiveSampleRateHz
+            if (selected.hz > 0) return selected.hz
+            return sourceSampleRateHz?.takeIf { it > 0 } ?: 48_000
+        }
+    }
+}
+
 data class AudioPlaybackState(
+    val phoneHiResSampleRateHz: Int = 0,
     val streamingQuality: AudioQualityTier = AudioQualityTier.DOLBY_ATMOS,
     val downloadQuality: AudioQualityTier = AudioQualityTier.DOLBY_ATMOS,
     val bitPerfectMode: Boolean = false,
@@ -217,6 +240,7 @@ class AudioPlaybackStore internal constructor(
         val SPATIAL_SPEAKER_ANGLE = floatPreferencesKey("spatial_speaker_angle")
         val SPATIAL_AMOUNT = floatPreferencesKey("spatial_amount")
         val AUTOMIX_PRO_ENABLED = booleanPreferencesKey("automix_pro_enabled")
+        val PHONE_HI_RES_SAMPLE_RATE_HZ = intPreferencesKey("phone_hi_res_sample_rate_hz")
         val CROSSMIX_STYLE = stringPreferencesKey("crossmix_style")
 
         // Legacy keys
@@ -259,6 +283,7 @@ class AudioPlaybackStore internal constructor(
             spatialSpeakerAngle = prefs[Keys.SPATIAL_SPEAKER_ANGLE] ?: 30f,
             spatialAmount = prefs[Keys.SPATIAL_AMOUNT] ?: 1.0f,
             autoMixProEnabled = prefs[Keys.AUTOMIX_PRO_ENABLED] ?: true,
+            phoneHiResSampleRateHz = PhoneHiResSampleRate.fromHz(prefs[Keys.PHONE_HI_RES_SAMPLE_RATE_HZ] ?: 0).hz,
             crossmixStyle = prefs[Keys.CROSSMIX_STYLE] ?: "SilkBlend"
         )
     } ?: flowOf(AudioPlaybackState())

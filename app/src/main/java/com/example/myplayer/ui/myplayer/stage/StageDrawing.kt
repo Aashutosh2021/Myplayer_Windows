@@ -1,5 +1,6 @@
 package com.example.myplayer.ui.myplayer.stage
 
+import com.example.myplayer.ui.myplayer.audiolab.LabColors
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -57,7 +58,7 @@ internal fun DrawScope.drawStage(
     if (selected != null && !compact) {
         val mark = marks.firstOrNull { it.key == selected }
         if (mark != null) drawGuides(view, mark.x, mark.z, sourceColor(mark.source))
-        else if (selected == ListenerKey) drawGuides(view, listener.x, listener.z, Color.White)
+        else if (selected == ListenerKey) drawGuides(view, listener.x, listener.z, LabColors.Primary)
     }
     drawFacing(view, listener, on)
 
@@ -76,7 +77,7 @@ internal fun DrawScope.drawStage(
 }
 
 private fun DrawScope.drawRoomBox(view: StageView, on: Float) {
-    val grid = Color.White.copy(alpha = 0.035f + 0.03f * on)
+    val grid = LabColors.Primary.copy(alpha = 0.035f + 0.03f * on)
     for (i in 0..4) {
         val t = -1f + i * 0.5f
         drawLine(grid, view.project(t, 0f, -1f).point, view.project(t, 0f, 1f).point, 1.dp.toPx())
@@ -90,7 +91,7 @@ private fun DrawScope.drawRoomBox(view: StageView, on: Float) {
         // The edges round the back sit a little dimmer, which is most of what reads as depth in a wire box.
         val back = corners[a].depth == farthest || corners[b].depth == farthest
         val alpha = (if (back) 0.18f else 0.34f) * (0.6f + 0.4f * on)
-        drawLine(Color.White.copy(alpha = alpha), corners[a].point, corners[b].point, 1.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(LabColors.Primary.copy(alpha = alpha), corners[a].point, corners[b].point, 1.dp.toPx(), cap = StrokeCap.Round)
     }
 }
 
@@ -120,7 +121,7 @@ private fun DrawScope.drawFacing(view: StageView, listener: StageListener, on: F
     drawPath(
         path,
         Brush.radialGradient(
-            listOf(Color.White.copy(alpha = 0.12f * (0.5f + 0.5f * on)), Color.Transparent),
+            listOf(LabColors.Primary.copy(alpha = 0.12f * (0.5f + 0.5f * on)), Color.Transparent),
             center = start,
             radius = view.pixels(view.project(listener.x, 0f, listener.z), reach) + 1f,
         ),
@@ -171,12 +172,12 @@ private fun DrawScope.drawMark(view: StageView, mark: StageMark, selected: Boole
     } else {
         drawCircle(color.copy(alpha = alpha), r, p.point)
     }
-    drawCircle(Color.White.copy(alpha = 0.55f * alpha), r * 0.32f, p.point + Offset(-r * 0.3f, -r * 0.3f))
-    if (selected) drawCircle(Color.White.copy(alpha = 0.9f), r + 4.dp.toPx(), p.point, style = Stroke(1.5.dp.toPx()))
+    drawCircle(LabColors.Primary.copy(alpha = 0.55f * alpha), r * 0.32f, p.point + Offset(-r * 0.3f, -r * 0.3f))
+    if (selected) drawCircle(LabColors.Primary.copy(alpha = 0.9f), r + 4.dp.toPx(), p.point, style = Stroke(1.5.dp.toPx()))
     if (!compact && mark.label != null) {
         drawText(
             mark.label,
-            color = Color.White.copy(alpha = 0.85f * alpha),
+            color = LabColors.Primary.copy(alpha = 0.85f * alpha),
             topLeft = Offset(p.point.x - mark.label.size.width / 2f, p.point.y + r + 5.dp.toPx()),
         )
     }
@@ -187,7 +188,7 @@ private class HeadPart(val point: Offset, val depth: Float, val radius: Float, v
 // A little head in headphones: ears for cups, a nose and eyes showing where it looks, all turning with the room.
 private fun DrawScope.drawHead(view: StageView, listener: StageListener, selected: Boolean, on: Float, compact: Boolean) {
     val alpha = 0.7f + 0.3f * on
-    drawStem(view, listener.x, listener.y, listener.z, Color.White, alpha)
+    drawStem(view, listener.x, listener.y, listener.z, LabColors.Primary, alpha)
     val cx = view.worldX(listener.x)
     val cy = view.worldY(listener.y)
     val cz = view.worldZ(listener.z)
@@ -243,8 +244,8 @@ private fun DrawScope.drawHead(view: StageView, listener: StageListener, selecte
             moveTo(left.x, left.y)
             quadraticTo(control.x, control.y, right.x, right.y)
         },
-        Color.White.copy(alpha = 0.9f * alpha),
+        LabColors.Primary.copy(alpha = 0.9f * alpha),
         style = Stroke(max(1.5.dp.toPx(), radius * 0.16f), cap = StrokeCap.Round),
     )
-    if (selected) drawCircle(Color.White.copy(alpha = 0.9f), radius + 6.dp.toPx(), center.point, style = Stroke(1.5.dp.toPx()))
+    if (selected) drawCircle(LabColors.Primary.copy(alpha = 0.9f), radius + 6.dp.toPx(), center.point, style = Stroke(1.5.dp.toPx()))
 }

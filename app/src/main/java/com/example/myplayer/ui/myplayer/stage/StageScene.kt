@@ -72,7 +72,7 @@ internal class StageView(size: Size, box: StageBox, yawDegrees: Float, pitchDegr
         return Projected(Offset(center.x + x1 * k, center.y - y2 * k), depth, CameraDistance / depth)
     }
 
-    /** Where a pointer at a screen point meets the level y (settings terms), as settings x and z; null when it looks past it. */
+    /** Where a finger at a screen point meets the level y (settings terms), as settings x and z; null when it looks past it. */
     fun onLevel(point: Offset, y: Float): Pair<Float, Float>? {
         val planeY = worldY(y)
         // The eye and the ray through the point, turned back from the camera's view into the room's.

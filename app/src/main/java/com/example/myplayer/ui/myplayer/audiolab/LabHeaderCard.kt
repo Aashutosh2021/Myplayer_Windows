@@ -26,6 +26,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.RectangleShape
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDayMuted
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.CrimsonDaySurfaceLow
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.brutalistShadow
+import com.example.myplayer.ui.theme.themeShape
 
 /** where a card stands in the header picture: low in its corner, its bottom well under the sheet */
 internal val LabCardStart = 22.dp
@@ -36,10 +44,10 @@ internal val LabCardHeight = 186.dp
 internal val LabCardBars = Color(0xFF5A5A60)
 internal val LabCardInk = Color(0xFF7E7E84)
 
-private val CardShape = RoundedCornerShape(26.dp)
-private val CardColor = Color(0xFF1C1C1F)
-private val CardEdge = Color(0xFF36363C)
-private val PanelColor = Color(0xFF141416)
+private val CardShape get() = themeShape(26.dp)
+private val CardColor: Color get() = if (ThemeState.isCrimsonTheme) CrimsonDaySurface else Color(0xFF1C1C1F)
+private val CardEdge: Color get() = if (ThemeState.isCrimsonTheme) CrimsonDayInk else Color(0xFF36363C)
+private val PanelColor: Color get() = if (ThemeState.isCrimsonTheme) CrimsonDaySurfaceLow else Color(0xFF141416)
 
 /** the card itself, before what's on it */
 @Composable
@@ -48,7 +56,7 @@ fun LabHeaderCardFrame(modifier: Modifier = Modifier, content: @Composable BoxSc
         modifier = modifier
             .size(LabCardWidth, LabCardHeight)
             .clip(CardShape)
-            .background(CardColor)
+            .brutalistShadow(offsetX = 4.dp, offsetY = 4.dp).background(CardColor)
             .border(1.5.dp, CardEdge, CardShape),
         content = content,
     )
@@ -88,7 +96,7 @@ fun LabCardFace(
                 // a long name gets smaller rather than cut, loudness still fits
                 fontSize = (20f * (7f / label.length.coerceAtLeast(1)).coerceAtMost(1f)).coerceAtLeast(13f).sp,
                 letterSpacing = (-0.01).em,
-                color = Color(0xFFA2A2A8),
+                color = if (ThemeState.isCrimsonTheme) CrimsonDayMuted else Color(0xFFA2A2A8),
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier.padding(horizontal = 4.dp),
@@ -99,7 +107,7 @@ fun LabCardFace(
             Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(themeShape(18.dp))
                 .background(PanelColor),
         ) {
             bars(

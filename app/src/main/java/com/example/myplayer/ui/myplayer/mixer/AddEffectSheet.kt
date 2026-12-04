@@ -3,6 +3,20 @@
 
 package com.example.myplayer.ui.myplayer.mixer
 
+import androidx.compose.ui.graphics.RectangleShape
+import com.example.myplayer.ui.theme.CrimsonDayBg
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDayMuted
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.CrimsonDaySurfaceHigh
+import com.example.myplayer.ui.theme.CrimsonDaySurfaceLow
+import com.example.myplayer.ui.theme.CrimsonGold
+import com.example.myplayer.ui.theme.CrimsonHeroRed
+import com.example.myplayer.ui.theme.CrimsonRoyalBlue
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.brutalistShadow
+import com.example.myplayer.ui.theme.themeCircleOrSquare
+import com.example.myplayer.ui.theme.themeShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -142,7 +156,7 @@ private fun PickerRow(title: String, color: Color, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(themeShape(16.dp))
             .background(LabColors.Row)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -164,7 +178,7 @@ private fun PickerRow(title: String, color: Color, onClick: () -> Unit) {
 @Composable
 private fun Dot(color: Color) {
     Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(12.dp).clip(CircleShape).background(color))
+        Box(Modifier.size(12.dp).clip(themeCircleOrSquare()).background(color))
     }
 }
 

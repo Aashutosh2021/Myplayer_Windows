@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,6 +18,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDaySurfaceHigh
+import com.example.myplayer.ui.theme.CrimsonHeroRed
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.themeCircleOrSquare
 
 private val TrackWidth = 52.dp
 private val TrackHeight = 32.dp
@@ -67,16 +71,16 @@ fun AppSwitch(
                 role = Role.Switch,
                 onValueChange = { onCheckedChange?.invoke(it) },
             )
-            .clip(RoundedCornerShape(50))
+            .clip(themeCircleOrSquare())
             .background(trackColor)
-            .border(1.dp, borderColor, RoundedCornerShape(50)),
+            .border(if (ThemeState.isCrimsonTheme) 2.dp else 1.dp, if (ThemeState.isCrimsonTheme) CrimsonDayInk else borderColor, themeCircleOrSquare()),
     ) {
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .offset(x = thumbOffset)
                 .size(ThumbSize)
-                .clip(CircleShape)
+                .clip(themeCircleOrSquare())
                 .background(thumbColor),
             contentAlignment = Alignment.Center,
         ) {

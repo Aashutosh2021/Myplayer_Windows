@@ -90,6 +90,15 @@ object MyPlayerAudioFxDspBridge {
     @Volatile var orbitMode: SpatialOrbitMode = SpatialOrbitMode.OFF
     @Volatile var orbitSpeedHz: Float = 0.12f
     @Volatile var orbitDepth: Float = 0.85f
+    @Volatile var lowOrbitDepth: Float = 0.22f
+    @Volatile var lowOrbitSpeedHz: Float = 0.06f
+    @Volatile var lowOrbitAngleDeg: Float = 0f
+    @Volatile var midOrbitDepth: Float = 0.85f
+    @Volatile var midOrbitSpeedHz: Float = 0.12f
+    @Volatile var midOrbitAngleDeg: Float = 0f
+    @Volatile var highOrbitDepth: Float = 0.85f
+    @Volatile var highOrbitSpeedHz: Float = -0.16f
+    @Volatile var highOrbitAngleDeg: Float = 120f
     @Volatile var stereoImagerEnabled: Boolean = false
     @Volatile var lowWidth: Float = 0.0f
     @Volatile var midWidth: Float = 1.0f
@@ -97,6 +106,23 @@ object MyPlayerAudioFxDspBridge {
     @Volatile var lowCrossoverHz: Float = 160f
     @Volatile var highCrossoverHz: Float = 3565f
     @Volatile var headphoneSurroundPlus: Boolean = false
+    @Volatile var soundstageWidth: Float = 1.0f
+    // 5-Band Split (20-40Hz, 60-150Hz, 150-2kHz, 2k-8kHz, 8k-16kHz)
+    @Volatile var band1SubDepth: Float = 0.55f
+    @Volatile var band1SubSpeedHz: Float = 0.05f
+    @Volatile var band1SubAngleDeg: Float = 0f
+    @Volatile var band2BassDepth: Float = 0.75f
+    @Volatile var band2BassSpeedHz: Float = -0.09f
+    @Volatile var band2BassAngleDeg: Float = 72f
+    @Volatile var band3MidDepth: Float = 0.88f
+    @Volatile var band3MidSpeedHz: Float = 0.13f
+    @Volatile var band3MidAngleDeg: Float = 144f
+    @Volatile var band4PresenceDepth: Float = 0.92f
+    @Volatile var band4PresenceSpeedHz: Float = -0.18f
+    @Volatile var band4PresenceAngleDeg: Float = 216f
+    @Volatile var band5AirDepth: Float = 0.95f
+    @Volatile var band5AirSpeedHz: Float = 0.24f
+    @Volatile var band5AirAngleDeg: Float = 288f
 
     // ---- 3c. Mochi 8D Orbit + Room Reverb ----
     @Volatile var eightDEnabled: Boolean = false
@@ -378,7 +404,7 @@ object MyPlayerAudioFxDspBridge {
         eightDReverbLevel = eightD.reverbLevel
         // Keep unified 8D/16D orbit processor in sync with saved FX presets
         orbitMode = if (eightD.enabled) {
-            if (orbitMode == SpatialOrbitMode.MODE_16D) SpatialOrbitMode.MODE_16D else SpatialOrbitMode.MODE_8D
+            if (orbitMode == SpatialOrbitMode.MODE_16D || orbitMode == SpatialOrbitMode.MODE_5BAND_SPLIT) orbitMode else SpatialOrbitMode.MODE_8D
         } else {
             SpatialOrbitMode.OFF
         }
@@ -503,6 +529,31 @@ object MyPlayerAudioFxDspBridge {
             putFloat("fx_imager_low_xover", lowCrossoverHz)
             putFloat("fx_imager_high_xover", highCrossoverHz)
             putBoolean("fx_hp_surround_plus", headphoneSurroundPlus)
+            putFloat("fx_soundstage_width", soundstageWidth)
+            putFloat("fx_low_orbit_depth", lowOrbitDepth)
+            putFloat("fx_low_orbit_speed", lowOrbitSpeedHz)
+            putFloat("fx_low_orbit_angle", lowOrbitAngleDeg)
+            putFloat("fx_mid_orbit_depth", midOrbitDepth)
+            putFloat("fx_mid_orbit_speed", midOrbitSpeedHz)
+            putFloat("fx_mid_orbit_angle", midOrbitAngleDeg)
+            putFloat("fx_high_orbit_depth", highOrbitDepth)
+            putFloat("fx_high_orbit_speed", highOrbitSpeedHz)
+            putFloat("fx_high_orbit_angle", highOrbitAngleDeg)
+            putFloat("fx_b1_sub_depth", band1SubDepth)
+            putFloat("fx_b1_sub_speed", band1SubSpeedHz)
+            putFloat("fx_b1_sub_angle", band1SubAngleDeg)
+            putFloat("fx_b2_bass_depth", band2BassDepth)
+            putFloat("fx_b2_bass_speed", band2BassSpeedHz)
+            putFloat("fx_b2_bass_angle", band2BassAngleDeg)
+            putFloat("fx_b3_mid_depth", band3MidDepth)
+            putFloat("fx_b3_mid_speed", band3MidSpeedHz)
+            putFloat("fx_b3_mid_angle", band3MidAngleDeg)
+            putFloat("fx_b4_pres_depth", band4PresenceDepth)
+            putFloat("fx_b4_pres_speed", band4PresenceSpeedHz)
+            putFloat("fx_b4_pres_angle", band4PresenceAngleDeg)
+            putFloat("fx_b5_air_depth", band5AirDepth)
+            putFloat("fx_b5_air_speed", band5AirSpeedHz)
+            putFloat("fx_b5_air_angle", band5AirAngleDeg)
             putBoolean("fx_eight_d_on", eightDEnabled)
             putFloat("fx_eight_d_speed", eightDRotationSpeedHz)
             putFloat("fx_eight_d_depth", eightDDepth)
@@ -548,6 +599,31 @@ object MyPlayerAudioFxDspBridge {
         lowCrossoverHz = p.getFloat("fx_imager_low_xover", lowCrossoverHz).coerceIn(60f, 500f)
         highCrossoverHz = p.getFloat("fx_imager_high_xover", highCrossoverHz).coerceIn(1500f, 10_000f)
         headphoneSurroundPlus = p.getBoolean("fx_hp_surround_plus", headphoneSurroundPlus)
+        soundstageWidth = p.getFloat("fx_soundstage_width", soundstageWidth).coerceIn(1.0f, 2.2f)
+        lowOrbitDepth = p.getFloat("fx_low_orbit_depth", lowOrbitDepth)
+        lowOrbitSpeedHz = p.getFloat("fx_low_orbit_speed", lowOrbitSpeedHz)
+        lowOrbitAngleDeg = p.getFloat("fx_low_orbit_angle", lowOrbitAngleDeg)
+        midOrbitDepth = p.getFloat("fx_mid_orbit_depth", midOrbitDepth)
+        midOrbitSpeedHz = p.getFloat("fx_mid_orbit_speed", midOrbitSpeedHz)
+        midOrbitAngleDeg = p.getFloat("fx_mid_orbit_angle", midOrbitAngleDeg)
+        highOrbitDepth = p.getFloat("fx_high_orbit_depth", highOrbitDepth)
+        highOrbitSpeedHz = p.getFloat("fx_high_orbit_speed", highOrbitSpeedHz)
+        highOrbitAngleDeg = p.getFloat("fx_high_orbit_angle", highOrbitAngleDeg)
+        band1SubDepth = p.getFloat("fx_b1_sub_depth", band1SubDepth)
+        band1SubSpeedHz = p.getFloat("fx_b1_sub_speed", band1SubSpeedHz)
+        band1SubAngleDeg = p.getFloat("fx_b1_sub_angle", band1SubAngleDeg)
+        band2BassDepth = p.getFloat("fx_b2_bass_depth", band2BassDepth)
+        band2BassSpeedHz = p.getFloat("fx_b2_bass_speed", band2BassSpeedHz)
+        band2BassAngleDeg = p.getFloat("fx_b2_bass_angle", band2BassAngleDeg)
+        band3MidDepth = p.getFloat("fx_b3_mid_depth", band3MidDepth)
+        band3MidSpeedHz = p.getFloat("fx_b3_mid_speed", band3MidSpeedHz)
+        band3MidAngleDeg = p.getFloat("fx_b3_mid_angle", band3MidAngleDeg)
+        band4PresenceDepth = p.getFloat("fx_b4_pres_depth", band4PresenceDepth)
+        band4PresenceSpeedHz = p.getFloat("fx_b4_pres_speed", band4PresenceSpeedHz)
+        band4PresenceAngleDeg = p.getFloat("fx_b4_pres_angle", band4PresenceAngleDeg)
+        band5AirDepth = p.getFloat("fx_b5_air_depth", band5AirDepth)
+        band5AirSpeedHz = p.getFloat("fx_b5_air_speed", band5AirSpeedHz)
+        band5AirAngleDeg = p.getFloat("fx_b5_air_angle", band5AirAngleDeg)
         val legacyEightDOn = p.getBoolean("fx_eight_d_on", false)
         eightDRotationSpeedHz = p.getFloat("fx_eight_d_speed", eightDRotationSpeedHz).coerceIn(0.05f, 0.5f)
         eightDDepth = p.getFloat("fx_eight_d_depth", eightDDepth).coerceIn(0f, 1f)
@@ -612,6 +688,31 @@ object MyPlayerAudioFxDspBridge {
             orbitMode = orbitMode,
             orbitSpeedHz = orbitSpeedHz,
             orbitDepth = orbitDepth,
+            lowOrbitDepth = lowOrbitDepth,
+            lowOrbitSpeedHz = lowOrbitSpeedHz,
+            lowOrbitAngleDeg = lowOrbitAngleDeg,
+            midOrbitDepth = midOrbitDepth,
+            midOrbitSpeedHz = midOrbitSpeedHz,
+            midOrbitAngleDeg = midOrbitAngleDeg,
+            highOrbitDepth = highOrbitDepth,
+            highOrbitSpeedHz = highOrbitSpeedHz,
+            highOrbitAngleDeg = highOrbitAngleDeg,
+            band1SubDepth = band1SubDepth,
+            band1SubSpeedHz = band1SubSpeedHz,
+            band1SubAngleDeg = band1SubAngleDeg,
+            band2BassDepth = band2BassDepth,
+            band2BassSpeedHz = band2BassSpeedHz,
+            band2BassAngleDeg = band2BassAngleDeg,
+            band3MidDepth = band3MidDepth,
+            band3MidSpeedHz = band3MidSpeedHz,
+            band3MidAngleDeg = band3MidAngleDeg,
+            band4PresenceDepth = band4PresenceDepth,
+            band4PresenceSpeedHz = band4PresenceSpeedHz,
+            band4PresenceAngleDeg = band4PresenceAngleDeg,
+            band5AirDepth = band5AirDepth,
+            band5AirSpeedHz = band5AirSpeedHz,
+            band5AirAngleDeg = band5AirAngleDeg,
+            soundstageWidth = soundstageWidth,
             imagerEnabled = stereoImagerEnabled,
             lowWidth = lowWidth,
             midWidth = midWidth,

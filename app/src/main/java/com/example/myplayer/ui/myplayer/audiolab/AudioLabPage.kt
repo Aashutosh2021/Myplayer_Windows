@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -47,7 +46,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
@@ -67,11 +65,22 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.RectangleShape
+import com.example.myplayer.ui.theme.CrimsonDayBg
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDayMuted
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.CrimsonGold
+import com.example.myplayer.ui.theme.CrimsonHeroRed
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.brutalistShadow
+import com.example.myplayer.ui.theme.themeCircleOrSquare
+import com.example.myplayer.ui.theme.themeShape
 import kotlin.math.roundToInt
 
 /** the backdrop behind the sheet, and the sheet itself */
-private val PageBackdrop = Color(0xFF141416)
-private val SheetColor = Color.Black
+private val PageBackdrop: Color get() = if (ThemeState.isCrimsonTheme) CrimsonDayBg else Color(0xFF141416)
+private val SheetColor: Color get() = if (ThemeState.isCrimsonTheme) CrimsonDayBg else Color.Black
 private val SheetCorner = 40.dp
 private val SheetShape = RoundedCornerShape(topStart = SheetCorner, topEnd = SheetCorner)
 
@@ -112,7 +121,7 @@ fun AudioLabPage(
         modifier = modifier
             .fillMaxSize()
             // what shows round the backdrop's edges as it shrinks back
-            .background(Color.Black),
+            .background(if (ThemeState.isCrimsonTheme) CrimsonDayBg else Color.Black),
     ) {
         val wide = maxWidth > ContentMaxWidth + SideMargin * 2
         // on a tablet the title lines up with the sheet's content, not the screen's edge
@@ -234,7 +243,7 @@ fun LabSheetTitle(text: String, modifier: Modifier = Modifier) {
         fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
         letterSpacing = (-0.02).em,
-        color = Color(0xFF8E8E93),
+        color = if (ThemeState.isCrimsonTheme) CrimsonDayInk else Color(0xFF8E8E93),
         modifier = modifier.padding(start = 4.dp, top = 6.dp, bottom = 12.dp),
     )
 }
@@ -245,8 +254,8 @@ fun LabGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(30.dp))
-            .background(Color(0xFF1A1A1C))
+            .clip(themeShape(30.dp))
+            .brutalistShadow(offsetX = 3.dp, offsetY = 3.dp).background(if (ThemeState.isCrimsonTheme) CrimsonDaySurface else Color(0xFF1A1A1C)).then(if (ThemeState.isCrimsonTheme) Modifier.border(2.dp, CrimsonDayInk, RectangleShape) else Modifier)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
@@ -276,7 +285,7 @@ private fun LabHeader(
             fontSize = title.firstSize * keep,
             lineHeight = title.firstSize * keep * 0.95f,
             letterSpacing = (-0.035).em,
-            color = if (title.firstDim) Color(0xFF8A8A8E) else Color.White,
+            color = if (ThemeState.isCrimsonTheme) (if (title.firstDim) CrimsonDayMuted else CrimsonDayInk) else (if (title.firstDim) Color(0xFF8A8A8E) else Color.White),
             maxLines = 1,
             overflow = TextOverflow.Clip,
             softWrap = false,
@@ -290,7 +299,7 @@ private fun LabHeader(
                     fontSize = title.secondSize * keep,
                     lineHeight = title.secondSize * keep * 0.92f,
                     letterSpacing = (-0.04).em,
-                    color = if (title.secondDim) Color(0xFF8A8A8E) else Color.White,
+                    color = if (ThemeState.isCrimsonTheme) (if (title.secondDim) CrimsonDayMuted else CrimsonHeroRed) else (if (title.secondDim) Color(0xFF8A8A8E) else Color.White),
                     maxLines = 1,
                     overflow = TextOverflow.Clip,
                     softWrap = false,
@@ -309,7 +318,7 @@ private fun LabHeader(
                 fontFamily = FontFamily.Monospace,
                 fontSize = 10.sp,
                 letterSpacing = 0.06.em,
-                color = Color(0xFF8A8A8E),
+                color = if (ThemeState.isCrimsonTheme) CrimsonDayMuted else Color(0xFF8A8A8E),
                 maxLines = 2,
                 modifier = Modifier.widthIn(max = 220.dp),
             )
@@ -322,9 +331,9 @@ private fun LabHeader(
 private fun LabBadge(text: String) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(Color(0xFF2C2C2E))
-            .border(1.5.dp, Color(0xFFFFF59D), RoundedCornerShape(50))
+            .clip(themeCircleOrSquare())
+            .background(if (ThemeState.isCrimsonTheme) CrimsonGold else Color(0xFF2C2C2E))
+            .border(if (ThemeState.isCrimsonTheme) 2.dp else 1.5.dp, if (ThemeState.isCrimsonTheme) CrimsonDayInk else Color(0xFFFFF59D), themeCircleOrSquare())
             .padding(horizontal = 12.dp, vertical = 3.dp),
     ) {
         Text(
@@ -333,7 +342,7 @@ private fun LabBadge(text: String) {
             fontWeight = FontWeight.Medium,
             fontSize = 13.sp,
             letterSpacing = 0.08.em,
-            color = Color(0xFFFFD866),
+            color = if (ThemeState.isCrimsonTheme) CrimsonDayInk else Color(0xFFFFD866),
             maxLines = 1,
         )
     }
@@ -351,7 +360,7 @@ private fun TopScrim(scroll: ScrollState, headerHeight: Int, statusTop: Dp) {
                 val reach = headerHeight - (statusTop + 64.dp).toPx()
                 alpha = ((scroll.value - reach) / 48.dp.toPx()).coerceIn(0f, 1f)
             }
-            .background(Brush.verticalGradient(listOf(Color.Black, Color.Black.copy(alpha = 0.85f), Color.Transparent))),
+            .background(Brush.verticalGradient(if (ThemeState.isCrimsonTheme) listOf(CrimsonDayBg, CrimsonDayBg.copy(alpha = 0.92f), Color.Transparent) else listOf(Color.Black, Color.Black.copy(alpha = 0.85f), Color.Transparent))),
     )
 }
 
@@ -361,7 +370,7 @@ fun LabBackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .size(BackSize)
-            .clip(CircleShape)
+            .clip(themeCircleOrSquare())
             .background(Color(0xFF5E5E62))
             .clickable(onClick = onBack),
         contentAlignment = Alignment.Center,
@@ -383,7 +392,7 @@ private fun Modifier.dotGrid(): Modifier = drawWithCache {
         color = Color.White.copy(alpha = 0.06f)
         isAntiAlias = true
     }
-    Canvas(tile).drawCircle(Offset(step / 2f, step / 2f), 0.9.dp.toPx(), paint)
+    androidx.compose.ui.graphics.Canvas(tile).drawCircle(Offset(step / 2f, step / 2f), 0.9.dp.toPx(), paint)
     val brush = ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated))
     onDrawBehind { drawRect(brush) }
 }

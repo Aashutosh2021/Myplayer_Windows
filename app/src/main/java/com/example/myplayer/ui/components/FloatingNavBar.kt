@@ -52,12 +52,21 @@ fun FloatingNavBar(
     onNavigate: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isCrimson = ThemeState.isCrimsonTheme
+    val navBg = if (isCrimson) ThemeState.crimsonPalette.navBarBg else PureWhite
     Column(
         modifier = modifier
             .width(210.dp)
             .fillMaxHeight()
-            .shadow(elevation = 6.dp, spotColor = CharcoalPrimary.copy(alpha = 0.08f))
-            .background(PureWhite)
+            .then(
+                if (isCrimson) {
+                    Modifier.background(navBg)
+                } else {
+                    Modifier
+                        .shadow(elevation = 6.dp, spotColor = CharcoalPrimary.copy(alpha = 0.08f))
+                        .background(navBg)
+                }
+            )
             .padding(horizontal = 14.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.Top
     ) {

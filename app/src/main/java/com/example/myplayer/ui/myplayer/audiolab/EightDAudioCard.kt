@@ -1,5 +1,11 @@
 package com.example.myplayer.ui.myplayer.audiolab
 
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDayMuted
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.CrimsonGold
+import com.example.myplayer.ui.theme.CrimsonHeroRed
+import com.example.myplayer.ui.theme.ThemeState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +25,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
@@ -58,8 +65,8 @@ fun EightDAudioCard(
     val chipColors = FilterChipDefaults.filterChipColors(
         containerColor = LabColors.Chip,
         labelColor = LabColors.Primary,
-        selectedContainerColor = Color.White,
-        selectedLabelColor = Color.Black,
+        selectedContainerColor = if (ThemeState.isCrimsonTheme) CrimsonHeroRed else Color.White,
+        selectedLabelColor = if (ThemeState.isCrimsonTheme) Color.White else Color.Black,
     )
 
     LabCard {
@@ -124,7 +131,7 @@ fun EightDAudioCard(
                     enabled = true,
                     selected = chillSelected,
                     borderColor = LabColors.StageLine,
-                    selectedBorderColor = Color.White,
+                    selectedBorderColor = if (ThemeState.isCrimsonTheme) CrimsonDayInk else Color.White,
                 ),
             )
             val balancedSelected = matchesPreset(enabled, rotationSpeedHz, depth, reverbLevel, Balanced)
@@ -137,7 +144,7 @@ fun EightDAudioCard(
                     enabled = true,
                     selected = balancedSelected,
                     borderColor = LabColors.StageLine,
-                    selectedBorderColor = Color.White,
+                    selectedBorderColor = if (ThemeState.isCrimsonTheme) CrimsonDayInk else Color.White,
                 ),
             )
             val extremeSelected = matchesPreset(enabled, rotationSpeedHz, depth, reverbLevel, Extreme)
@@ -150,7 +157,7 @@ fun EightDAudioCard(
                     enabled = true,
                     selected = extremeSelected,
                     borderColor = LabColors.StageLine,
-                    selectedBorderColor = Color.White,
+                    selectedBorderColor = if (ThemeState.isCrimsonTheme) CrimsonDayInk else Color.White,
                 ),
             )
         }
@@ -262,20 +269,20 @@ fun OrbitIndicator(
             center.y + sin(radians) * orbitRadius,
         )
         drawLine(
-            color = Color.White.copy(alpha = if (enabled) 0.32f else 0.12f),
+            color = LabColors.Primary.copy(alpha = if (enabled) 0.45f else 0.18f),
             start = center,
             end = source,
             strokeWidth = 1.dp.toPx(),
         )
         drawCircle(
-            color = Color.White.copy(alpha = if (enabled) 1f else 0.35f),
+            color = (if (ThemeState.isCrimsonTheme) CrimsonHeroRed else Color.White).copy(alpha = if (enabled) 1f else 0.40f),
             radius = 5.dp.toPx(),
             center = source,
         )
 
         val headsetRadius = radius * 0.22f
         drawArc(
-            color = Color.White,
+            color = LabColors.Primary,
             startAngle = 200f,
             sweepAngle = 140f,
             useCenter = false,
@@ -284,12 +291,12 @@ fun OrbitIndicator(
             style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
         )
         drawRoundRect(
-            color = Color.White,
+            color = LabColors.Primary,
             topLeft = Offset(center.x - headsetRadius, center.y - 2.dp.toPx()),
             size = Size(5.dp.toPx(), 13.dp.toPx()),
         )
         drawRoundRect(
-            color = Color.White,
+            color = LabColors.Primary,
             topLeft = Offset(center.x + headsetRadius - 5.dp.toPx(), center.y - 2.dp.toPx()),
             size = Size(5.dp.toPx(), 13.dp.toPx()),
         )

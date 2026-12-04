@@ -230,7 +230,7 @@ fun main() {
                 ),
                 LocalDesktopShortcutState provides shortcutState
             ) {
-                MyPlayerTheme {
+                MyPlayerTheme(darkTheme = com.example.myplayer.ui.theme.ThemeState.effectiveDarkMode, uiTheme = com.example.myplayer.ui.theme.ThemeState.uiTheme) {
                     var showStartupSplash by remember { mutableStateOf(true) }
 
                     Box(modifier = Modifier.fillMaxSize()) {

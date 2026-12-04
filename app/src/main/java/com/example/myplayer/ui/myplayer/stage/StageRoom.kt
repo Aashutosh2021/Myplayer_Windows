@@ -1,5 +1,19 @@
 package com.example.myplayer.ui.myplayer.stage
 
+import androidx.compose.ui.graphics.RectangleShape
+import com.example.myplayer.ui.theme.CrimsonDayBg
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDayMuted
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.CrimsonDaySurfaceHigh
+import com.example.myplayer.ui.theme.CrimsonDaySurfaceLow
+import com.example.myplayer.ui.theme.CrimsonGold
+import com.example.myplayer.ui.theme.CrimsonHeroRed
+import com.example.myplayer.ui.theme.CrimsonRoyalBlue
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.brutalistShadow
+import com.example.myplayer.ui.theme.themeCircleOrSquare
+import com.example.myplayer.ui.theme.themeShape
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -62,7 +76,7 @@ import kotlin.math.sqrt
 /** Where a thing in the room is, in settings terms. */
 internal class StageSpot(val x: Float, val y: Float, val z: Float)
 
-// What the gestures need from the last frame drawn, kept out of compose state since only pointer events read it.
+// What the gestures need from the last frame drawn, kept out of compose state since only touches read it.
 private class LastFrame {
     var view: StageView? = null
 }
@@ -98,9 +112,9 @@ internal fun StageRoom(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clip(RoundedCornerShape(26.dp))
+            .clip(themeShape(26.dp))
             .background(LabColors.Stage)
-            .border(1.dp, LabColors.StageLine, RoundedCornerShape(26.dp))
+            .border(1.dp, LabColors.StageLine, themeShape(26.dp))
             .graphicsLayer(),
     ) {
         Canvas(
@@ -114,7 +128,7 @@ internal fun StageRoom(
                         val view = frame.view ?: return@awaitEachGesture
                         val hit = hitTest(view, stage.value, down.position, 28.dp.toPx())
                         if (hit != null) currentOnSelect(hit)
-                        // Two pointers lift whatever is picked, even when they land on empty room.
+                        // Two fingers lift whatever is picked, even when they land on empty room.
                         val lifted = hit ?: currentSelected
                         var dragging = false
                         var lifting = false
@@ -143,7 +157,7 @@ internal fun StageRoom(
                                 event.changes.forEach { it.consume() }
                                 continue
                             }
-                            // After a lift, the last pointer up shouldn't suddenly drag.
+                            // After a lift, the last finger up shouldn't suddenly drag.
                             if (lifting) {
                                 event.changes.forEach { it.consume() }
                                 continue
@@ -155,7 +169,7 @@ internal fun StageRoom(
                             if (hit != null && spot != null) {
                                 val now = view.onLevel(change.position, spot.y)
                                 if (now != null) {
-                                    // Keep the dot where the pointer took it, rather than jumping it under the cursor.
+                                    // Keep the dot where the finger took it, rather than jumping it under the fingertip.
                                     val offset = grab
                                         ?: (view.onLevel(down.position, spot.y)?.let { (spot.x - it.first) to (spot.z - it.second) } ?: (0f to 0f))
                                             .also { grab = it }
@@ -221,7 +235,7 @@ private fun RoomButton(icon: ImageVector, description: String, onClick: () -> Un
     Box(
         modifier = Modifier
             .size(34.dp)
-            .clip(CircleShape)
+            .clip(themeCircleOrSquare())
             .background(Color.White.copy(alpha = 0.08f))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -302,7 +316,7 @@ internal fun spotOf(settings: StageSettings, key: Int): StageSpot? =
     if (key == ListenerKey) settings.listener.let { StageSpot(it.x, it.y, it.z) }
     else settings.objects.firstOrNull { it.id == key }?.let { StageSpot(it.x, it.y, it.z) }
 
-// The nearest dot or head under the pointer, within reach.
+// The nearest dot or head under the finger, within reach.
 private fun hitTest(view: StageView, settings: StageSettings, point: Offset, reach: Float): Int? {
     var best: Int? = null
     var bestDistance = reach

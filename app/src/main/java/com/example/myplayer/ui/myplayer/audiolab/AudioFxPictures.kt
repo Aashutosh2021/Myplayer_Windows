@@ -2,6 +2,12 @@
 
 package com.example.myplayer.ui.myplayer.audiolab
 
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDayMuted
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.CrimsonGold
+import com.example.myplayer.ui.theme.CrimsonHeroRed
+import com.example.myplayer.ui.theme.ThemeState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -142,14 +148,14 @@ fun LoudnessPicture(
             val inHalf = (bottom - yIn) / 2f
             val outHalf = (bottom - yOut) / 2f
             drawRoundRect(
-                Color.White.copy(alpha = 0.12f),
+                LabColors.Primary.copy(alpha = 0.12f),
                 Offset(x, mid - inHalf),
                 Size(barW * 0.62f, inHalf * 2),
                 CornerRadius(barW * 0.3f),
             )
             val limited = on > 0.5f && outDb >= -0.6f
             drawRoundRect(
-                if (limited) Color.White else Color.White.copy(alpha = 0.72f),
+                if (limited) LabColors.Primary else LabColors.Primary.copy(alpha = 0.72f),
                 Offset(x, mid - outHalf),
                 Size(barW * 0.62f, outHalf * 2),
                 CornerRadius(barW * 0.3f),
@@ -160,14 +166,14 @@ fun LoudnessPicture(
         val mid = (top + bottom) / 2f
         val half = (bottom - ceiling) / 2f
         drawLine(
-            Color.White.copy(alpha = 0.3f * on + 0.08f),
+            LabColors.Primary.copy(alpha = 0.3f * on + 0.08f),
             Offset(10.dp.toPx(), mid - half),
             Offset(w - 10.dp.toPx(), mid - half),
             1.dp.toPx(),
             pathEffect = dash,
         )
         drawLine(
-            Color.White.copy(alpha = 0.3f * on + 0.08f),
+            LabColors.Primary.copy(alpha = 0.3f * on + 0.08f),
             Offset(10.dp.toPx(), mid + half),
             Offset(w - 10.dp.toPx(), mid + half),
             1.dp.toPx(),
@@ -178,7 +184,7 @@ fun LoudnessPicture(
         if (reduction > 0.01f) {
             val meterH = (bottom - top) * reduction
             drawRoundRect(
-                Color.White.copy(alpha = 0.85f),
+                LabColors.Primary.copy(alpha = 0.85f),
                 Offset(w - 7.dp.toPx(), top),
                 Size(3.dp.toPx(), meterH),
                 CornerRadius(2.dp.toPx()),
@@ -206,18 +212,18 @@ fun SpatialPicture(settings: SpatialSettings) {
         val pulse = clock.level.punch
 
         // head, nose up, ears
-        drawCircle(Color.White.copy(alpha = 0.9f), r, head, style = Stroke(1.6.dp.toPx()))
+        drawCircle(LabColors.Primary.copy(alpha = 0.9f), r, head, style = Stroke(1.6.dp.toPx()))
         drawPath(
             Path().apply {
                 moveTo(head.x - 4.dp.toPx(), head.y - r + 1.dp.toPx())
                 lineTo(head.x, head.y - r - 6.dp.toPx())
                 lineTo(head.x + 4.dp.toPx(), head.y - r + 1.dp.toPx())
             },
-            Color.White.copy(alpha = 0.9f),
+            LabColors.Primary.copy(alpha = 0.9f),
             style = Stroke(1.6.dp.toPx()),
         )
-        drawCircle(Color.White, 3.dp.toPx(), earL)
-        drawCircle(Color.White, 3.dp.toPx(), earR)
+        drawCircle(LabColors.Primary, 3.dp.toPx(), earL)
+        drawCircle(LabColors.Primary, 3.dp.toPx(), earR)
 
         // stereo as headphones play it: each side only in its own ear, inside the head
         val inside = 1f - on
@@ -314,7 +320,7 @@ fun AtmosPicture(enabled: Boolean, renderOnHeadphones: Boolean) {
         val rx = w * 0.36f
         val ry = h * 0.2f
         val dome = h * 0.56f
-        val line = Color.White.copy(alpha = 0.12f + 0.2f * on)
+        val line = LabColors.Primary.copy(alpha = 0.12f + 0.2f * on)
 
         // floor ring and dome
         drawOval(line, Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2), style = Stroke(1.dp.toPx()))
@@ -336,18 +342,18 @@ fun AtmosPicture(enabled: Boolean, renderOnHeadphones: Boolean) {
         bed.forEach { az ->
             val a = Math.toRadians(az.toDouble() - 90)
             val p = Offset(c.x + (cos(a) * rx).toFloat(), c.y + (sin(a) * ry).toFloat())
-            drawCircle(Color.White.copy(alpha = 0.25f + 0.45f * on), 2.6.dp.toPx(), p)
+            drawCircle(LabColors.Primary.copy(alpha = 0.25f + 0.45f * on), 2.6.dp.toPx(), p)
         }
         if (on > 0.01f) {
             listOf(-45f, 45f, -135f, 135f).forEach { az ->
                 val a = Math.toRadians(az.toDouble() - 90)
                 val p = Offset(c.x + (cos(a) * rx * 0.62f).toFloat(), c.y + (sin(a) * ry * 0.62f).toFloat() - dome * 0.72f)
-                drawCircle(Color.White.copy(alpha = 0.55f * on), 2.6.dp.toPx(), p)
+                drawCircle(LabColors.Primary.copy(alpha = 0.55f * on), 2.6.dp.toPx(), p)
             }
         }
 
         // the listener
-        drawCircle(Color.White.copy(alpha = 0.9f), 9.dp.toPx(), Offset(c.x, c.y - 4.dp.toPx()), style = Stroke(1.5.dp.toPx()))
+        drawCircle(LabColors.Primary.copy(alpha = 0.9f), 9.dp.toPx(), Offset(c.x, c.y - 4.dp.toPx()), style = Stroke(1.5.dp.toPx()))
 
         // objects: with atmos they fly around and above, without they flatten into stereo
         val colors = listOf(Color(0xFF6BBAF2), Color(0xFFF28BA8), Color(0xFF8FD98B))
@@ -403,18 +409,18 @@ fun SpeedPicture(speed: Float, preservePitch: Boolean, pitchSemitones: Float) {
         // the record
         drawCircle(Color(0xFF16161A), disc, c)
         for (g in 1..5) {
-            drawCircle(Color.White.copy(alpha = 0.06f), disc * (0.45f + g * 0.1f), c, style = Stroke(1.dp.toPx()))
+            drawCircle(LabColors.Primary.copy(alpha = 0.06f), disc * (0.45f + g * 0.1f), c, style = Stroke(1.dp.toPx()))
         }
         rotate(spin.angle, c) {
             drawArc(
-                Brush.sweepGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.22f), Color.Transparent), c),
+                Brush.sweepGradient(listOf(Color.Transparent, LabColors.Primary.copy(alpha = 0.22f), Color.Transparent), c),
                 startAngle = 0f,
                 sweepAngle = 70f,
                 useCenter = true,
                 topLeft = Offset(c.x - disc, c.y - disc),
                 size = Size(disc * 2, disc * 2),
             )
-            drawCircle(Color.White.copy(alpha = 0.9f), disc * 0.3f, c)
+            drawCircle(LabColors.Primary.copy(alpha = 0.9f), disc * 0.3f, c)
             drawCircle(Color.Black, disc * 0.06f, Offset(c.x, c.y - disc * 0.16f))
         }
         drawCircle(Color.Black, disc * 0.05f, c)
@@ -433,7 +439,7 @@ fun SpeedPicture(speed: Float, preservePitch: Boolean, pitchSemitones: Float) {
             if (x == left) path.moveTo(x, y) else path.lineTo(x, y)
             x += 2.dp.toPx()
         }
-        drawPath(path, Color.White.copy(alpha = 0.9f), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(path, LabColors.Primary.copy(alpha = 0.9f), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
     }
 }
 
@@ -466,7 +472,7 @@ fun VolumeCurvePicture(enabled: Boolean, exponent: Float, limit: Float, playerVo
 
         // linear, for comparison
         drawLine(
-            Color.White.copy(alpha = 0.16f),
+            LabColors.Primary.copy(alpha = 0.16f),
             Offset(plot.left, plot.bottom),
             Offset(plot.right, plot.top),
             1.dp.toPx(),
@@ -475,7 +481,7 @@ fun VolumeCurvePicture(enabled: Boolean, exponent: Float, limit: Float, playerVo
         if (animLimit < 0.999f) {
             val y = plot.bottom - animLimit * plot.height
             drawLine(
-                Color.White.copy(alpha = 0.3f),
+                LabColors.Primary.copy(alpha = 0.3f),
                 Offset(plot.left, y),
                 Offset(plot.right, y),
                 1.dp.toPx(),
@@ -493,16 +499,16 @@ fun VolumeCurvePicture(enabled: Boolean, exponent: Float, limit: Float, playerVo
         fill.close()
         drawPath(
             fill,
-            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.Transparent), plot.top, plot.bottom),
+            Brush.verticalGradient(listOf(LabColors.Primary.copy(alpha = 0.14f), Color.Transparent), plot.top, plot.bottom),
         )
-        drawPath(curve, Color.White, style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(curve, LabColors.Primary, style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round))
         // ten equal steps of the slider: see how small the quiet ones are
         for (i in 1..9) {
             val p = at(i / 10f)
-            drawLine(Color.White.copy(alpha = 0.25f), Offset(p.x, plot.bottom), Offset(p.x, p.y), 1.dp.toPx())
+            drawLine(LabColors.Primary.copy(alpha = 0.25f), Offset(p.x, plot.bottom), Offset(p.x, p.y), 1.dp.toPx())
         }
         val dot = at(position.coerceIn(0f, 1f))
-        drawCircle(Color.White.copy(alpha = 0.18f + 0.2f * clock.level.punch), 11.dp.toPx(), dot)
-        drawCircle(Color.White, 5.dp.toPx(), dot)
+        drawCircle(LabColors.Primary.copy(alpha = 0.18f + 0.2f * clock.level.punch), 11.dp.toPx(), dot)
+        drawCircle(LabColors.Primary, 5.dp.toPx(), dot)
     }
 }

@@ -84,15 +84,35 @@ object AppContainer {
         val settingsDataStore = SettingsDataStore(appContext)
         register(SettingsDataStore::class.java, settingsDataStore)
 
-        com.example.myplayer.ui.theme.ThemeManager.onThemeChanged = { isDark ->
+        com.example.myplayer.ui.theme.ThemeState.onThemeChanged = { isDark ->
             scope.launch {
                 settingsDataStore.setDarkMode(isDark)
             }
         }
+        com.example.myplayer.ui.theme.ThemeState.onUiThemeChanged = { nextTheme ->
+            scope.launch {
+                settingsDataStore.setUiThemeKey(nextTheme.key)
+            }
+        }
+        com.example.myplayer.ui.theme.ThemeState.onCrimsonPaletteChanged = { nextPalette ->
+            scope.launch {
+                settingsDataStore.setCrimsonPaletteSerialized(nextPalette.serialize())
+            }
+        }
         scope.launch {
+            val savedUiThemeKey = settingsDataStore.uiThemeKey.firstOrNull()
+            val resolvedTheme = com.example.myplayer.ui.theme.AppUiTheme.fromKey(savedUiThemeKey)
+            com.example.myplayer.ui.theme.ThemeState.uiTheme = resolvedTheme
+            val savedPaletteRaw = settingsDataStore.crimsonPaletteSerialized.firstOrNull()
+            if (!savedPaletteRaw.isNullOrBlank()) {
+                com.example.myplayer.ui.theme.ThemeState.crimsonPalette =
+                    com.example.myplayer.ui.theme.CrimsonCustomPalette.deserialize(savedPaletteRaw)
+            }
             val savedDark = settingsDataStore.isDarkMode.firstOrNull()
-            if (savedDark != null) {
-                com.example.myplayer.ui.theme.ThemeManager.isDarkMode = savedDark
+            if (resolvedTheme == com.example.myplayer.ui.theme.AppUiTheme.CRIMSON_POSTER) {
+                com.example.myplayer.ui.theme.ThemeState.isDarkMode = false
+            } else if (savedDark != null) {
+                com.example.myplayer.ui.theme.ThemeState.isDarkMode = savedDark
             }
         }
 

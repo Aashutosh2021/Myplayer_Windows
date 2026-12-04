@@ -3,6 +3,20 @@
 
 package com.example.myplayer.ui.myplayer.mixer
 
+import androidx.compose.ui.graphics.RectangleShape
+import com.example.myplayer.ui.theme.CrimsonDayBg
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDayMuted
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.CrimsonDaySurfaceHigh
+import com.example.myplayer.ui.theme.CrimsonDaySurfaceLow
+import com.example.myplayer.ui.theme.CrimsonGold
+import com.example.myplayer.ui.theme.CrimsonHeroRed
+import com.example.myplayer.ui.theme.CrimsonRoyalBlue
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.brutalistShadow
+import com.example.myplayer.ui.theme.themeCircleOrSquare
+import com.example.myplayer.ui.theme.themeShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -136,7 +150,7 @@ private fun BusStrip(
     val accent = busColor(bus)
     val label = busLabel(bus)
     val meterIndex = if (bus.isMaster) MixerNative.Master else bus.id
-    val shape = RoundedCornerShape(22.dp)
+    val shape = themeShape(22.dp)
     val fxCount = bus.slots.size
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -150,7 +164,7 @@ private fun BusStrip(
         Box(
             Modifier
                 .size(30.dp)
-                .clip(CircleShape)
+                .clip(themeCircleOrSquare())
                 .border(2.dp, accent, CircleShape)
                 .clickable(onClick = onOpen),
             contentAlignment = Alignment.Center,
@@ -178,7 +192,7 @@ private fun BusStrip(
         Box(
             Modifier
                 .height(24.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(themeShape(12.dp))
                 .background(if (fxCount > 0) accent.copy(alpha = 0.2f) else LabColors.Chip)
                 .clickable(onClick = onOpen)
                 .padding(horizontal = 10.dp),
@@ -365,7 +379,7 @@ private fun RoundToggle(text: String, description: String, on: Boolean, color: C
     Box(
         Modifier
             .size(30.dp)
-            .clip(CircleShape)
+            .clip(themeCircleOrSquare())
             .background(if (on) color else LabColors.Chip)
             .semantics {
                 contentDescription = description
@@ -389,7 +403,7 @@ private fun SongPill(on: Boolean, accent: Color, onClick: () -> Unit) {
     Box(
         Modifier
             .height(26.dp)
-            .clip(RoundedCornerShape(13.dp))
+            .clip(themeShape(13.dp))
             .background(if (on) accent.copy(alpha = 0.22f) else LabColors.Chip)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp),
@@ -422,8 +436,8 @@ private fun AddBusTile(stripWidth: Dp, onAdd: () -> Unit) {
         modifier = Modifier
             .width(stripWidth)
             .height(FaderHeight + 210.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .border(1.dp, LabColors.StageLine, RoundedCornerShape(22.dp))
+            .clip(themeShape(22.dp))
+            .border(1.dp, LabColors.StageLine, themeShape(22.dp))
             .clickable(onClick = onAdd),
     ) {
         Icon(Icons.Default.Add, contentDescription = "New channel", tint = LabColors.Primary, modifier = Modifier.size(26.dp))

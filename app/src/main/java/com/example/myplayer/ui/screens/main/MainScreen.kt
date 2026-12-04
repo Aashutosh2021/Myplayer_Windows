@@ -35,6 +35,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.myplayer.ui.myplayer.*
 import com.example.myplayer.ui.navigation.Screen
+import com.example.myplayer.ui.theme.DualUiTourPrefs
+import com.example.myplayer.ui.theme.DualUiInteractiveTourOverlay
 import com.example.myplayer.ui.screens.home.HomeViewModel
 import com.example.myplayer.ui.screens.downloads.DownloadsScreen
 import com.example.myplayer.ui.screens.home.HomeScreen
@@ -165,6 +167,7 @@ fun MainScreen(
     }
 
     val context = LocalContext.current
+    var showDualUiTour by remember { mutableStateOf(DualUiTourPrefs.shouldShow(context)) }
     val playbackError by viewModel.playbackError.collectAsStateWithLifecycle()
     LaunchedEffect(playbackError) {
         playbackError?.let {
@@ -602,6 +605,14 @@ fun MainScreen(
                         myplayerState = myplayerState
                     )
                 }
+            }
+            if (showDualUiTour) {
+                DualUiInteractiveTourOverlay(
+                    onComplete = {
+                        DualUiTourPrefs.markCompleted(context)
+                        showDualUiTour = false
+                    }
+                )
             }
         }
     }

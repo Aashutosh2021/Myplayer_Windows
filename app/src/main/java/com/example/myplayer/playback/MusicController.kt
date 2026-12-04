@@ -1733,6 +1733,65 @@ class MusicController @Inject constructor(
         }
     }
 
+    private fun resolveActiveQueueIndexForEditLocked(): Int {
+        val curId = currentSong.value?.let { it.videoId ?: it.id }
+            ?: currentOnlineSong.value?.videoId
+        if (!curId.isNullOrBlank()) {
+            val idx = _songQueue.indexOfFirst { it.id == curId || it.videoId == curId }
+            if (idx != -1) return idx
+        }
+        return currentQueueIndex.coerceIn(0, (_songQueue.size - 1).coerceAtLeast(0))
+    }
+
+    fun removeFromQueue(index: Int) {
+        synchronized(_songQueue) {
+            if (index !in _songQueue.indices) return
+            val activeIdx = resolveActiveQueueIndexForEditLocked()
+            if (index == activeIdx) return
+            _songQueue.removeAt(index)
+            if (index < currentQueueIndex) {
+                currentQueueIndex = (currentQueueIndex - 1).coerceAtLeast(0)
+            }
+            _playbackQueue.value = _songQueue.toList()
+        }
+    }
+
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        synchronized(_songQueue) {
+            if (fromIndex !in _songQueue.indices || toIndex !in _songQueue.indices || fromIndex == toIndex) return
+            val activeId = _songQueue.getOrNull(resolveActiveQueueIndexForEditLocked())?.let { it.videoId ?: it.id }
+            val moved = _songQueue.removeAt(fromIndex)
+            _songQueue.add(toIndex, moved)
+            val newActiveIdx = if (!activeId.isNullOrBlank()) {
+                _songQueue.indexOfFirst { it.id == activeId || it.videoId == activeId }
+            } else -1
+            currentQueueIndex = if (newActiveIdx != -1) {
+                newActiveIdx
+            } else {
+                when {
+                    currentQueueIndex == fromIndex -> toIndex
+                    fromIndex < currentQueueIndex && toIndex >= currentQueueIndex -> currentQueueIndex - 1
+                    fromIndex > currentQueueIndex && toIndex <= currentQueueIndex -> currentQueueIndex + 1
+                    else -> currentQueueIndex
+                }
+            }
+            _playbackQueue.value = _songQueue.toList()
+        }
+    }
+
+    fun playNextInQueue(index: Int) {
+        val targetIndex = synchronized(_songQueue) {
+            if (index !in _songQueue.indices) return
+            val activeIdx = resolveActiveQueueIndexForEditLocked()
+            if (index == activeIdx) return
+            val desired = if (index < activeIdx) activeIdx else (activeIdx + 1)
+            desired.coerceIn(0, _songQueue.lastIndex)
+        }
+        if (index != targetIndex) {
+            moveQueueItem(index, targetIndex)
+        }
+    }
+
     fun playQueueIndex(index: Int) {
         if (index in _songQueue.indices) {
             val target = _songQueue[index]

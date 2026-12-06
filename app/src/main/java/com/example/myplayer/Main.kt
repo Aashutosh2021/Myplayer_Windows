@@ -3,12 +3,16 @@ package com.example.myplayer
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,11 +36,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.example.myplayer.data.update.InAppUpdateManager
+import com.example.myplayer.data.update.PostUpdateResult
 import com.example.myplayer.data.update.UpdateChecker
 import com.example.myplayer.data.update.UpdateInfo
+import com.example.myplayer.data.update.WindowsInstallHelper
 import com.example.myplayer.di.AppContainer
 import com.example.myplayer.ui.components.WhatsNewDialog
 import com.example.myplayer.ui.components.WhatsNewRepository
@@ -47,15 +55,14 @@ import com.example.myplayer.ui.screens.main.FloatingMiniPlayerWindow
 import com.example.myplayer.ui.screens.main.LocalDesktopShortcutState
 import com.example.myplayer.ui.screens.main.MainScreen
 import com.example.myplayer.ui.theme.MyPlayerTheme
+import com.example.myplayer.ui.theme.themeShape
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.awt.Desktop
 import java.awt.Frame
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.awt.event.WindowStateListener
-import java.net.URI
 
 fun main() {
     System.setProperty("sun.java2d.uiScale.enabled", "true")
@@ -82,6 +89,18 @@ fun main() {
         var markWhatsNewSeen: (() -> Unit)? by remember { mutableStateOf(null) }
         var dismissUpdateDialog: (() -> Unit)? by remember { mutableStateOf(null) }
 
+        val performCleanExit: () -> Unit = {
+            try {
+                // FilmCraft-style on_exit hook: launch any scheduled pending silent update
+                AppContainer.get(InAppUpdateManager::class.java)?.runPendingUpdateIfScheduled()
+            } catch (_: Throwable) {}
+            try {
+                AppContainer.cleanup()
+            } catch (_: Throwable) {}
+            exitApplication()
+            kotlin.system.exitProcess(0)
+        }
+
         LaunchedEffect(mainWindowState.isMinimized) {
             isMainWindowMinimized = mainWindowState.isMinimized
             if (mainWindowState.isMinimized) {
@@ -90,13 +109,7 @@ fun main() {
         }
 
         Window(
-            onCloseRequest = {
-                try {
-                    AppContainer.cleanup()
-                } catch (_: Throwable) {}
-                exitApplication()
-                kotlin.system.exitProcess(0)
-            },
+            onCloseRequest = performCleanExit,
             title = "MyPlayer",
             icon = painterResource(R.drawable.app_icon_spark),
             state = mainWindowState,
@@ -219,6 +232,8 @@ fun main() {
             remember {
                 runCatching { bootstrapThread.join(1500L) }
                 AppContainer.initialize()
+                // Wire clean-exit hook into InAppUpdateManager for FilmCraft-style silent auto-relaunch
+                AppContainer.get(InAppUpdateManager::class.java)?.onRequestAppExit = performCleanExit
                 true
             }
 
@@ -232,6 +247,17 @@ fun main() {
             ) {
                 MyPlayerTheme(darkTheme = com.example.myplayer.ui.theme.ThemeState.effectiveDarkMode, uiTheme = com.example.myplayer.ui.theme.ThemeState.uiTheme) {
                     var showStartupSplash by remember { mutableStateOf(true) }
+                    var postUpdateBanner by remember { mutableStateOf<PostUpdateResult?>(null) }
+
+                    // FilmCraft-style startup status check: show confirmation if MyPlayer just auto-updated
+                    LaunchedEffect(Unit) {
+                        val lastResult = WindowsInstallHelper.consumeLastUpdateResult()
+                        if (lastResult != null) {
+                            postUpdateBanner = lastResult
+                            delay(7_000L)
+                            postUpdateBanner = null
+                        }
+                    }
 
                     Box(modifier = Modifier.fillMaxSize()) {
                         MainScreen(shortcutState = shortcutState)
@@ -281,15 +307,23 @@ fun main() {
                             )
                         }
 
-                        // Automatic Background Update Checker for Windows Desktop:
+                        // FilmCraft-style Automatic Background Update Checker + Auto-Download/Auto-Install:
                         LaunchedEffect(Unit) {
                             delay(4_000L)
                             while (isActive) {
                                 try {
                                     val updateChecker = AppContainer.get(UpdateChecker::class.java)
+                                    val inAppUpdater = AppContainer.get(InAppUpdateManager::class.java)
                                     val update = updateChecker?.checkForUpdate()
                                     if (update != null && updateChecker.shouldNotifyFor(update)) {
                                         availableUpdate = update
+                                        // Automatically download -> silently install -> reopen when auto-update is enabled
+                                        if (inAppUpdater != null && inAppUpdater.autoUpdateEnabled) {
+                                            inAppUpdater.startDownloadAndInstall(
+                                                update = update,
+                                                autoInstallOnFinish = inAppUpdater.autoInstallOnDownload
+                                            )
+                                        }
                                     }
                                 } catch (_: Throwable) {}
                                 delay(6 * 3600 * 1000L)
@@ -298,7 +332,7 @@ fun main() {
 
                         if (!showWhatsNew && remotePopup == null && availableUpdate != null) {
                             val update = availableUpdate!!
-                            val inAppUpdater = AppContainer.get(com.example.myplayer.data.update.InAppUpdateManager::class.java)
+                            val inAppUpdater = AppContainer.get(InAppUpdateManager::class.java)
                             if (inAppUpdater != null) {
                                 com.example.myplayer.ui.components.MyPlayerInAppUpdateDialog(
                                     updateInfo = update,
@@ -312,6 +346,60 @@ fun main() {
                                         availableUpdate = null
                                     }
                                 )
+                            }
+                        }
+
+                        // Post-Update Status Toast Banner (shown once right after automatic reopen)
+                        postUpdateBanner?.let { result ->
+                            Surface(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(18.dp)
+                                    .widthIn(max = 380.dp),
+                                shape = themeShape(14.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (result.succeeded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                ),
+                                shadowElevation = 14.dp
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (result.succeeded) Icons.Filled.CheckCircle else Icons.Filled.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = if (result.succeeded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (result.succeeded) "Updated to ${result.versionName}" else "Update Notice",
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp
+                                        )
+                                        Text(
+                                            text = result.message,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontSize = 11.5.sp
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { postUpdateBanner = null },
+                                        modifier = Modifier.size(26.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Close,
+                                            contentDescription = "Dismiss",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
 

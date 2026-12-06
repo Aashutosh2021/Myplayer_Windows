@@ -1,4 +1,9 @@
 package com.example.myplayer.ui.screens.downloads
+import com.example.myplayer.ui.theme.themeShape
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.brutalistShadow
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -153,7 +158,7 @@ fun DownloadsScreen(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(24.dp),
+                shape = themeShape(24.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = ClayPrimary,
                     unfocusedBorderColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -275,7 +280,7 @@ fun DownloadedSongItem(
             AsyncImage(
                 model = artworkRequest,
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
+                modifier = Modifier.fillMaxSize().clip(themeShape(10.dp)),
                 contentScale = ContentScale.Crop
             )
         }

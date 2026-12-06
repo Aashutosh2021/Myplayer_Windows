@@ -2,6 +2,11 @@
 // One channel's effects chain and channel settings, reused both as its own page and as the right pane on desktop/tablets.
 
 package com.example.myplayer.ui.myplayer.mixer
+import com.example.myplayer.ui.theme.themeShape
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.brutalistShadow
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -216,7 +221,7 @@ private fun ChannelEffectsChain(
     }
 
     if (slotIds.isEmpty()) {
-        val emptyShape = RoundedCornerShape(22.dp)
+        val emptyShape = themeShape(22.dp)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
@@ -298,7 +303,7 @@ private fun BusSettingsCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(themeShape(14.dp))
                     .clickable { expanded = !expanded }
                     .padding(horizontal = 6.dp, vertical = 6.dp),
             ) {

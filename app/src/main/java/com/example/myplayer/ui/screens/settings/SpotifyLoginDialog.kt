@@ -1,4 +1,9 @@
 package com.example.myplayer.ui.screens.settings
+import com.example.myplayer.ui.theme.themeShape
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.brutalistShadow
 
 // shortcut: no embedded browser on desktop; WebView auto-capture unavailable, user copies
 // sp_dc cookie; upgrade by adding JCEF site embedding
@@ -139,7 +144,7 @@ fun SpotifyLoginDialog(
             modifier = Modifier
                 .width(520.dp)
                 .padding(8.dp)
-                .clip(RoundedCornerShape(24.dp))
+                .clip(themeShape(24.dp))
                 .background(surfaceColor)
         ) {
             // Top Bar
@@ -203,7 +208,7 @@ fun SpotifyLoginDialog(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = themeShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -230,7 +235,7 @@ fun SpotifyLoginDialog(
                     Button(
                         onClick = { openLoginInBrowser() },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = themeShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = spotifyGreen)
                     ) {
                         Text("Open Browser & Sign In", fontWeight = FontWeight.Bold, color = Color.White)
@@ -279,7 +284,7 @@ fun SpotifyLoginDialog(
                                 }
                             },
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = themeShape(12.dp)
                         ) {
                             Text("Paste from Clipboard")
                         }
@@ -295,7 +300,7 @@ fun SpotifyLoginDialog(
                             enabled = cookieInput.isNotBlank() && statusText == null,
                             colors = ButtonDefaults.buttonColors(containerColor = spotifyGreen),
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = themeShape(12.dp)
                         ) {
                             Text("Connect", fontWeight = FontWeight.Bold, color = Color.White)
                         }
@@ -314,7 +319,7 @@ fun SpotifyLoginDialog(
 
                     loginError?.let { errMsg ->
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = themeShape(12.dp),
                             color = MaterialTheme.colorScheme.errorContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -351,7 +356,7 @@ fun SpotifyLoginDialog(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = themeShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -399,7 +404,7 @@ fun SpotifyLoginDialog(
                                 }
                             },
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = themeShape(12.dp)
                         ) {
                             Text("Paste from Clipboard")
                         }
@@ -415,7 +420,7 @@ fun SpotifyLoginDialog(
                             enabled = cookieInput.isNotBlank() && statusText == null,
                             colors = ButtonDefaults.buttonColors(containerColor = spotifyGreen),
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = themeShape(12.dp)
                         ) {
                             Text("Connect", fontWeight = FontWeight.Bold, color = Color.White)
                         }
@@ -436,7 +441,7 @@ fun SpotifyLoginDialog(
                     // because statusText resets to null on failure now).
                     loginError?.let { errMsg ->
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = themeShape(12.dp),
                             color = MaterialTheme.colorScheme.errorContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {

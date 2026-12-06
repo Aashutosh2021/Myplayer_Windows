@@ -1,5 +1,18 @@
 package com.example.myplayer.ui.screens.settings
 
+import androidx.compose.ui.graphics.RectangleShape
+import com.example.myplayer.ui.theme.CrimsonDayBg
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDayMuted
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.CrimsonDaySurfaceHigh
+import com.example.myplayer.ui.theme.CrimsonDaySurfaceLow
+import com.example.myplayer.ui.theme.CrimsonGold
+import com.example.myplayer.ui.theme.CrimsonHeroRed
+import com.example.myplayer.ui.theme.CrimsonRoyalBlue
+import com.example.myplayer.ui.theme.brutalistShadow
+import com.example.myplayer.ui.theme.themeCircleOrSquare
+import com.example.myplayer.ui.theme.themeShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -263,7 +276,7 @@ fun UserManualDialog(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .fillMaxHeight(0.92f),
-            shape = RoundedCornerShape(28.dp),
+            shape = themeShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant)
@@ -286,7 +299,7 @@ fun UserManualDialog(
                         Box(
                             modifier = Modifier
                                 .size(42.dp)
-                                .clip(CircleShape)
+                                .clip(themeCircleOrSquare())
                                 .background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
@@ -315,7 +328,7 @@ fun UserManualDialog(
                         onClick = onDismiss,
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(CircleShape)
+                            .clip(themeCircleOrSquare())
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                     ) {
                         Icon(
@@ -362,7 +375,7 @@ fun UserManualDialog(
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = themeShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
                         unfocusedBorderColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -392,7 +405,7 @@ fun UserManualDialog(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                                 labelColor = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
-                            shape = RoundedCornerShape(20.dp)
+                            shape = themeShape(20.dp)
                         )
                     }
                 }
@@ -437,7 +450,7 @@ private fun FeatureManualCard(
     onDismissParent: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = themeShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
         modifier = Modifier.fillMaxWidth()
@@ -451,7 +464,7 @@ private fun FeatureManualCard(
                 Box(
                     modifier = Modifier
                         .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(themeShape(12.dp))
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -481,7 +494,7 @@ private fun FeatureManualCard(
 
             // Navigation Path Badge
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = themeShape(10.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.surfaceVariant),
                 modifier = Modifier.fillMaxWidth()
@@ -552,7 +565,7 @@ private fun FeatureManualCard(
                             onDismissParent()
                             feature.onAction.invoke()
                         },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = themeShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary

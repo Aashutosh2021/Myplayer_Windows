@@ -85,6 +85,10 @@ import com.example.myplayer.ui.components.WhatsNewDialog
 import com.example.myplayer.ui.myplayer.*
 
 import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.brutalistShadow
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import androidx.compose.ui.graphics.RectangleShape
 import com.example.myplayer.ui.theme.UiThemePickerSection
 import com.example.myplayer.ui.theme.DualUiTourPrefs
 import com.example.myplayer.ui.theme.DualUiInteractiveTourOverlay
@@ -2103,29 +2107,18 @@ fun SettingsScreen(
 @Composable
 
 private fun MyPlayerSectionHeader(title: String) {
-
+    val isCrimson = ThemeState.isCrimsonTheme
     Text(
-
         text = title.uppercase(),
-
         style = MaterialTheme.typography.labelSmall.copy(
-
-            fontWeight = FontWeight.Bold,
-
-            letterSpacing = 1.2.sp
-
+            fontWeight = if (isCrimson) FontWeight.Black else FontWeight.Bold,
+            letterSpacing = if (isCrimson) 1.6.sp else 1.2.sp
         ),
-
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-
+        color = if (isCrimson) CrimsonDayInk else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
-
             .fillMaxWidth()
-
             .padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 6.dp)
-
     )
-
 }
 
 
@@ -2136,21 +2129,17 @@ private fun MyPlayerSettingsCard(
     border: BorderStroke? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-
+    val isCrimson = ThemeState.isCrimsonTheme
+    val resolvedShape = if (isCrimson) RectangleShape else RoundedCornerShape(24.dp)
+    val resolvedBorder = border ?: if (isCrimson) BorderStroke(2.dp, CrimsonDayInk) else null
     Surface(
-
-        shape = RoundedCornerShape(24.dp),
-
-        color = MaterialTheme.colorScheme.surface,
-
-        border = border,
-
+        shape = resolvedShape,
+        color = if (isCrimson) CrimsonDaySurface else MaterialTheme.colorScheme.surface,
+        border = resolvedBorder,
         modifier = Modifier
-
             .fillMaxWidth()
-
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-
+            .padding(horizontal = 16.dp, vertical = if (isCrimson) 6.dp else 4.dp)
+            .then(if (isCrimson) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
     ) {
 
         Column(content = content)

@@ -1,4 +1,9 @@
 package com.example.myplayer.ui.screens.settings
+import com.example.myplayer.ui.theme.themeShape
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.brutalistShadow
 
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -167,7 +172,7 @@ fun YouTubeLoginDialog(
             modifier = Modifier
                 .width(540.dp)
                 .padding(8.dp)
-                .clip(RoundedCornerShape(24.dp))
+                .clip(themeShape(24.dp))
                 .background(surfaceColor)
         ) {
             // Top Bar
@@ -240,7 +245,7 @@ fun YouTubeLoginDialog(
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = themeShape(14.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -266,7 +271,7 @@ fun YouTubeLoginDialog(
                         Button(
                             onClick = { openLoginInBrowser() },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = themeShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = ytRed)
                         ) {
                             Text("Open YouTube Music in Browser", fontWeight = FontWeight.Bold, color = Color.White)
@@ -313,7 +318,7 @@ fun YouTubeLoginDialog(
                                     }
                                 },
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = themeShape(12.dp)
                             ) {
                                 Text("Paste from Clipboard")
                             }
@@ -329,7 +334,7 @@ fun YouTubeLoginDialog(
                                 enabled = cookieInput.isNotBlank() && statusText == null,
                                 colors = ButtonDefaults.buttonColors(containerColor = ytRed),
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = themeShape(12.dp)
                             ) {
                                 Text("Connect", fontWeight = FontWeight.Bold, color = Color.White)
                             }
@@ -348,7 +353,7 @@ fun YouTubeLoginDialog(
 
                         loginError?.let { errMsg ->
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = themeShape(12.dp),
                                 color = MaterialTheme.colorScheme.errorContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -386,7 +391,7 @@ fun YouTubeLoginDialog(
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = themeShape(14.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -433,7 +438,7 @@ fun YouTubeLoginDialog(
                                     }
                                 },
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = themeShape(12.dp)
                             ) {
                                 Text("Paste Link")
                             }
@@ -447,7 +452,7 @@ fun YouTubeLoginDialog(
                                 enabled = playlistUrlInput.isNotBlank() && statusText == null,
                                 colors = ButtonDefaults.buttonColors(containerColor = ytRed),
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = themeShape(12.dp)
                             ) {
                                 Text("Import Playlist", fontWeight = FontWeight.Bold, color = Color.White)
                             }
@@ -466,7 +471,7 @@ fun YouTubeLoginDialog(
 
                         loginError?.let { errMsg ->
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = themeShape(12.dp),
                                 color = MaterialTheme.colorScheme.errorContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -497,7 +502,7 @@ fun YouTubeLoginDialog(
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = themeShape(14.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -575,7 +580,7 @@ fun YouTubeLoginDialog(
                                     }
                                 },
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = themeShape(12.dp)
                             ) {
                                 Text("Paste from Clipboard")
                             }
@@ -591,7 +596,7 @@ fun YouTubeLoginDialog(
                                 enabled = cookieInput.isNotBlank() && statusText == null,
                                 colors = ButtonDefaults.buttonColors(containerColor = ytRed),
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = themeShape(12.dp)
                             ) {
                                 Text("Connect", fontWeight = FontWeight.Bold, color = Color.White)
                             }
@@ -610,7 +615,7 @@ fun YouTubeLoginDialog(
 
                         loginError?.let { errMsg ->
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = themeShape(12.dp),
                                 color = MaterialTheme.colorScheme.errorContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {

@@ -50,29 +50,24 @@ object WhatsNewRepository {
 
     fun getCurrentFeatures(): List<WhatsNewFeature> = listOf(
         WhatsNewFeature(
-            icon = Icons.Filled.QueueMusic,
-            title = "Pro DJ AutoMix & Mix It Studio",
-            description = "Beat-matched BPM, Camelot harmonic key lock, vocal-gap cues, and per-pair Mix It playlist transitions with custom fade curves and DJ FX."
-        ),
-        WhatsNewFeature(
-            icon = Icons.Filled.GraphicEq,
-            title = "DSD / AIFF & Bit-Perfect Direct Output",
-            description = "Native DSF/DFF & AIFF header inspection, sample-rate-matched JavaSound SourceDataLine output in Bit-Perfect mode, and live Signal Path details."
+            icon = Icons.Filled.Palette,
+            title = "New UI Option — Crimson UI & Color Studio",
+            description = "Switch live between Original UI (Light & Dark) and the Neo-Brutalist Crimson Poster UI in Settings → Appearance, with Color Studio customization and Floating Mini-Player pop-out."
         ),
         WhatsNewFeature(
             icon = Icons.Filled.Headphones,
-            title = "Unified 8D / 16D Spatial Orbit & 3D Sims",
-            description = "Combined 8D/16D Spatial & 3-Band Imager card with Reset, quick presets, EQ shortcut, and live desktop audio output refresh in 3D Sims."
+            title = "Bug Fix — Spatial 360°, DualBud & DSP Pipeline",
+            description = "Upgraded Multiband 8D/16D Spatial Orbit & 3D Sims with clean DSP state resets, DualBud audio routing fixes, and smoother Pro DJ AutoMix transitions."
         ),
         WhatsNewFeature(
-            icon = Icons.Filled.History,
-            title = "Search History & Settings Song History",
-            description = "Search focuses on your recent queries with Clear All, while your 15-day played songs live inside Settings → Listening history & Replay → Song History."
+            icon = Icons.Filled.FolderOpen,
+            title = "Bug Fix — Local Media Scan, Proxy & Lyrics",
+            description = "Fixed Windows MediaScanner indexing, chunk proxy streaming & offline playback reliability, LRCLIB synced lyrics matching, and playlist/search persistence."
         ),
         WhatsNewFeature(
-            icon = Icons.Filled.NotificationsActive,
-            title = "Reliable Notifications & HTTP 429 Fix",
-            description = "Cached ETag polling and persistent 429 backoff prevent rate-limit storms while keeping desktop notifications responsive."
+            icon = Icons.Filled.BugReport,
+            title = "Bug Fix — Installer, Updater & UI Polish",
+            description = "Fixed Windows MSI/EXE installer launch actions, in-app update install flow, and scroll/layout polish across Settings, SyncPlay, Downloads, and Now Playing."
         )
     )
 }

@@ -2,6 +2,11 @@
 // The EEL2 script editor: line numbers, syntax check, export and apply on a dark scaffold.
 
 package com.example.myplayer.ui.myplayer.mixer
+import com.example.myplayer.ui.theme.themeShape
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.brutalistShadow
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -203,7 +208,7 @@ private fun CodeEditor(text: String, minHeight: Dp, onChange: (String) -> Unit) 
         Modifier
             .fillMaxWidth()
             .heightIn(min = minHeight)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(themeShape(16.dp))
             .background(LabColors.Stage)
             .padding(vertical = 12.dp),
     ) {

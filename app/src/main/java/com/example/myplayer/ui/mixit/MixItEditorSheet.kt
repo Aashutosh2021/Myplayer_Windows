@@ -1,4 +1,9 @@
 package com.example.myplayer.ui.mixit
+import com.example.myplayer.ui.theme.themeShape
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.brutalistShadow
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -56,7 +61,7 @@ fun MixItActiveBanner(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = themeShape(14.dp),
         color = MixGold.copy(alpha = 0.12f),
         border = BorderStroke(1.dp, MixGold.copy(alpha = 0.35f)),
         modifier = modifier
@@ -274,7 +279,7 @@ fun MixItEditorSheet(
                 Button(
                     onClick = { onSave(draft.copy(updatedAt = System.currentTimeMillis())); onDismiss() },
                     colors = ButtonDefaults.buttonColors(containerColor = MixGold, contentColor = Color.Black),
-                    shape = RoundedCornerShape(20.dp)
+                    shape = themeShape(20.dp)
                 ) {
                     Text("Save", fontWeight = FontWeight.Bold)
                 }
@@ -299,7 +304,7 @@ fun MixItEditorSheet(
 
             // Cue Points & Transition Length Sliders
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = themeShape(14.dp),
                 color = DeckBg,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -394,7 +399,7 @@ fun MixItEditorSheet(
                 }
 
                 1 -> {
-                    Surface(shape = RoundedCornerShape(14.dp), color = DeckBg, modifier = Modifier.fillMaxWidth()) {
+                    Surface(shape = themeShape(14.dp), color = DeckBg, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Bass Swap at ${(draft.swapFrac * 100).roundToInt()}%", modifier = Modifier.weight(1f), fontSize = 13.sp)
@@ -422,7 +427,7 @@ fun MixItEditorSheet(
 
                 2 -> {
                     val tempoMatch = MixItPlanner.describeTempoMatch(outAnalysis, inAnalysis, MixItBeatMatchMode.fromName(draft.beatMatchMode))
-                    Surface(shape = RoundedCornerShape(14.dp), color = DeckBg, modifier = Modifier.fillMaxWidth()) {
+                    Surface(shape = themeShape(14.dp), color = DeckBg, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(tempoMatch.detail, fontSize = 12.sp, color = MixCyan)
                             MixItBeatMatchMode.entries.forEach { mode ->
@@ -430,7 +435,7 @@ fun MixItEditorSheet(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(themeShape(10.dp))
                                         .clickable { draft = draft.copy(beatMatchMode = mode.name) }
                                         .padding(vertical = 6.dp, horizontal = 4.dp)
                                 ) {
@@ -473,7 +478,7 @@ private fun MixItWaveformCanvas(
         modifier = Modifier
             .fillMaxWidth()
             .height(148.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(themeShape(16.dp))
             .background(DeckBg)
     ) {
         Canvas(modifier = Modifier.fillMaxSize().padding(10.dp)) {

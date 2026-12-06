@@ -7,11 +7,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -20,6 +18,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,17 +42,13 @@ import com.example.myplayer.data.update.InAppDownloadState
 import com.example.myplayer.data.update.InAppUpdateManager
 import com.example.myplayer.data.update.UpdateChecker
 import com.example.myplayer.data.update.UpdateInfo
+import com.example.myplayer.ui.theme.themeShape
 import java.awt.Desktop
 import java.net.URI
 
-private val SheetBg = Color(0xFF121318)
-private val CardBg = Color(0xFF1C1E26)
-private val CardBorder = Color(0xFF2B2E3B)
-private val AccentGreen = Color(0xFF9CF58A)
-private val AccentBlue = Color(0xFF5E9EFF)
-
 /**
- * Desktop-optimized In-App Update Dialog for MyPlayer Windows.
+ * Desktop-optimized In-App Auto-Update Dialog for MyPlayer Windows
+ * (FilmCraft-style automatic download, silent in-place install, install-on-exit, and auto-reopen).
  */
 @Composable
 fun MyPlayerInAppUpdateDialog(
@@ -62,22 +58,37 @@ fun MyPlayerInAppUpdateDialog(
     onSnooze24h: () -> Unit
 ) {
     val downloadState by inAppUpdateManager.downloadState.collectAsStateWithLifecycle()
+    var autoUpdateEnabled by remember { mutableStateOf(inAppUpdateManager.autoUpdateEnabled) }
+
+    val colorScheme = MaterialTheme.colorScheme
+    val sheetBg = colorScheme.surface
+    val cardBg = colorScheme.surfaceVariant
+    val cardBorder = colorScheme.outlineVariant
+    val onSurface = colorScheme.onSurface
+    val onSurfaceMuted = colorScheme.onSurfaceVariant
+    val accentPrimary = colorScheme.primary
+    val onAccentPrimary = colorScheme.onPrimary
+    val accentSecondary = colorScheme.secondary
 
     LaunchedEffect(updateInfo.tagName) {
         inAppUpdateManager.syncExistingDownloadState(updateInfo)
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (downloadState !is InAppDownloadState.Installing) {
+                onDismiss()
+            }
+        },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
             modifier = Modifier
-                .widthIn(min = 440.dp, max = 560.dp)
+                .widthIn(min = 460.dp, max = 580.dp)
                 .wrapContentHeight()
-                .clip(RoundedCornerShape(24.dp))
-                .border(1.dp, CardBorder, RoundedCornerShape(24.dp)),
-            color = SheetBg,
+                .clip(themeShape(24.dp))
+                .border(1.dp, cardBorder, themeShape(24.dp)),
+            color = sheetBg,
             tonalElevation = 12.dp,
             shadowElevation = 28.dp
         ) {
@@ -98,14 +109,14 @@ fun MyPlayerInAppUpdateDialog(
                         Box(
                             modifier = Modifier
                                 .size(42.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(AccentGreen.copy(alpha = 0.14f)),
+                                .clip(themeShape(12.dp))
+                                .background(accentPrimary.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.SystemUpdate,
                                 contentDescription = null,
-                                tint = AccentGreen,
+                                tint = accentPrimary,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -114,18 +125,22 @@ fun MyPlayerInAppUpdateDialog(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = "Update Available",
-                                    color = Color.White,
+                                    color = onSurface,
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Surface(
-                                    color = if (updateInfo.isPreRelease) Color(0xFFFFB74D).copy(alpha = 0.2f) else AccentGreen.copy(alpha = 0.18f),
-                                    shape = RoundedCornerShape(6.dp)
+                                    color = if (updateInfo.isPreRelease) {
+                                        Color(0xFFFFB74D).copy(alpha = 0.22f)
+                                    } else {
+                                        accentPrimary.copy(alpha = 0.18f)
+                                    },
+                                    shape = themeShape(6.dp)
                                 ) {
                                     Text(
                                         text = if (updateInfo.isPreRelease) "BETA" else "STABLE",
-                                        color = if (updateInfo.isPreRelease) Color(0xFFFFB74D) else AccentGreen,
+                                        color = if (updateInfo.isPreRelease) Color(0xFFFFB74D) else accentPrimary,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
@@ -134,15 +149,17 @@ fun MyPlayerInAppUpdateDialog(
                             }
                             Text(
                                 text = "v${BuildConfig.VERSION_NAME}  →  ${updateInfo.versionName}",
-                                color = Color.White.copy(alpha = 0.65f),
+                                color = onSurfaceMuted,
                                 fontSize = 13.sp,
                                 fontFamily = FontFamily.Monospace
                             )
                         }
                     }
 
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White.copy(alpha = 0.7f))
+                    if (downloadState !is InAppDownloadState.Installing) {
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Filled.Close, contentDescription = "Close", tint = onSurfaceMuted)
+                        }
                     }
                 }
 
@@ -150,9 +167,9 @@ fun MyPlayerInAppUpdateDialog(
 
                 // Package Info Card
                 Surface(
-                    color = CardBg,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, CardBorder),
+                    color = cardBg,
+                    shape = themeShape(16.dp),
+                    border = BorderStroke(1.dp, cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -164,21 +181,21 @@ fun MyPlayerInAppUpdateDialog(
                             contentDescription = "MyPlayer",
                             modifier = Modifier
                                 .size(44.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(themeShape(10.dp))
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = updateInfo.apkName ?: "MyPlayer-${updateInfo.tagName}.msi",
-                                color = Color.White,
+                                color = onSurface,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Windows x64 • ${InAppUpdateManager.formatBytes(updateInfo.apkSizeBytes)}",
-                                color = Color.White.copy(alpha = 0.6f),
+                                text = "Windows x64 • ${InAppUpdateManager.formatBytes(updateInfo.apkSizeBytes)} • Silent Auto-Install",
+                                color = onSurfaceMuted,
                                 fontSize = 12.sp
                             )
                         }
@@ -188,22 +205,22 @@ fun MyPlayerInAppUpdateDialog(
                 if (updateInfo.releaseNotes.isNotBlank()) {
                     Spacer(Modifier.height(14.dp))
                     Surface(
-                        color = CardBg,
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, CardBorder),
+                        color = cardBg,
+                        shape = themeShape(16.dp),
+                        border = BorderStroke(1.dp, cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(
                                 text = "What's Changed",
-                                color = AccentBlue,
+                                color = accentSecondary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 text = updateInfo.releaseNotes.take(650),
-                                color = Color.White.copy(alpha = 0.85f),
+                                color = onSurface.copy(alpha = 0.88f),
                                 fontSize = 12.5.sp,
                                 lineHeight = 18.sp
                             )
@@ -211,9 +228,9 @@ fun MyPlayerInAppUpdateDialog(
                     }
                 }
 
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(16.dp))
 
-                // Primary Animated Action Button
+                // Primary Animated Action Area
                 when (val state = downloadState) {
                     is InAppDownloadState.Downloading -> {
                         val animProgress by animateFloatAsState(
@@ -227,15 +244,15 @@ fun MyPlayerInAppUpdateDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(CardBg)
-                                    .border(1.dp, AccentGreen.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                                    .clip(themeShape(14.dp))
+                                    .background(cardBg)
+                                    .border(1.dp, accentPrimary.copy(alpha = 0.45f), themeShape(14.dp))
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxHeight()
                                         .fillMaxWidth(animProgress)
-                                        .background(AccentGreen.copy(alpha = 0.25f))
+                                        .background(accentPrimary.copy(alpha = 0.25f))
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -243,14 +260,14 @@ fun MyPlayerInAppUpdateDialog(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "Downloading… $pct%",
-                                        color = AccentGreen,
+                                        text = "Downloading update… $pct%",
+                                        color = accentPrimary,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp
                                     )
                                     Text(
                                         text = "${InAppUpdateManager.formatBytes(state.downloadedBytes)} / ${InAppUpdateManager.formatBytes(state.totalBytes)}",
-                                        color = Color.White.copy(alpha = 0.75f),
+                                        color = onSurfaceMuted,
                                         fontSize = 12.sp
                                     )
                                 }
@@ -259,74 +276,250 @@ fun MyPlayerInAppUpdateDialog(
                             LinearProgressIndicator(
                                 progress = { animProgress },
                                 modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
-                                color = AccentGreen,
-                                trackColor = CardBorder
+                                color = accentPrimary,
+                                trackColor = cardBorder
                             )
-                            Spacer(Modifier.height(8.dp))
-                            TextButton(
-                                onClick = { inAppUpdateManager.cancelDownload() },
-                                modifier = Modifier.align(Alignment.End)
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Cancel Download", color = Color(0xFFFF8A80))
+                                Text(
+                                    text = "Will auto-install & reopen when ready",
+                                    color = onSurfaceMuted,
+                                    fontSize = 11.5.sp
+                                )
+                                TextButton(onClick = { inAppUpdateManager.cancelDownload() }) {
+                                    Text("Cancel", color = colorScheme.error)
+                                }
                             }
+                        }
+                    }
+
+                    is InAppDownloadState.Installing -> {
+                        Surface(
+                            color = accentPrimary.copy(alpha = 0.14f),
+                            shape = themeShape(14.dp),
+                            border = BorderStroke(1.dp, accentPrimary.copy(alpha = 0.4f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 2.5.dp,
+                                    color = accentPrimary
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "Installing ${state.versionName} automatically…",
+                                        color = onSurface,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp
+                                    )
+                                    Text(
+                                        text = state.message,
+                                        color = onSurfaceMuted,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    is InAppDownloadState.ScheduledOnExit -> {
+                        Surface(
+                            color = accentPrimary.copy(alpha = 0.14f),
+                            shape = themeShape(14.dp),
+                            border = BorderStroke(1.dp, accentPrimary.copy(alpha = 0.4f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Filled.Schedule,
+                                    contentDescription = null,
+                                    tint = accentPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Scheduled for Exit",
+                                        color = onSurface,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.5.sp
+                                    )
+                                    Text(
+                                        text = "${state.versionName} will install silently as soon as you close MyPlayer.",
+                                        color = onSurfaceMuted,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = {
+                                inAppUpdateManager.installSilentlyAndRelaunch(
+                                    installerFile = state.installerFile,
+                                    versionName = state.versionName,
+                                    relaunchAfterInstall = true
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            shape = themeShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = accentPrimary,
+                                contentColor = onAccentPrimary
+                            )
+                        ) {
+                            Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Install & Reopen Now Instead", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
                     }
 
                     is InAppDownloadState.ReadyToInstall -> {
                         Button(
-                            onClick = { inAppUpdateManager.launchInstaller(state.installerFile, state.versionName) },
+                            onClick = {
+                                inAppUpdateManager.installSilentlyAndRelaunch(
+                                    installerFile = state.installerFile,
+                                    versionName = state.versionName,
+                                    relaunchAfterInstall = true
+                                )
+                            },
                             modifier = Modifier.fillMaxWidth().height(48.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color(0xFF0A140A))
+                            shape = themeShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = accentPrimary,
+                                contentColor = onAccentPrimary
+                            )
                         ) {
-                            Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Launch Installer Now", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("Auto-Install & Reopen MyPlayer", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    inAppUpdateManager.schedulePendingUpdateOnExit(
+                                        installerFile = state.installerFile,
+                                        versionName = state.versionName
+                                    )
+                                },
+                                modifier = Modifier.weight(1f).height(40.dp),
+                                shape = themeShape(12.dp),
+                                border = BorderStroke(1.dp, cardBorder)
+                            ) {
+                                Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(16.dp), tint = onSurface)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Install on Exit", color = onSurface, fontSize = 12.5.sp)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    inAppUpdateManager.launchInteractiveInstaller(
+                                        installerFile = state.installerFile,
+                                        versionName = state.versionName
+                                    )
+                                },
+                                modifier = Modifier.weight(1f).height(40.dp),
+                                shape = themeShape(12.dp),
+                                border = BorderStroke(1.dp, cardBorder)
+                            ) {
+                                Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp), tint = onSurfaceMuted)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Manual Setup", color = onSurfaceMuted, fontSize = 12.5.sp)
+                            }
                         }
                     }
 
                     is InAppDownloadState.Error -> {
                         Surface(
-                            color = Color(0xFFFF5252).copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(12.dp),
+                            color = colorScheme.errorContainer.copy(alpha = 0.4f),
+                            shape = themeShape(12.dp),
                             modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
                         ) {
                             Row(
                                 modifier = Modifier.padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Filled.ErrorOutline, contentDescription = null, tint = Color(0xFFFF8A80), modifier = Modifier.size(18.dp))
+                                Icon(
+                                    Icons.Filled.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = colorScheme.error,
+                                    modifier = Modifier.size(18.dp)
+                                )
                                 Spacer(Modifier.width(8.dp))
-                                Text(state.message, color = Color(0xFFFFCDD2), fontSize = 12.sp)
+                                Text(state.message, color = onSurface, fontSize = 12.sp)
                             }
                         }
                         Button(
-                            onClick = { inAppUpdateManager.startDownloadAndInstall(updateInfo) },
+                            onClick = { inAppUpdateManager.startDownloadAndInstall(updateInfo, autoInstallOnFinish = true) },
                             modifier = Modifier.fillMaxWidth().height(48.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color(0xFF0A140A))
+                            shape = themeShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = accentPrimary,
+                                contentColor = onAccentPrimary
+                            )
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Retry Download", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("Retry Auto-Update", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
                     }
 
                     is InAppDownloadState.Idle -> {
                         Button(
-                            onClick = { inAppUpdateManager.startDownloadAndInstall(updateInfo) },
+                            onClick = { inAppUpdateManager.startDownloadAndInstall(updateInfo, autoInstallOnFinish = true) },
                             modifier = Modifier.fillMaxWidth().height(48.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color(0xFF0A140A))
+                            shape = themeShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = accentPrimary,
+                                contentColor = onAccentPrimary
+                            )
                         ) {
                             Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Download & Install Inside App", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("Download, Auto-Install & Reopen", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
                     }
                 }
 
                 Spacer(Modifier.height(12.dp))
+
+                // Auto-Update preference toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Auto-download & install future updates",
+                        color = onSurfaceMuted,
+                        fontSize = 12.sp
+                    )
+                    Switch(
+                        checked = autoUpdateEnabled,
+                        onCheckedChange = { enabled ->
+                            autoUpdateEnabled = enabled
+                            inAppUpdateManager.autoUpdateEnabled = enabled
+                            inAppUpdateManager.autoInstallOnDownload = enabled
+                        }
+                    )
+                }
+
+                Spacer(Modifier.height(4.dp))
 
                 // Secondary Actions: Website & 24h Snooze
                 Row(
@@ -343,13 +536,15 @@ fun MyPlayerInAppUpdateDialog(
                             }
                         }
                     ) {
-                        Icon(Icons.Filled.OpenInNew, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.OpenInNew, contentDescription = null, tint = accentSecondary, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Open Website", color = AccentBlue, fontSize = 13.sp)
+                        Text("Open Website", color = accentSecondary, fontSize = 13.sp)
                     }
 
-                    TextButton(onClick = onSnooze24h) {
-                        Text("Remind in 24h", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+                    if (downloadState !is InAppDownloadState.Installing) {
+                        TextButton(onClick = onSnooze24h) {
+                            Text("Remind in 24h", color = onSurfaceMuted, fontSize = 13.sp)
+                        }
                     }
                 }
             }

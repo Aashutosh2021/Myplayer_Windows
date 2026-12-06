@@ -8,7 +8,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
@@ -60,7 +64,16 @@ fun FloatingNavBar(
             .fillMaxHeight()
             .then(
                 if (isCrimson) {
-                    Modifier.background(navBg)
+                    Modifier
+                        .background(navBg)
+                        .drawBehind {
+                            drawLine(
+                                color = CrimsonDayInk,
+                                start = Offset(size.width - 1.dp.toPx(), 0f),
+                                end = Offset(size.width - 1.dp.toPx(), size.height),
+                                strokeWidth = 2.dp.toPx()
+                            )
+                        }
                 } else {
                     Modifier
                         .shadow(elevation = 6.dp, spotColor = CharcoalPrimary.copy(alpha = 0.08f))
@@ -99,13 +112,23 @@ fun FloatingNavBar(
                 (item.route == Screen.Library.route && currentRoute?.startsWith("playlist_detail") == true)
             val itemInteraction = remember { MutableInteractionSource() }
             val isHovered by itemInteraction.collectIsHoveredAsState()
+            val crimsonActiveBg = ThemeState.crimsonPalette.navBarActive
+            val navInk = if (isCrimson) contrastInkFor(navBg) else CharcoalPrimary
             val tint by animateColorAsState(
-                targetValue = if (isSelected || isHovered) CharcoalPrimary else SilverMuted,
+                targetValue = when {
+                    isCrimson && isSelected -> contrastInkFor(crimsonActiveBg)
+                    isCrimson -> navInk.copy(alpha = if (isHovered) 1f else 0.78f)
+                    isSelected || isHovered -> CharcoalPrimary
+                    else -> SilverMuted
+                },
                 animationSpec = tween(180),
                 label = "navTint_${item.route}"
             )
             val bg by animateColorAsState(
                 targetValue = when {
+                    isCrimson && isSelected -> crimsonActiveBg
+                    isCrimson && isHovered -> navInk.copy(alpha = 0.08f)
+                    isCrimson -> Color.Transparent
                     isSelected -> CloudBlueBackground
                     isHovered -> CloudBlueBackground.copy(alpha = 0.55f)
                     else -> Color.Transparent
@@ -113,13 +136,22 @@ fun FloatingNavBar(
                 animationSpec = tween(140),
                 label = "navBg_${item.route}"
             )
+            val itemShape = if (isCrimson) RectangleShape else RoundedCornerShape(12.dp)
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 3.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .padding(vertical = if (isCrimson) 4.dp else 3.dp)
+                    .then(
+                        if (isCrimson && isSelected) Modifier.brutalistShadow(offsetX = 3.dp, offsetY = 3.dp)
+                        else Modifier
+                    )
+                    .clip(itemShape)
                     .background(bg)
+                    .then(
+                        if (isCrimson && isSelected) Modifier.border(2.dp, CrimsonDayInk, itemShape)
+                        else Modifier
+                    )
                     .pointerHoverIcon(PointerIcon.Hand)
                     .clickable(
                         interactionSource = itemInteraction,
@@ -149,33 +181,51 @@ fun FloatingNavBar(
 
         val themeInteraction = remember { MutableInteractionSource() }
         val isThemeHovered by themeInteraction.collectIsHoveredAsState()
-        val themeBaseBg = if (ThemeManager.isDark) Color(0xFF1F2532) else SoftGraySurface
+        val themeBaseBg = when {
+            isCrimson -> ThemeState.crimsonPalette.band4
+            ThemeState.effectiveDarkMode -> Color(0xFF1F2532)
+            else -> SoftGraySurface
+        }
+        val themeBtnShape = if (isCrimson) RectangleShape else RoundedCornerShape(12.dp)
+        val themeBtnInk = if (isCrimson) contrastInkFor(themeBaseBg) else CharcoalPrimary
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (isThemeHovered) themeBaseBg.copy(alpha = 0.78f) else themeBaseBg)
+                .then(if (isCrimson) Modifier.brutalistShadow(offsetX = 3.dp, offsetY = 3.dp) else Modifier)
+                .clip(themeBtnShape)
+                .background(if (isThemeHovered) themeBaseBg.copy(alpha = 0.85f) else themeBaseBg)
+                .then(if (isCrimson) Modifier.border(2.dp, CrimsonDayInk, themeBtnShape) else Modifier)
                 .pointerHoverIcon(PointerIcon.Hand)
                 .clickable(
                     interactionSource = themeInteraction,
                     indication = null,
-                    onClick = { ThemeManager.toggle() }
+                    onClick = {
+                        if (isCrimson) ThemeState.toggleUiTheme() else ThemeState.toggle()
+                    }
                 )
                 .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Icon(
-                imageVector = if (ThemeManager.isDark) Icons.Filled.DarkMode else Icons.Filled.LightMode,
-                contentDescription = "Toggle Day / Night",
-                tint = CharcoalPrimary,
+                imageVector = when {
+                    isCrimson -> Icons.Filled.Palette
+                    ThemeState.effectiveDarkMode -> Icons.Filled.DarkMode
+                    else -> Icons.Filled.LightMode
+                },
+                contentDescription = "Toggle Theme",
+                tint = themeBtnInk,
                 modifier = Modifier.size(22.dp)
             )
             Text(
-                text = if (ThemeManager.isDark) "Night Mode" else "Day Mode",
+                text = when {
+                    isCrimson -> "Crimson UI"
+                    ThemeState.effectiveDarkMode -> "Night Mode"
+                    else -> "Day Mode"
+                },
                 fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = CharcoalPrimary
+                fontWeight = if (isCrimson) FontWeight.Bold else FontWeight.Medium,
+                color = themeBtnInk
             )
         }
     }

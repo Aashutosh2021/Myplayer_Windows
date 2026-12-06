@@ -66,7 +66,7 @@ compose.desktop {
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Exe
             )
             packageName = "MyPlayer"
-            packageVersion = "7.0.0"
+            packageVersion = "7.2.0"
             vendor = "MyPlayer"
             description = "MyPlayer Desktop Audiophile Music Player"
             appResourcesRootDir.set(project.layout.projectDirectory.dir("package-resources"))

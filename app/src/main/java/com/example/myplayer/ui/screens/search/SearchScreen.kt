@@ -22,7 +22,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.example.myplayer.data.online.InnertubeApi
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -52,10 +51,6 @@ fun SearchScreen(
     val clipboardManager = LocalClipboardManager.current
     val focusManager = LocalFocusManager.current
     var clipboardLink by remember { mutableStateOf<String?>(null) }
-    val shortcutState = com.example.myplayer.ui.screens.main.LocalDesktopShortcutState.current
-    DisposableEffect(shortcutState) {
-        onDispose { shortcutState?.isTextFieldFocused = false }
-    }
 
     LaunchedEffect(Unit) {
         try {
@@ -106,21 +101,34 @@ fun SearchScreen(
             }
             Spacer(Modifier.height(16.dp))
 
-            // ── Search bar (Neumorphic Card) ───────────────────────────────────
+            // ── Search bar (Neumorphic Card OR Neo-Brutalist Square in Crimson UI) ──
+            val isCrimsonSearch = ThemeState.isCrimsonTheme
+            val searchShape = com.example.myplayer.ui.theme.themeShape(24.dp)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .shadow(4.dp, RoundedCornerShape(24.dp), spotColor = Color(0x12000000))
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(24.dp))
+                    .then(
+                        if (isCrimsonSearch) {
+                            Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp, enabled = true)
+                        } else {
+                            Modifier.shadow(4.dp, searchShape, spotColor = Color(0x12000000))
+                        }
+                    )
+                    .clip(searchShape)
+                    .background(if (isCrimsonSearch) Color.White else MaterialTheme.colorScheme.surfaceVariant)
+                    .border(
+                        BorderStroke(
+                            if (isCrimsonSearch) 2.5.dp else 1.dp,
+                            if (isCrimsonSearch) com.example.myplayer.ui.theme.CrimsonDayInk else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        searchShape
+                    )
             ) {
                 TextField(
                     value = query,
                     onValueChange = onlineViewModel::onQueryChange,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onFocusChanged { shortcutState?.isTextFieldFocused = it.isFocused }
                         .padding(horizontal = 3.dp, vertical = 1.5.dp),
                     placeholder = {
                         Text(

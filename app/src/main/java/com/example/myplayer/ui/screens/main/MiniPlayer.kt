@@ -56,7 +56,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.example.myplayer.data.local.entity.SongEntity
+import androidx.compose.ui.graphics.RectangleShape
 import com.example.myplayer.ui.common.AlbumArtImage
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.brutalistShadow
+import com.example.myplayer.ui.theme.contrastInkFor
 import kotlin.math.roundToLong
 
 // Signature Purple-to-Magenta Gradient from Reference Image (54566.jpg)
@@ -137,21 +142,35 @@ fun MiniPlayer(
                     )
                 }
         ) {
-            val cardShape = RoundedCornerShape(16.dp)
+            val isCrimson = ThemeState.isCrimsonTheme
+            val crimsonMiniBg = ThemeState.crimsonPalette.miniPlayerBg
+            val crimsonMiniInk = contrastInkFor(crimsonMiniBg)
+            val cardShape = if (isCrimson) RectangleShape else RoundedCornerShape(16.dp)
             val cardInteraction = remember { MutableInteractionSource() }
             val isCardHovered by cardInteraction.collectIsHoveredAsState()
 
-            // 1. Main Purple-Magenta Gradient Card (shifted down by 9.dp so compact artwork overhangs top-left)
+            // 1. Main Card (Crimson Neo-Brutalist solid poster block OR Original Purple-Magenta Gradient)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 9.dp)
-                    .shadow(elevation = 10.dp, shape = cardShape, spotColor = Color.Black)
-                    .clip(cardShape)
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(MiniPurpleStart, MiniPurpleMid, MiniMagentaEnd)
-                        )
+                    .then(
+                        if (isCrimson) {
+                            Modifier
+                                .brutalistShadow(offsetX = 4.dp, offsetY = 4.dp)
+                                .clip(cardShape)
+                                .background(crimsonMiniBg)
+                                .border(2.dp, CrimsonDayInk, cardShape)
+                        } else {
+                            Modifier
+                                .shadow(elevation = 10.dp, shape = cardShape, spotColor = Color.Black)
+                                .clip(cardShape)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(MiniPurpleStart, MiniPurpleMid, MiniMagentaEnd)
+                                    )
+                                )
+                        }
                     )
                     .then(
                         if (isCardHovered) Modifier.background(Color.White.copy(alpha = 0.06f))
@@ -186,7 +205,7 @@ fun MiniPlayer(
                             fontSize = 12.sp,
                             lineHeight = 14.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
+                            color = if (isCrimson) crimsonMiniInk else Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -202,7 +221,7 @@ fun MiniPlayer(
                                 }
                                 withStyle(
                                     SpanStyle(
-                                        color = Color.White,
+                                        color = if (isCrimson) crimsonMiniInk else Color.White,
                                         fontWeight = FontWeight.Bold
                                     )
                                 ) {
@@ -264,7 +283,7 @@ fun MiniPlayer(
 
                             // Active progress line
                             drawLine(
-                                color = Color.White,
+                                color = if (isCrimson) crimsonMiniInk else Color.White,
                                 start = Offset(0f, cy),
                                 end = Offset(thumbX, cy),
                                 strokeWidth = 2.2.dp.toPx(),
@@ -273,7 +292,7 @@ fun MiniPlayer(
 
                             // Compact Signature Ring Thumb
                             drawCircle(
-                                color = Color.White,
+                                color = if (isCrimson) crimsonMiniInk else Color.White,
                                 radius = 4.5.dp.toPx(),
                                 center = Offset(thumbX, cy)
                             )
@@ -329,7 +348,7 @@ fun MiniPlayer(
                             Icon(
                                 imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                                 contentDescription = "Favorite",
-                                tint = Color.White,
+                                tint = if (isCrimson) crimsonMiniInk else Color.White,
                                 modifier = Modifier.size(15.dp)
                             )
                         }
@@ -353,7 +372,7 @@ fun MiniPlayer(
                             Icon(
                                 imageVector = Icons.Filled.SkipPrevious,
                                 contentDescription = "Previous",
-                                tint = Color.White,
+                                tint = if (isCrimson) crimsonMiniInk else Color.White,
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -402,7 +421,7 @@ fun MiniPlayer(
                             Icon(
                                 imageVector = Icons.Filled.SkipNext,
                                 contentDescription = "Next",
-                                tint = Color.White,
+                                tint = if (isCrimson) crimsonMiniInk else Color.White,
                                 modifier = Modifier.size(19.dp)
                             )
                         }

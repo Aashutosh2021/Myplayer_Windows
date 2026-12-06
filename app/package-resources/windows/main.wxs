@@ -11,14 +11,15 @@
   <?define JpCompressedMsi=yes ?>
   <?include $(var.JpConfigDir)/overrides.wxi ?>
   <!--
-    PERMANENT FIX FOR .MSI & .EXE INSTALLER ERROR 1638:
-    1. Product Id="*" and Package Id="*" generate fresh GUIDs on every single build so two builds
-       (.msi or .exe) NEVER collide on ProductCode with different PackageCodes.
-    2. Global REINSTALLMODE is NOT set in the Property table (only set to "vomus"/"vecmus" with 'v'
-       during same-MSI maintenance mode), preventing Error 1638 package-code rejection.
-    3. Single UpgradeVersion (0.0.0.0 .. 255.255.65535.65535) with IgnoreRemoveFailure="yes" plus
-       JpAutoRemoveExistingForUpgrade in InstallUISequence cleanly upgrades/replaces any existing
-       installation across all versions (6.5, 6.6, 8.2, 8.6+) and across perUser/perMachine scopes.
+    MYPLAYER WINDOWS INSTALLER POLICY (FilmCraft-style Automatic Install, Upgrade & Auto-Launch):
+    1. Product Id="*" and Package Id="*" prevent Error 1638 across builds.
+    2. Remembers existing InstallDir in HKCU/HKLM (Software\MyPlayer\InstallDir & App Paths\MyPlayer.exe)
+       and automatically restores INSTALLDIR on both interactive and silent (/qn) updates so upgrades
+       never create duplicate installs or move an existing copy.
+    3. Registers App Paths\MyPlayer.exe + Software\MyPlayer\InstallDir for automatic detection by
+       Windows Shell and MyPlayer's in-app auto-updater.
+    4. Cleanly closes running MyPlayer.exe before file operations, upgrades in-place, and supports
+       automatic relaunch of MyPlayer.exe right after installation completes (LAUNCH_APP_AFTER_INSTALL=1).
   -->
   <Product
     Id="*"
@@ -45,15 +46,34 @@
     -->
     <Property Id="MSIFASTINSTALL" Value="7" />
     <Property Id="DISABLEROLLBACK" Value="1" />
-    <!-- Upgrade & Maintenance state properties preserved across UAC elevation -->
+
+    <!-- Remembered install folder discovery (FilmCraft-style HKCU/HKLM InstallDir & App Paths search) -->
+    <Property Id="MYPLAYER_USER_DIR" Secure="yes">
+      <RegistrySearch Id="MyPlayerUserDirSearch" Root="HKCU" Key="Software\MyPlayer" Name="InstallDir" Type="raw" />
+    </Property>
+    <Property Id="MYPLAYER_USER_APPPATH" Secure="yes">
+      <RegistrySearch Id="MyPlayerUserAppPathSearch" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\MyPlayer.exe" Name="Path" Type="raw" />
+    </Property>
+    <Property Id="MYPLAYER_MACHINE_DIR" Secure="yes">
+      <RegistrySearch Id="MyPlayerMachineDirSearch" Root="HKLM" Key="Software\MyPlayer" Name="InstallDir" Type="raw" />
+    </Property>
+    <Property Id="MYPLAYER_MACHINE_APPPATH" Secure="yes">
+      <RegistrySearch Id="MyPlayerMachineAppPathSearch" Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\MyPlayer.exe" Name="Path" Type="raw" />
+    </Property>
+
+    <!-- Upgrade, Auto-Launch & Maintenance state properties preserved across UAC elevation -->
     <Property Id="JP_UPGRADABLE_FOUND" Secure="yes" />
     <Property Id="JP_DOWNGRADABLE_FOUND" Secure="yes" />
     <Property Id="CREATE_DESKTOP_ICON" Value="1" Secure="yes" />
     <Property Id="MAINT_DESKTOP_ICON" Value="1" Secure="yes" />
+    <Property Id="INSTALL_LAUNCH_APP" Value="1" Secure="yes" />
+    <Property Id="MAINT_LAUNCH_APP" Value="1" Secure="yes" />
+    <Property Id="LAUNCH_APP_AFTER_INSTALL" Value="1" Secure="yes" />
     <Property Id="MYPLAYER_MAINT_MODE" Value="Update" Secure="yes" />
     <Property Id="ErrorDialog" Value="MyPlayerErrorDlg" />
+
     <Upgrade Id="$(var.JpProductUpgradeCode)">
-      <!-- Matches ANY installed version (older, same version, or higher version) so it never blocks -->
+      <!-- Matches ANY installed version (older, same version, or higher version) so upgrades never block -->
       <UpgradeVersion
         OnlyDetect="no"
         Property="JP_UPGRADABLE_FOUND"
@@ -62,8 +82,16 @@
         MigrateFeatures="yes"
         IgnoreRemoveFailure="yes" />
     </Upgrade>
+
     <Binary Id="JpCaDll" SourceFile="wixhelper.dll"/>
     <CustomAction Id="JpFindRelatedProducts" BinaryKey="JpCaDll" DllEntry="FindRelatedProductsEx" />
+
+    <!-- Restore remembered INSTALLDIR before directory costing when updating silently or interactively -->
+    <CustomAction Id="MyPlayerRestoreMachineDir" Property="INSTALLDIR" Value="[MYPLAYER_MACHINE_DIR]" />
+    <CustomAction Id="MyPlayerRestoreMachineAppPath" Property="INSTALLDIR" Value="[MYPLAYER_MACHINE_APPPATH]" />
+    <CustomAction Id="MyPlayerRestoreUserDir" Property="INSTALLDIR" Value="[MYPLAYER_USER_DIR]" />
+    <CustomAction Id="MyPlayerRestoreUserAppPath" Property="INSTALLDIR" Value="[MYPLAYER_USER_APPPATH]" />
+
     <!-- Fast termination of any running MyPlayer.exe instance before file operations -->
     <CustomAction
       Id="JpCloseRunningApp"
@@ -71,6 +99,7 @@
       ExeCommand="cmd.exe /c &quot;taskkill /F /IM MyPlayer.exe /T &gt;nul 2&gt;&amp;1 &amp; exit /b 0&quot;"
       Execute="immediate"
       Return="ignore" />
+
     <!-- Pre-clean any existing perUser or perMachine installation during Update/Repair before ExecuteAction starts -->
     <CustomAction
       Id="JpAutoRemoveExistingForUpgrade"
@@ -78,6 +107,7 @@
       ExeCommand="cmd.exe /c &quot;for %i in ([JP_UPGRADABLE_FOUND]) do msiexec.exe /x %i /qn /norestart &gt;nul 2&gt;&amp;1 &amp; exit /b 0&quot;"
       Execute="immediate"
       Return="ignore" />
+
     <!-- If user selected 'Uninstall' on a newly built installer where JP_UPGRADABLE_FOUND is set -->
     <CustomAction
       Id="JpUninstallExistingViaMsiExec"
@@ -85,6 +115,7 @@
       ExeCommand="cmd.exe /c &quot;for %i in ([JP_UPGRADABLE_FOUND]) do msiexec.exe /x %i /qb! /norestart &gt;nul 2&gt;&amp;1 &amp; del /F /Q &quot;%USERPROFILE%\Desktop\MyPlayer.lnk&quot; &gt;nul 2&gt;&amp;1 &amp; del /F /Q &quot;%PUBLIC%\Desktop\MyPlayer.lnk&quot; &gt;nul 2&gt;&amp;1 &amp; exit /b 0&quot;"
       Execute="immediate"
       Return="ignore" />
+
     <!-- Creates Desktop Shortcut (MyPlayer.lnk) when 'Create Desktop Icon' is checked -->
     <CustomAction
       Id="JpCreateDesktopShortcut"
@@ -93,6 +124,7 @@
       Execute="deferred"
       Impersonate="yes"
       Return="ignore" />
+
     <!-- Removes Desktop Shortcut when 'Create Desktop Icon' is unchecked or during Uninstall -->
     <CustomAction
       Id="JpRemoveDesktopShortcut"
@@ -101,6 +133,34 @@
       Execute="deferred"
       Impersonate="yes"
       Return="ignore" />
+
+    <!-- Registers InstallDir and App Paths in HKCU/HKLM (following install scope) for FilmCraft-style upgrades -->
+    <CustomAction
+      Id="MyPlayerWriteInstallRegistry"
+      Directory="TARGETDIR"
+      ExeCommand="powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command &quot;$root = if ('[ALLUSERS]' -eq '1') { 'HKLM:' } else { 'HKCU:' }; $dir = '[INSTALLDIR]'.TrimEnd('\'); $exe = Join-Path $dir 'MyPlayer.exe'; New-Item -Path ($root + '\Software\MyPlayer') -Force | Out-Null; Set-ItemProperty -Path ($root + '\Software\MyPlayer') -Name 'InstallDir' -Value ($dir + '\'); Set-ItemProperty -Path ($root + '\Software\MyPlayer') -Name 'Version' -Value '$(var.JpAppVersion)'; $ap = $root + '\Software\Microsoft\Windows\CurrentVersion\App Paths\MyPlayer.exe'; New-Item -Path $ap -Force | Out-Null; Set-ItemProperty -Path $ap -Name '(Default)' -Value $exe; Set-ItemProperty -Path $ap -Name 'Path' -Value ($dir + '\')&quot;"
+      Execute="deferred"
+      Impersonate="yes"
+      Return="ignore" />
+
+    <!-- Removes InstallDir and App Paths registry keys during Uninstall -->
+    <CustomAction
+      Id="MyPlayerCleanInstallRegistry"
+      Directory="TARGETDIR"
+      ExeCommand="powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command &quot;Remove-Item -Path 'HKCU:\Software\MyPlayer' -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths\MyPlayer.exe' -Recurse -Force -ErrorAction SilentlyContinue; if ('[ALLUSERS]' -eq '1') { Remove-Item -Path 'HKLM:\Software\MyPlayer' -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\App Paths\MyPlayer.exe' -Recurse -Force -ErrorAction SilentlyContinue }&quot;"
+      Execute="deferred"
+      Impersonate="yes"
+      Return="ignore" />
+
+    <!-- Automatically launches MyPlayer.exe after install/update finishes (non-blocking, user context) -->
+    <CustomAction
+      Id="JpLaunchInstalledApp"
+      Directory="TARGETDIR"
+      ExeCommand="powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command &quot;$exe = Join-Path ('[INSTALLDIR]'.TrimEnd('\')) 'MyPlayer.exe'; if (Test-Path $exe) { Start-Process -FilePath $exe -WorkingDirectory ('[INSTALLDIR]'.TrimEnd('\')) }&quot;"
+      Execute="immediate"
+      Impersonate="yes"
+      Return="asyncNoWait" />
+
     <!-- Standard required root -->
     <Directory Id="TARGETDIR" Name="SourceDir"/>
     <Feature Id="DefaultFeature" Title="!(loc.MainFeatureTitle)" Level="1">
@@ -125,8 +185,9 @@
     <Property Id="ARPPRODUCTICON" Value="JpARPPRODUCTICON"/>
     <Icon Id="JpARPPRODUCTICON" SourceFile="$(var.JpIcon)"/>
     <?endif?>
+
     <!-- ═══════════════════════════════════════════════════════════════════════════
-         CUSTOM MYPLAYER INSTALLER & MAINTENANCE UI (Update / Repair / Uninstall + Desktop Icon)
+         CUSTOM MYPLAYER INSTALLER & MAINTENANCE UI (Auto-Launch + Update / Repair / Uninstall)
          ═══════════════════════════════════════════════════════════════════════════ -->
     <UI Id="MyPlayerSetupUI">
       <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="9" />
@@ -138,58 +199,73 @@
       <DialogRef Id="MyPlayerCancelDlg" />
       <DialogRef Id="MyPlayerProgressDlg" />
       <DialogRef Id="MyPlayerExitDlg" />
+
       <!-- 1. FRESH INSTALL DIALOG (Shown when MyPlayer is not installed yet) -->
       <Dialog Id="MyPlayerInstallDlg" Width="370" Height="270" Title="$(var.JpAppName) $(var.JpAppVersion) Setup">
         <Control Id="BannerTitle" Type="Text" X="20" Y="18" Width="330" Height="24" Transparent="yes" NoPrefix="yes"
                  Text="{\WixUI_Font_Bigger}Welcome to $(var.JpAppName) $(var.JpAppVersion) Setup" />
         <Control Id="BannerSub" Type="Text" X="20" Y="46" Width="330" Height="32" Transparent="yes" NoPrefix="yes"
-                 Text="High-Resolution Desktop Audiophile Music Player with 10-Band Rainbow EQ, Real-Time Audio FX Lab, YouTube &amp; Spotify Sync, and 6 Player Styles." />
+                 Text="High-Resolution Desktop Audiophile Music Player with 10-Band Rainbow EQ, Real-Time Audio FX Lab, YouTube &amp; Spotify Sync, and Dual UI (Original &amp; Crimson)." />
         <Control Id="TopLine" Type="Line" X="0" Y="84" Width="370" Height="0" />
-        <Control Id="InstallInfoText" Type="Text" X="24" Y="102" Width="320" Height="28" Transparent="yes" NoPrefix="yes"
-                 Text="Click Install Now to install $(var.JpAppName) on your computer. Select your shortcut preference below:" />
-        <Control Id="DesktopIconCheck" Type="CheckBox" X="28" Y="142" Width="310" Height="18"
+        <Control Id="InstallInfoText" Type="Text" X="24" Y="100" Width="320" Height="26" Transparent="yes" NoPrefix="yes"
+                 Text="Click Install Now to install $(var.JpAppName) automatically. Future updates will install silently in the same folder." />
+        <Control Id="DesktopIconCheck" Type="CheckBox" X="28" Y="138" Width="310" Height="18"
                  Property="CREATE_DESKTOP_ICON" CheckBoxValue="1"
                  Text="Create Desktop Icon (Shortcut on Desktop)" />
+        <Control Id="AutoLaunchCheck" Type="CheckBox" X="28" Y="164" Width="310" Height="18"
+                 Property="INSTALL_LAUNCH_APP" CheckBoxValue="1"
+                 Text="Launch $(var.JpAppName) automatically after installation" />
         <Control Id="BottomLine" Type="Line" X="0" Y="224" Width="370" Height="0" />
         <Control Id="InstallBtn" Type="PushButton" X="212" Y="236" Width="72" Height="20" Default="yes" Text="&amp;Install Now">
           <Publish Property="JP_INSTALL_DESKTOP_SHORTCUT" Value="1">CREATE_DESKTOP_ICON = "1"</Publish>
           <Publish Property="JP_INSTALL_DESKTOP_SHORTCUT">NOT CREATE_DESKTOP_ICON</Publish>
+          <Publish Property="LAUNCH_APP_AFTER_INSTALL" Value="1">INSTALL_LAUNCH_APP = "1"</Publish>
+          <Publish Property="LAUNCH_APP_AFTER_INSTALL">NOT INSTALL_LAUNCH_APP</Publish>
           <Publish Event="EndDialog" Value="Return">1</Publish>
         </Control>
         <Control Id="CancelBtn" Type="PushButton" X="290" Y="236" Width="64" Height="20" Cancel="yes" Text="Cancel">
           <Publish Event="SpawnDialog" Value="MyPlayerCancelDlg">1</Publish>
         </Control>
       </Dialog>
-      <!-- 2. EXISTING INSTALLATION DIALOG: UPDATE / REPAIR / UNINSTALL + CREATE DESKTOP ICON -->
+
+      <!-- 2. EXISTING INSTALLATION DIALOG: UPDATE / REPAIR / UNINSTALL + AUTO-LAUNCH -->
       <Dialog Id="MyPlayerMaintenanceDlg" Width="370" Height="270" Title="$(var.JpAppName) $(var.JpAppVersion) Setup">
-        <Control Id="MaintTitle" Type="Text" X="20" Y="16" Width="330" Height="22" Transparent="yes" NoPrefix="yes"
+        <Control Id="MaintTitle" Type="Text" X="20" Y="14" Width="330" Height="22" Transparent="yes" NoPrefix="yes"
                  Text="{\WixUI_Font_Bigger}$(var.JpAppName) Installation Options" />
-        <Control Id="MaintSub" Type="Text" X="20" Y="40" Width="330" Height="22" Transparent="yes" NoPrefix="yes"
-                 Text="$(var.JpAppName) is already installed on your PC. Choose an action below:" />
-        <Control Id="MaintTopLine" Type="Line" X="0" Y="66" Width="370" Height="0" />
-        <Control Id="ActionRadioGroup" Type="RadioButtonGroup" X="24" Y="78" Width="322" Height="96" Property="MYPLAYER_MAINT_MODE">
+        <Control Id="MaintSub" Type="Text" X="20" Y="38" Width="330" Height="22" Transparent="yes" NoPrefix="yes"
+                 Text="$(var.JpAppName) is already installed on your PC. Updates keep your existing folder:" />
+        <Control Id="MaintTopLine" Type="Line" X="0" Y="62" Width="370" Height="0" />
+        <Control Id="ActionRadioGroup" Type="RadioButtonGroup" X="24" Y="72" Width="322" Height="92" Property="MYPLAYER_MAINT_MODE">
           <RadioButtonGroup Property="MYPLAYER_MAINT_MODE">
-            <RadioButton Value="Update" X="0" Y="0" Width="320" Height="28"
+            <RadioButton Value="Update" X="0" Y="0" Width="320" Height="26"
                          Text="{\WixUI_Font_Title}Update $(var.JpAppName) (Recommended)" />
-            <RadioButton Value="Repair" X="0" Y="32" Width="320" Height="28"
+            <RadioButton Value="Repair" X="0" Y="30" Width="320" Height="26"
                          Text="{\WixUI_Font_Title}Repair $(var.JpAppName) (Fix missing or corrupted files)" />
-            <RadioButton Value="Uninstall" X="0" Y="64" Width="320" Height="28"
+            <RadioButton Value="Uninstall" X="0" Y="60" Width="320" Height="26"
                          Text="{\WixUI_Font_Title}Uninstall $(var.JpAppName) (Remove from computer)" />
           </RadioButtonGroup>
         </Control>
-        <Control Id="MaintDesktopIconCheck" Type="CheckBox" X="28" Y="188" Width="310" Height="18"
+        <Control Id="MaintDesktopIconCheck" Type="CheckBox" X="28" Y="172" Width="310" Height="18"
                  Property="MAINT_DESKTOP_ICON" CheckBoxValue="1"
                  Text="Create Desktop Icon (Shortcut on Desktop)">
           <Condition Action="disable">MYPLAYER_MAINT_MODE = "Uninstall"</Condition>
           <Condition Action="enable">MYPLAYER_MAINT_MODE &lt;&gt; "Uninstall"</Condition>
         </Control>
+        <Control Id="MaintAutoLaunchCheck" Type="CheckBox" X="28" Y="196" Width="310" Height="18"
+                 Property="MAINT_LAUNCH_APP" CheckBoxValue="1"
+                 Text="Launch $(var.JpAppName) automatically when done">
+          <Condition Action="disable">MYPLAYER_MAINT_MODE = "Uninstall"</Condition>
+          <Condition Action="enable">MYPLAYER_MAINT_MODE &lt;&gt; "Uninstall"</Condition>
+        </Control>
         <Control Id="MaintBottomLine" Type="Line" X="0" Y="224" Width="370" Height="0" />
         <Control Id="ContinueBtn" Type="PushButton" X="212" Y="236" Width="72" Height="20" Default="yes" Text="&amp;Continue">
-          <!-- Sync desktop shortcut properties -->
+          <!-- Sync desktop shortcut & auto-launch properties -->
           <Publish Property="CREATE_DESKTOP_ICON" Value="1">MAINT_DESKTOP_ICON = "1" AND MYPLAYER_MAINT_MODE &lt;&gt; "Uninstall"</Publish>
           <Publish Property="CREATE_DESKTOP_ICON">NOT MAINT_DESKTOP_ICON OR MYPLAYER_MAINT_MODE = "Uninstall"</Publish>
           <Publish Property="JP_INSTALL_DESKTOP_SHORTCUT" Value="1">MAINT_DESKTOP_ICON = "1" AND MYPLAYER_MAINT_MODE &lt;&gt; "Uninstall"</Publish>
           <Publish Property="JP_INSTALL_DESKTOP_SHORTCUT">NOT MAINT_DESKTOP_ICON OR MYPLAYER_MAINT_MODE = "Uninstall"</Publish>
+          <Publish Property="LAUNCH_APP_AFTER_INSTALL" Value="1">MAINT_LAUNCH_APP = "1" AND MYPLAYER_MAINT_MODE &lt;&gt; "Uninstall"</Publish>
+          <Publish Property="LAUNCH_APP_AFTER_INSTALL">NOT MAINT_LAUNCH_APP OR MYPLAYER_MAINT_MODE = "Uninstall"</Publish>
           <!-- Mode 1: UPDATE (when re-running exact same MSI, use 'vomus' with 'v' to recache package) -->
           <Publish Property="REINSTALLMODE" Value="vomus">Installed AND MYPLAYER_MAINT_MODE = "Update"</Publish>
           <Publish Property="REINSTALL" Value="ALL">Installed AND MYPLAYER_MAINT_MODE = "Update"</Publish>
@@ -212,12 +288,13 @@
           <Publish Event="SpawnDialog" Value="MyPlayerCancelDlg">1</Publish>
         </Control>
       </Dialog>
+
       <!-- 3. PROGRESS DIALOG (Modeless live progress bar during execution) -->
       <Dialog Id="MyPlayerProgressDlg" Width="370" Height="270" Title="$(var.JpAppName) $(var.JpAppVersion) Setup" Modeless="yes">
         <Control Id="ProgTitle" Type="Text" X="20" Y="18" Width="330" Height="24" Transparent="yes" NoPrefix="yes"
                  Text="{\WixUI_Font_Bigger}Configuring $(var.JpAppName)..." />
         <Control Id="ProgSub" Type="Text" X="20" Y="44" Width="330" Height="20" Transparent="yes" NoPrefix="yes"
-                 Text="Please wait while Setup processes your selected operation." />
+                 Text="Please wait while Setup installs and configures $(var.JpAppName)." />
         <Control Id="ProgTopLine" Type="Line" X="0" Y="70" Width="370" Height="0" />
         <Control Id="ActionText" Type="Text" X="24" Y="100" Width="320" Height="20" Transparent="yes" NoPrefix="yes" Text="Status: Preparing files...">
           <Subscribe Event="ActionText" Attribute="Text" />
@@ -230,17 +307,25 @@
           <Publish Event="SpawnDialog" Value="MyPlayerCancelDlg">1</Publish>
         </Control>
       </Dialog>
-      <!-- 4. COMPLETION / EXIT DIALOG -->
+
+      <!-- 4. COMPLETION / EXIT DIALOG (Auto-launches MyPlayer on Finish when checked) -->
       <Dialog Id="MyPlayerExitDlg" Width="370" Height="270" Title="$(var.JpAppName) $(var.JpAppVersion) Setup">
         <Control Id="ExitTitle" Type="Text" X="20" Y="24" Width="330" Height="28" Transparent="yes" NoPrefix="yes"
                  Text="{\WixUI_Font_Bigger}$(var.JpAppName) Setup Completed" />
         <Control Id="ExitDesc" Type="Text" X="20" Y="64" Width="330" Height="44" Transparent="yes" NoPrefix="yes"
-                 Text="Setup has finished processing $(var.JpAppName) on your computer. Click Finish to close Setup." />
+                 Text="Setup has finished configuring $(var.JpAppName) on your computer. Click Finish to close Setup." />
+        <Control Id="ExitAutoLaunchCheck" Type="CheckBox" X="24" Y="132" Width="310" Height="18"
+                 Property="LAUNCH_APP_AFTER_INSTALL" CheckBoxValue="1"
+                 Text="Open $(var.JpAppName) now">
+          <Condition Action="hide">MYPLAYER_MAINT_MODE = "Uninstall" OR REMOVE = "ALL"</Condition>
+        </Control>
         <Control Id="ExitBottomLine" Type="Line" X="0" Y="224" Width="370" Height="0" />
         <Control Id="FinishBtn" Type="PushButton" X="282" Y="236" Width="72" Height="20" Default="yes" Cancel="yes" Text="&amp;Finish">
+          <Publish Event="DoAction" Value="JpLaunchInstalledApp">LAUNCH_APP_AFTER_INSTALL = "1" AND MYPLAYER_MAINT_MODE &lt;&gt; "Uninstall" AND REMOVE &lt;&gt; "ALL"</Publish>
           <Publish Event="EndDialog" Value="Return">1</Publish>
         </Control>
       </Dialog>
+
       <!-- 5. CANCEL CONFIRMATION DIALOG -->
       <Dialog Id="MyPlayerCancelDlg" Width="260" Height="95" Title="$(var.JpAppName) Setup">
         <Control Id="CancelText" Type="Text" X="18" Y="18" Width="224" Height="30" Transparent="yes" NoPrefix="yes"
@@ -252,6 +337,7 @@
           <Publish Event="EndDialog" Value="Return">1</Publish>
         </Control>
       </Dialog>
+
       <!-- 6. STANDARD MSI ERROR DIALOG -->
       <Dialog Id="MyPlayerErrorDlg" Width="270" Height="105" Title="$(var.JpAppName) Setup Information" ErrorDialog="yes">
         <Control Id="ErrorText" Type="Text" X="18" Y="16" Width="234" Height="48" TabSkip="no" Text="Information text" />
@@ -277,6 +363,7 @@
           <Publish Event="EndDialog" Value="ErrorRetry">1</Publish>
         </Control>
       </Dialog>
+
       <!-- 6B. STANDARD MSI FILES-IN-USE DIALOG -->
       <Dialog Id="FilesInUse" Width="370" Height="270" Title="$(var.JpAppName) $(var.JpAppVersion) Setup" KeepModeless="yes">
         <Control Id="FilesInUseTitle" Type="Text" X="20" Y="16" Width="330" Height="20" Transparent="yes" NoPrefix="yes"
@@ -295,6 +382,7 @@
           <Publish Event="EndDialog" Value="Exit">1</Publish>
         </Control>
       </Dialog>
+
       <!-- 7. USER EXIT DIALOG -->
       <Dialog Id="MyPlayerUserExitDlg" Width="370" Height="270" Title="$(var.JpAppName) $(var.JpAppVersion) Setup">
         <Control Id="UserExitTitle" Type="Text" X="20" Y="24" Width="330" Height="28" Transparent="yes" NoPrefix="yes"
@@ -306,6 +394,7 @@
           <Publish Event="EndDialog" Value="Exit">1</Publish>
         </Control>
       </Dialog>
+
       <!-- 9. FATAL ERROR DIALOG -->
       <Dialog Id="MyPlayerFatalErrorDlg" Width="370" Height="270" Title="$(var.JpAppName) $(var.JpAppVersion) Setup">
         <Control Id="FatalTitle" Type="Text" X="20" Y="24" Width="330" Height="28" Transparent="yes" NoPrefix="yes"
@@ -317,7 +406,13 @@
           <Publish Event="EndDialog" Value="Exit">1</Publish>
         </Control>
       </Dialog>
+
       <InstallUISequence>
+        <!-- Restore remembered InstallDir before costing -->
+        <Custom Action="MyPlayerRestoreMachineDir" Before="CostInitialize">NOT INSTALLDIR AND ALLUSERS = 1 AND MYPLAYER_MACHINE_DIR</Custom>
+        <Custom Action="MyPlayerRestoreMachineAppPath" After="MyPlayerRestoreMachineDir">NOT INSTALLDIR AND ALLUSERS = 1 AND MYPLAYER_MACHINE_APPPATH</Custom>
+        <Custom Action="MyPlayerRestoreUserDir" After="MyPlayerRestoreMachineAppPath">NOT INSTALLDIR AND ALLUSERS &lt;&gt; 1 AND MYPLAYER_USER_DIR</Custom>
+        <Custom Action="MyPlayerRestoreUserAppPath" After="MyPlayerRestoreUserDir">NOT INSTALLDIR AND ALLUSERS &lt;&gt; 1 AND MYPLAYER_USER_APPPATH</Custom>
         <Custom Action="JpFindRelatedProducts" After="FindRelatedProducts"/>
         <!-- Show Fresh Install Dialog when MyPlayer is NOT yet installed -->
         <Show Dialog="MyPlayerInstallDlg" Before="MyPlayerProgressDlg">NOT Installed AND NOT JP_UPGRADABLE_FOUND AND NOT JP_DOWNGRADABLE_FOUND</Show>
@@ -334,7 +429,14 @@
         <Show Dialog="MyPlayerFatalErrorDlg" OnExit="error" />
       </AdminUISequence>
     </UI>
+
     <InstallExecuteSequence>
+      <!-- Restore remembered InstallDir before costing on silent (/qn) updates as well -->
+      <Custom Action="MyPlayerRestoreMachineDir" Before="CostInitialize">NOT INSTALLDIR AND ALLUSERS = 1 AND MYPLAYER_MACHINE_DIR</Custom>
+      <Custom Action="MyPlayerRestoreMachineAppPath" After="MyPlayerRestoreMachineDir">NOT INSTALLDIR AND ALLUSERS = 1 AND MYPLAYER_MACHINE_APPPATH</Custom>
+      <Custom Action="MyPlayerRestoreUserDir" After="MyPlayerRestoreMachineAppPath">NOT INSTALLDIR AND ALLUSERS &lt;&gt; 1 AND MYPLAYER_USER_DIR</Custom>
+      <Custom Action="MyPlayerRestoreUserAppPath" After="MyPlayerRestoreUserDir">NOT INSTALLDIR AND ALLUSERS &lt;&gt; 1 AND MYPLAYER_USER_APPPATH</Custom>
+
       <Custom Action="JpSetARPINSTALLLOCATION" After="CostFinalize">Not Installed</Custom>
       <Custom Action="JpSetARPCOMMENTS" After="CostFinalize">Not Installed</Custom>
       <Custom Action="JpSetARPCONTACT" After="CostFinalize">Not Installed</Custom>
@@ -352,9 +454,14 @@
       <Custom Action="JpCloseRunningApp" After="CostFinalize">1</Custom>
       <Custom Action="JpFindRelatedProducts" After="FindRelatedProducts"/>
       <RemoveExistingProducts After="InstallInitialize"/>
+      <!-- Persist InstallDir & App Paths registry keys for future automatic silent updates -->
+      <Custom Action="MyPlayerWriteInstallRegistry" Before="InstallFinalize">MYPLAYER_MAINT_MODE &lt;&gt; "Uninstall" AND REMOVE &lt;&gt; "ALL"</Custom>
+      <Custom Action="MyPlayerCleanInstallRegistry" Before="InstallFinalize">MYPLAYER_MAINT_MODE = "Uninstall" OR REMOVE = "ALL"</Custom>
       <!-- Sync Desktop Icon according to checkbox on Install, Update, Repair, and Uninstall -->
       <Custom Action="JpCreateDesktopShortcut" Before="InstallFinalize">CREATE_DESKTOP_ICON = "1" AND MYPLAYER_MAINT_MODE &lt;&gt; "Uninstall" AND REMOVE &lt;&gt; "ALL"</Custom>
       <Custom Action="JpRemoveDesktopShortcut" Before="InstallFinalize">NOT CREATE_DESKTOP_ICON OR MYPLAYER_MAINT_MODE = "Uninstall" OR REMOVE = "ALL"</Custom>
+      <!-- Automatically launch MyPlayer on silent installs (/qn or /qb) when LAUNCH_APP_AFTER_INSTALL=1 -->
+      <Custom Action="JpLaunchInstalledApp" After="InstallFinalize">UILevel &lt; 5 AND LAUNCH_APP_AFTER_INSTALL = "1" AND MYPLAYER_MAINT_MODE &lt;&gt; "Uninstall" AND REMOVE &lt;&gt; "ALL"</Custom>
     </InstallExecuteSequence>
   </Product>
 </Wix>

@@ -277,4 +277,7 @@ class LibraryViewModel @Inject constructor(
             downloadRepository.deleteDownloadById(videoId)
         }
     }
+
+    val isImportingPlaylist: kotlinx.coroutines.flow.StateFlow<Boolean> =
+        kotlinx.coroutines.flow.MutableStateFlow(false)
 }

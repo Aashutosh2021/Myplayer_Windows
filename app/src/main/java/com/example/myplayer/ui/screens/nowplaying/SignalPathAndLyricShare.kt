@@ -1,4 +1,9 @@
 package com.example.myplayer.ui.screens.nowplaying
+import com.example.myplayer.ui.theme.themeShape
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.brutalistShadow
 
 import android.content.Context
 import androidx.compose.foundation.background
@@ -117,7 +122,7 @@ private fun SignalNodeRow(step: String, title: String, subtitle: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(themeShape(12.dp))
             .background(Color.White.copy(alpha = 0.06f))
             .padding(12.dp)
     ) {

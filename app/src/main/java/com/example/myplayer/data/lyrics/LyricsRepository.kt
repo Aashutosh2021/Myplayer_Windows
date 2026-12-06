@@ -84,7 +84,7 @@ class LyricsRepository @Inject constructor(
             "https://lyricsplus.prjktla.workers.dev",
             "https://lyricsplus-seven.vercel.app"
         )
-        private const val USER_AGENT = "MyPlayer/7.0 (https://myplayer-660ee.web.app)"
+        private const val USER_AGENT = "MyPlayer/7.2 (https://myplayer-660ee.web.app)"
 
         private val LRC_LINE_REGEX = Regex("""^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)$""")
         private val WORD_TAG_REGEX = Regex("""<(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?>\s*([^<]+)""")

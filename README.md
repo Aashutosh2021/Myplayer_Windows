@@ -1,9 +1,9 @@
-# 🎵 MyPlayer for Windows (v7.0)
+# 🎵 MyPlayer for Windows (v7.2)
 
 <div align="center">
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/Version-v7.0-brightgreen?style=for-the-badge)
+![Version](https://img.shields.io/badge/Version-v7.2-brightgreen?style=for-the-badge)
 ![Kotlin](https://img.shields.io/badge/Kotlin-100%25-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
 ![Compose Multiplatform](https://img.shields.io/badge/UI-Compose%20Multiplatform-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)
 ![Audio Engine](https://img.shields.io/badge/Audio-JavaSound%20%2B%20VLCJ-E95420?style=for-the-badge)
@@ -16,10 +16,10 @@
 
 <p align="center">
   <a href="https://github.com/Aashutosh2021/Myplayer_Windows/releases/latest">
-    <img src="https://img.shields.io/badge/Download-Windows%20(v7.0)-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows Release" />
+    <img src="https://img.shields.io/badge/Download-Windows%20(v7.2)-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows Release" />
   </a>
   <a href="https://github.com/Aashutosh2021/MyPlayer_Android">
-    <img src="https://img.shields.io/badge/Android%20Mobile-MyPlayer%20v7.0-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="MyPlayer for Android" />
+    <img src="https://img.shields.io/badge/Android%20Mobile-MyPlayer%20v7.2-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="MyPlayer for Android" />
   </a>
 </p>
 
@@ -67,7 +67,7 @@
 
 ---
 
-## 🌟 What's New in v7.0
+## 🌟 What's New in v7.2
 
 - **📚 MyPlayer Library UI Redesign & Replay Stats**: Matched Android's Library experience with the Listening Experience banner, 2-column Quick Shortcuts, separated Normal / YouTube Music / Spotify playlist carousels, Replay dialog, and dedicated `PlaylistsTab`.
 - **🗂️ Separated Playlist Sources & YTM-Only Filter**: Added SQLite migration/backfill for `source` and `externalId` so normal playlists stay separate from synced YouTube Music and Spotify playlists, while filtering out non-music YouTube video playlists.
@@ -84,7 +84,7 @@
   - Windows `.msi` and `.exe` installers feature an interactive checkbox allowing users to choose whether to create desktop and start menu shortcuts upon installation (`--win-shortcut-prompt`).
 - **🔗 Search via YouTube / YouTube Music Link**:
   - Direct URL search bar pasting: paste any YouTube or YouTube Music link to immediately resolve, stream, and match metadata.
-- **🚀 "What's New in v7.0" In-App Dialog**:
+- **🚀 "What's New in v7.2" In-App Dialog**:
   - Automatic startup changelog highlighting the MyPlayer Library redesign, separated playlist sources, desktop shortcuts, stream renewal, and notifications fix.
 - **☕ In-App Developer Support (UPI / Coffee)**:
   - Support ad-free open-source development directly via GPay, PhonePe, or UPI QR code.
@@ -192,14 +192,14 @@ MyPlayer_Windows/
   .\gradlew.bat :app:packageMsi
   ```
   The installer `.msi` will be output to:
-  `app\build\compose\binaries\main\msi\MyPlayer-7.0.0.msi`
+  `app\build\compose\binaries\main\msi\MyPlayer-7.2.0.msi`
 
 - **Build Windows Executable Installer**:
   ```bash
   .\gradlew.bat :app:packageExe
   ```
   The installer `.exe` will be output to:
-  `app\build\compose\binaries\main\exe\MyPlayer-7.0.0.exe`
+  `app\build\compose\binaries\main\exe\MyPlayer-7.2.0.exe`
 
 ---
 

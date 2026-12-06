@@ -1,12 +1,14 @@
 package com.example.myplayer.data.update
 
 import android.content.Context
+import android.content.SharedPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,16 +36,29 @@ sealed interface InAppDownloadState {
         val installerFile: File,
         val versionName: String
     ) : InAppDownloadState
+    data class Installing(
+        val versionName: String,
+        val message: String = "Installing update silently… MyPlayer will reopen automatically."
+    ) : InAppDownloadState
+    data class ScheduledOnExit(
+        val installerFile: File,
+        val versionName: String
+    ) : InAppDownloadState
     data class Error(val message: String) : InAppDownloadState
 }
 
 /**
- * Windows Desktop In-App Updater & Native MSI/EXE Installer Manager.
+ * Windows Desktop Automatic Updater & Native Silent MSI/EXE Installer Manager
+ * (modeled after FilmCraft's `craft_update` + Windows MSI install policy).
  *
- * - Downloads the latest `.msi` / `.exe` / `.zip` directly inside MyPlayer Windows with real-time progress.
- * - Automatically logs the download event to the MyPlayer website's Firestore (`myplayer-660ee`) via
- *   [InAppDownloadTracker] so in-app updates increment the website's Total Downloads & Windows count.
- * - Launches the native Windows installer (`msiexec /i` for `.msi` or `Desktop.open()` for `.exe`).
+ * - Automatically detects, downloads, and verifies the latest `.msi` / `.exe` / `.zip` release.
+ * - Logs the download event to the MyPlayer website's Firestore (`myplayer-660ee`) via [InAppDownloadTracker].
+ * - Supports three seamless install modes:
+ *   1. **Automatic Silent Install & Auto-Reopen** (`installSilentlyAndRelaunch`): exits cleanly, runs
+ *      silent in-place MSI/EXE upgrade preserving install folder & scope, and automatically reopens MyPlayer.
+ *   2. **Install on Exit** (`schedulePendingUpdateOnExit` + `runPendingUpdateIfScheduled`): like FilmCraft's
+ *      `on_exit` pending update — installs automatically when the user closes MyPlayer.
+ *   3. **Interactive Installer Fallback** (`launchInteractiveInstaller`): opens the native Setup wizard.
  */
 @Singleton
 class InAppUpdateManager @Inject constructor(
@@ -51,6 +66,10 @@ class InAppUpdateManager @Inject constructor(
     private val okHttpClient: OkHttpClient
 ) {
     companion object {
+        private const val PREFS_NAME = "myplayer_auto_update_prefs"
+        private const val KEY_AUTO_UPDATE_ENABLED = "auto_update_enabled"
+        private const val KEY_AUTO_INSTALL_ON_DOWNLOAD = "auto_install_on_download"
+
         fun formatBytes(bytes: Long): String = when {
             bytes <= 0L -> "Official Installer"
             bytes >= 1_000_000L -> String.format("%.1f MB", bytes / (1024f * 1024f))
@@ -58,11 +77,47 @@ class InAppUpdateManager @Inject constructor(
         }
     }
 
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    /**
+     * When true (default), detecting a new release automatically downloads and prepares
+     * the Windows silent installer + auto-relaunch flow.
+     */
+    var autoUpdateEnabled: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_UPDATE_ENABLED, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_AUTO_UPDATE_ENABLED, value).apply()
+        }
+
+    /**
+     * When true (default), finishing a download automatically runs the silent installer
+     * and reopens MyPlayer without requiring manual wizard clicks.
+     */
+    var autoInstallOnDownload: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_INSTALL_ON_DOWNLOAD, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_AUTO_INSTALL_ON_DOWNLOAD, value).apply()
+        }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var activeDownloadJob: Job? = null
 
     private val _downloadState = MutableStateFlow<InAppDownloadState>(InAppDownloadState.Idle)
     val downloadState: StateFlow<InAppDownloadState> = _downloadState.asStateFlow()
+
+    @Volatile
+    private var pendingExitInstaller: Pair<File, String>? = null
+
+    @Volatile
+    private var pendingExitTriggered: Boolean = false
+
+    /**
+     * Optional app-exit hook wired from `Main.kt` so silent auto-updates can cleanly
+     * close the window, run `AppContainer.cleanup()`, and let the detached updater upgrade & reopen.
+     */
+    @Volatile
+    var onRequestAppExit: (() -> Unit)? = null
 
     init {
         autoCleanOldInstallers()
@@ -90,11 +145,15 @@ class InAppUpdateManager @Inject constructor(
     fun isDownloaded(update: UpdateInfo): Boolean {
         val target = installerFileFor(update)
         if (!target.exists() || target.length() <= 500_000L) return false
-        return update.apkSizeBytes <= 0L || target.length() == update.apkSizeBytes
+        if (update.apkSizeBytes > 0L && target.length() != update.apkSizeBytes) return false
+        return WindowsInstallHelper.verifyInstallerIntegrity(target).isSuccess
     }
 
     fun syncExistingDownloadState(update: UpdateInfo) {
         if (activeDownloadJob?.isActive == true) return
+        if (_downloadState.value is InAppDownloadState.Installing ||
+            _downloadState.value is InAppDownloadState.ScheduledOnExit
+        ) return
         if (isDownloaded(update)) {
             _downloadState.value = InAppDownloadState.ReadyToInstall(
                 installerFile = installerFileFor(update),
@@ -106,9 +165,103 @@ class InAppUpdateManager @Inject constructor(
     }
 
     /**
-     * Launches the downloaded Windows `.msi` or `.exe` installer natively.
+     * FilmCraft-style Silent Auto-Install & Auto-Reopen:
+     * Validates the downloaded MSI/EXE, spawns the detached silent Windows installer helper,
+     * and cleanly exits MyPlayer so the upgrade finishes in ~3s and automatically reopens MyPlayer.
+     */
+    fun installSilentlyAndRelaunch(
+        installerFile: File,
+        versionName: String = "",
+        relaunchAfterInstall: Boolean = true
+    ): Boolean {
+        if (!installerFile.exists()) {
+            _downloadState.value = InAppDownloadState.Error("Installer file not found. Click to download again.")
+            return false
+        }
+
+        _downloadState.value = InAppDownloadState.Installing(
+            versionName = versionName,
+            message = "Installing $versionName silently… MyPlayer will reopen automatically."
+        )
+
+        val result = WindowsInstallHelper.scheduleSilentInstallAndRelaunch(
+            installerFile = installerFile,
+            versionName = versionName,
+            relaunchAfterInstall = relaunchAfterInstall
+        )
+
+        return result.fold(
+            onSuccess = {
+                pendingExitInstaller = null
+                pendingExitTriggered = true
+                // Give the UI one brief moment to render the "Installing…" state, then exit cleanly
+                scope.launch {
+                    delay(450L)
+                    withContext(Dispatchers.Main) {
+                        val exitHook = onRequestAppExit
+                        if (exitHook != null) {
+                            exitHook.invoke()
+                        } else {
+                            kotlin.system.exitProcess(0)
+                        }
+                    }
+                }
+                true
+            },
+            onFailure = { err ->
+                _downloadState.value = InAppDownloadState.Error(
+                    "Automatic silent install could not start (${err.message ?: "error"}). Try 'Manual Setup' below."
+                )
+                false
+            }
+        )
+    }
+
+    /**
+     * FilmCraft-style `start_pending_update` on exit:
+     * Schedules the verified installer to run silently as soon as the user closes MyPlayer.
+     */
+    fun schedulePendingUpdateOnExit(installerFile: File, versionName: String) {
+        if (!installerFile.exists()) {
+            _downloadState.value = InAppDownloadState.Error("Installer file not found.")
+            return
+        }
+        pendingExitInstaller = installerFile to versionName
+        pendingExitTriggered = false
+        _downloadState.value = InAppDownloadState.ScheduledOnExit(installerFile, versionName)
+    }
+
+    /**
+     * Called from `Main.kt` inside `Window(onCloseRequest = ...)` (exact mirror of FilmCraft's
+     * `updates_ui::exiting()`). Runs at most once per scheduled update.
+     */
+    fun runPendingUpdateIfScheduled() {
+        if (pendingExitTriggered) return
+        val pending = pendingExitInstaller ?: return
+        pendingExitTriggered = true
+        pendingExitInstaller = null
+        WindowsInstallHelper.scheduleSilentInstallAndRelaunch(
+            installerFile = pending.first,
+            versionName = pending.second,
+            relaunchAfterInstall = false
+        )
+    }
+
+    /**
+     * Backward-compatible entry point: uses automatic silent install + auto-reopen by default.
      */
     fun launchInstaller(installerFile: File, versionName: String = ""): Boolean {
+        return installSilentlyAndRelaunch(
+            installerFile = installerFile,
+            versionName = versionName,
+            relaunchAfterInstall = true
+        )
+    }
+
+    /**
+     * Launches the interactive native Windows `.msi` or `.exe` Setup wizard as a manual fallback.
+     */
+    fun launchInteractiveInstaller(installerFile: File, versionName: String = ""): Boolean {
         if (!installerFile.exists()) {
             _downloadState.value = InAppDownloadState.Error("Installer file not found. Click to download again.")
             return false
@@ -117,7 +270,7 @@ class InAppUpdateManager @Inject constructor(
             val lower = installerFile.name.lowercase()
             when {
                 lower.endsWith(".msi") -> {
-                    ProcessBuilder("msiexec", "/i", installerFile.absolutePath).start()
+                    ProcessBuilder("msiexec", "/i", installerFile.absolutePath, "LAUNCH_APP_AFTER_INSTALL=1").start()
                 }
                 lower.endsWith(".exe") -> {
                     ProcessBuilder(installerFile.absolutePath).start()
@@ -132,7 +285,6 @@ class InAppUpdateManager @Inject constructor(
             _downloadState.value = InAppDownloadState.ReadyToInstall(installerFile, versionName)
             true
         } catch (e: Exception) {
-            // Fallback to opening folder so user can double-click installer
             runCatching {
                 if (Desktop.isDesktopSupported()) Desktop.getDesktop().open(installerFile.parentFile)
             }
@@ -143,7 +295,10 @@ class InAppUpdateManager @Inject constructor(
         }
     }
 
-    fun startDownloadAndInstall(update: UpdateInfo, autoInstallOnFinish: Boolean = true) {
+    fun startDownloadAndInstall(
+        update: UpdateInfo,
+        autoInstallOnFinish: Boolean = autoInstallOnDownload
+    ) {
         if (activeDownloadJob?.isActive == true) return
 
         val downloadUrl = update.apkUrl?.takeIf { it.isNotBlank() }
@@ -151,7 +306,9 @@ class InAppUpdateManager @Inject constructor(
 
         if (isDownloaded(update)) {
             _downloadState.value = InAppDownloadState.ReadyToInstall(targetFile, update.versionName)
-            if (autoInstallOnFinish) launchInstaller(targetFile, update.versionName)
+            if (autoInstallOnFinish) {
+                installSilentlyAndRelaunch(targetFile, update.versionName, relaunchAfterInstall = true)
+            }
             return
         }
 
@@ -247,10 +404,13 @@ class InAppUpdateManager @Inject constructor(
                     }
                 }
 
+                // Verify MSI/EXE header before installing
+                WindowsInstallHelper.verifyInstallerIntegrity(targetFile).getOrThrow()
+
                 withContext(Dispatchers.Main) {
                     _downloadState.value = InAppDownloadState.ReadyToInstall(targetFile, update.versionName)
                     if (autoInstallOnFinish) {
-                        launchInstaller(targetFile, update.versionName)
+                        installSilentlyAndRelaunch(targetFile, update.versionName, relaunchAfterInstall = true)
                     }
                 }
             } catch (_: CancellationException) {

@@ -77,6 +77,7 @@ compose.desktop {
                 "java.sql",
                 "java.naming",
                 "java.management",
+                "jdk.management",
                 "java.instrument",
                 "java.logging",
                 "java.prefs",
@@ -200,6 +201,8 @@ dependencies {
 
     // Audio Engine: VLCJ & mDNS Auto-Discovery: JmDNS
     implementation(libs.vlcj)
+    // On-Device 4-Stem AI Separation (ONNX Runtime JVM for Windows Desktop)
+    implementation(libs.onnxruntime.jvm)
     implementation(libs.jmdns)
 
     // Persistence: SQLite JDBC & DataStore

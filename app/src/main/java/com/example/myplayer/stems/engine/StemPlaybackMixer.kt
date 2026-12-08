@@ -1,0 +1,472 @@
+package com.example.myplayer.stems.engine
+
+import android.util.Log
+import com.example.myplayer.stems.model.SeparatedStemTrack
+import com.example.myplayer.stems.model.StemMixPreset
+import com.example.myplayer.stems.model.StemMixState
+import com.example.myplayer.stems.model.StemType
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicLong
+import javax.inject.Inject
+import javax.inject.Singleton
+import javax.sound.sampled.AudioFormat
+import javax.sound.sampled.AudioSystem
+import javax.sound.sampled.SourceDataLine
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * Sample-accurate, zero-drift 4-stem synchronized playback mixer for Windows Desktop.
+ *
+ * Reads all 4 separated stereo WAV files (32-bit IEEE Float or legacy 16-bit PCM) in lock-step
+ * on a single Java Sound [SourceDataLine] clock so Vocals, Drums, Bass, and Music & BG stay
+ * 100% phase-locked across play, pause, and seek. Applies 5 ms zipper-free gain smoothing, solo
+ * presence makeup, subtle +1.25 dB @ 13.2 kHz high-shelf air restoration, a zero-THD 64-frame
+ * lookahead peak envelope limiter, and TPDF-dithered 16-bit stereo output for universal Windows
+ * WASAPI / DirectSound / USB DAC compatibility.
+ */
+@Singleton
+class StemPlaybackMixer @Inject constructor() {
+
+    companion object {
+        private const val TAG = "StemPlaybackMixer"
+        private const val WAV_HEADER_BYTES = 44L
+        private const val BLOCK_FRAMES = 1024
+        private const val LOOKAHEAD_FRAMES = 64
+        private const val INV_PCM16_SCALE = 1f / 32768f
+    }
+
+    private data class WavFormatInfo(
+        val audioFormat: Short,
+        val sampleRate: Int,
+        val blockAlign: Short,
+        val bitsPerSample: Short
+    )
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val _activeTrack = MutableStateFlow<SeparatedStemTrack?>(null)
+    val activeTrack: StateFlow<SeparatedStemTrack?> = _activeTrack.asStateFlow()
+
+    private val _mixState = MutableStateFlow(StemMixState())
+    val mixState: StateFlow<StemMixState> = _mixState.asStateFlow()
+
+    private val _isPlaying = MutableStateFlow(false)
+    val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
+
+    private val _positionMs = MutableStateFlow(0L)
+    val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
+
+    private val _durationMs = MutableStateFlow(0L)
+    val durationMs: StateFlow<Long> = _durationMs.asStateFlow()
+
+    @Volatile private var targetGainVocals = 1f
+    @Volatile private var targetGainDrums = 1f
+    @Volatile private var targetGainBass = 1f
+    @Volatile private var targetGainOther = 1f
+
+    private val pendingSeekFrame = AtomicLong(-1L)
+    @Volatile private var currentFrame = 0L
+    @Volatile private var totalFrames = 0L
+    @Volatile private var sampleRateHz = 44100
+    @Volatile private var bytesPerFrame = 8
+    @Volatile private var isFloatWav = true
+
+    private var playbackJob: Job? = null
+    @Volatile private var soundLine: SourceDataLine? = null
+
+    fun loadTrack(track: SeparatedStemTrack, autoPlay: Boolean = true) {
+        stop()
+        if (!track.allFilesExist()) {
+            Log.w(TAG, "Cannot load track ${track.trackId}: stem files missing")
+            return
+        }
+        _activeTrack.value = track
+        val firstFile = track.stemFiles[StemType.VOCALS] ?: return
+        val wavInfo = readWavFormatInfo(firstFile, track.sampleRateHz)
+        isFloatWav = wavInfo.audioFormat == 3.toShort() || wavInfo.bitsPerSample == 32.toShort()
+        bytesPerFrame = wavInfo.blockAlign.toInt().coerceIn(4, 8)
+        sampleRateHz = (if (wavInfo.sampleRate >= 8000) wavInfo.sampleRate else track.sampleRateHz).coerceAtLeast(8000)
+        val dataBytes = (firstFile.length() - WAV_HEADER_BYTES).coerceAtLeast(0L)
+        totalFrames = dataBytes / bytesPerFrame
+        currentFrame = 0L
+        _durationMs.value = if (track.durationMs > 0L) track.durationMs else (totalFrames * 1000L / sampleRateHz)
+        _positionMs.value = 0L
+        syncTargetGains(_mixState.value)
+        if (autoPlay) play()
+    }
+
+    fun play() {
+        val track = _activeTrack.value ?: return
+        if (_isPlaying.value && playbackJob?.isActive == true) return
+        if (currentFrame >= totalFrames && totalFrames > 0L) {
+            currentFrame = 0L
+            _positionMs.value = 0L
+        }
+        _isPlaying.value = true
+        startAudioLoop(track)
+    }
+
+    fun pause() {
+        _isPlaying.value = false
+        playbackJob?.cancel()
+        playbackJob = null
+        releaseSoundLine()
+    }
+
+    fun togglePlayPause() {
+        if (_isPlaying.value) pause() else play()
+    }
+
+    fun seekTo(positionMs: Long) {
+        val clampedMs = positionMs.coerceIn(0L, _durationMs.value.coerceAtLeast(0L))
+        val targetFrame = (clampedMs * sampleRateHz / 1000L).coerceIn(0L, totalFrames)
+        currentFrame = targetFrame
+        pendingSeekFrame.set(targetFrame)
+        _positionMs.value = clampedMs
+    }
+
+    fun setStemGain(type: StemType, gain: Float) {
+        val clamped = gain.coerceIn(0f, 1.5f)
+        val current = _mixState.value
+        val next = current.copy(
+            gains = current.gains + (type to clamped),
+            muted = if (clamped > 0.01f) current.muted - type else current.muted,
+            activePreset = null
+        )
+        _mixState.value = next
+        syncTargetGains(next)
+    }
+
+    fun toggleMute(type: StemType) {
+        val current = _mixState.value
+        val nextMuted = if (type in current.muted) current.muted - type else current.muted + type
+        val next = current.copy(muted = nextMuted, activePreset = null)
+        _mixState.value = next
+        syncTargetGains(next)
+    }
+
+    fun toggleSolo(type: StemType) {
+        val current = _mixState.value
+        val nextSoloed = if (type in current.soloed) current.soloed - type else current.soloed + type
+        val next = current.copy(soloed = nextSoloed, activePreset = null)
+        _mixState.value = next
+        syncTargetGains(next)
+    }
+
+    fun applyPreset(preset: StemMixPreset) {
+        val next = StemMixState.forPreset(preset)
+        _mixState.value = next
+        syncTargetGains(next)
+    }
+
+    fun stop() {
+        _isPlaying.value = false
+        playbackJob?.cancel()
+        playbackJob = null
+        releaseSoundLine()
+        currentFrame = 0L
+        _positionMs.value = 0L
+    }
+
+    private fun syncTargetGains(state: StemMixState) {
+        val rawV = state.effectiveGain(StemType.VOCALS)
+        val rawD = state.effectiveGain(StemType.DRUMS)
+        val rawB = state.effectiveGain(StemType.BASS)
+        val rawO = state.effectiveGain(StemType.OTHER)
+        val activeCount = listOf(rawV, rawD, rawB, rawO).count { it > 0.005f }
+        val soloMakeup = if (activeCount == 1) 1.16f else 1.0f
+        targetGainVocals = rawV * soloMakeup
+        targetGainDrums = rawD * soloMakeup
+        targetGainBass = rawB * soloMakeup
+        targetGainOther = rawO * soloMakeup
+    }
+
+    private fun startAudioLoop(track: SeparatedStemTrack) {
+        playbackJob?.cancel()
+        playbackJob = scope.launch {
+            val rafs = HashMap<StemType, RandomAccessFile>(4)
+            var localLine: SourceDataLine? = null
+            try {
+                for (stem in StemType.ORDERED) {
+                    val f = track.stemFiles[stem] ?: continue
+                    rafs[stem] = RandomAccessFile(f, "r")
+                }
+
+                val sr = sampleRateHz
+                val frameBytes = bytesPerFrame
+                val floatSource = isFloatWav
+
+                val outFormat = AudioFormat(
+                    sr.toFloat(),
+                    16,
+                    2,
+                    true,
+                    false
+                )
+                val line = AudioSystem.getSourceDataLine(outFormat)
+                val lineBufBytes = (((sr * 4 * 120) / 1000) / 4) * 4
+                line.open(outFormat, lineBufBytes.coerceAtLeast(BLOCK_FRAMES * 4 * 2))
+                line.start()
+                localLine = line
+                soundLine = line
+
+                seekAllFiles(rafs, currentFrame, frameBytes)
+
+                val blockBytes = BLOCK_FRAMES * frameBytes
+                val rawV = ByteArray(blockBytes)
+                val rawD = ByteArray(blockBytes)
+                val rawB = ByteArray(blockBytes)
+                val rawO = ByteArray(blockBytes)
+
+                val fV = FloatArray(BLOCK_FRAMES * 2)
+                val fD = FloatArray(BLOCK_FRAMES * 2)
+                val fB = FloatArray(BLOCK_FRAMES * 2)
+                val fO = FloatArray(BLOCK_FRAMES * 2)
+                val pcmOutBytes = ByteArray(BLOCK_FRAMES * 4)
+
+                var gV = targetGainVocals
+                var gD = targetGainDrums
+                var gB = targetGainBass
+                var gO = targetGainOther
+                val smoothAlpha = 1f / (sr * 0.005f).coerceAtLeast(1f)
+
+                // RBJ High-Shelf Air Restoration (+1.25 dB @ 13.2 kHz)
+                val shelfA = 10.0.pow(1.25 / 40.0)
+                val w0 = 2.0 * Math.PI * minOf(13200.0, 0.36 * sr) / sr
+                val cosW0 = cos(w0)
+                val sinW0 = sin(w0)
+                val alpha = sinW0 / sqrt(2.0)
+                val twoSqrtAAlpha = 2.0 * sqrt(shelfA) * alpha
+                val a0 = (shelfA + 1) - (shelfA - 1) * cosW0 + twoSqrtAAlpha
+                val b0 = (shelfA * ((shelfA + 1) + (shelfA - 1) * cosW0 + twoSqrtAAlpha) / a0).toFloat()
+                val b1 = (-2.0 * shelfA * ((shelfA - 1) + (shelfA + 1) * cosW0) / a0).toFloat()
+                val b2 = (shelfA * ((shelfA + 1) + (shelfA - 1) * cosW0 - twoSqrtAAlpha) / a0).toFloat()
+                val a1 = (2.0 * ((shelfA - 1) - (shelfA + 1) * cosW0) / a0).toFloat()
+                val a2 = (((shelfA + 1) - (shelfA - 1) * cosW0 - twoSqrtAAlpha) / a0).toFloat()
+
+                var z1L = 0f
+                var z2L = 0f
+                var z1R = 0f
+                var z2R = 0f
+
+                // Zero-THD 64-frame (1.45 ms) lookahead peak envelope limiter
+                val lookL = FloatArray(LOOKAHEAD_FRAMES)
+                val lookR = FloatArray(LOOKAHEAD_FRAMES)
+                var lookIdx = 0
+                var limGain = 1f
+                val releaseAlpha = 1f / (sr * 0.080f).coerceAtLeast(1f)
+                val attackAlpha = 0.12f
+
+                // Fast xorshift32 PRNG for TPDF 16-bit dither
+                var rng = 0x5A17C3E9
+
+                while (isActive && _isPlaying.value) {
+                    val seekTarget = pendingSeekFrame.getAndSet(-1L)
+                    if (seekTarget >= 0L) {
+                        currentFrame = seekTarget
+                        seekAllFiles(rafs, currentFrame, frameBytes)
+                        line.flush()
+                        z1L = 0f
+                        z2L = 0f
+                        z1R = 0f
+                        z2R = 0f
+                        lookL.fill(0f)
+                        lookR.fill(0f)
+                        lookIdx = 0
+                        limGain = 1f
+                    }
+
+                    val rV = readFullyOrEof(rafs[StemType.VOCALS], rawV)
+                    val rD = readFullyOrEof(rafs[StemType.DRUMS], rawD)
+                    val rB = readFullyOrEof(rafs[StemType.BASS], rawB)
+                    val rO = readFullyOrEof(rafs[StemType.OTHER], rawO)
+                    val minBytes = minOf(rV, rD, rB, rO)
+                    val framesRead = minBytes / frameBytes
+                    if (framesRead <= 0) {
+                        runCatching { line.drain() }
+                        currentFrame = 0L
+                        _positionMs.value = 0L
+                        _isPlaying.value = false
+                        break
+                    }
+
+                    decodeStemBlock(rawV, framesRead, frameBytes, floatSource, fV)
+                    decodeStemBlock(rawD, framesRead, frameBytes, floatSource, fD)
+                    decodeStemBlock(rawB, framesRead, frameBytes, floatSource, fB)
+                    decodeStemBlock(rawO, framesRead, frameBytes, floatSource, fO)
+
+                    val tV = targetGainVocals
+                    val tD = targetGainDrums
+                    val tB = targetGainBass
+                    val tO = targetGainOther
+
+                    for (f in 0 until framesRead) {
+                        gV += (tV - gV) * smoothAlpha
+                        gD += (tD - gD) * smoothAlpha
+                        gB += (tB - gB) * smoothAlpha
+                        gO += (tO - gO) * smoothAlpha
+
+                        val idxL = f * 2
+                        val idxR = idxL + 1
+                        val sumL = fV[idxL] * gV + fD[idxL] * gD + fB[idxL] * gB + fO[idxL] * gO
+                        val sumR = fV[idxR] * gV + fD[idxR] * gD + fB[idxR] * gB + fO[idxR] * gO
+
+                        val rawAirL = b0 * sumL + z1L
+                        z1L = b1 * sumL - a1 * rawAirL + z2L
+                        z2L = b2 * sumL - a2 * rawAirL
+
+                        val rawAirR = b0 * sumR + z1R
+                        z1R = b1 * sumR - a1 * rawAirR + z2R
+                        z2R = b2 * sumR - a2 * rawAirR
+
+                        val airL = if (rawAirL.isFinite()) rawAirL else 0f
+                        val airR = if (rawAirR.isFinite()) rawAirR else 0f
+
+                        val peak = maxOf(abs(airL), abs(airR))
+                        val targetLim = if (peak > 0.985f) (0.996f / peak) else 1f
+                        limGain += if (targetLim < limGain) {
+                            (targetLim - limGain) * attackAlpha
+                        } else {
+                            (targetLim - limGain) * releaseAlpha
+                        }
+
+                        val outL = (lookL[lookIdx] * limGain).coerceIn(-0.999f, 0.999f)
+                        val outR = (lookR[lookIdx] * limGain).coerceIn(-0.999f, 0.999f)
+                        lookL[lookIdx] = airL
+                        lookR[lookIdx] = airR
+                        lookIdx = (lookIdx + 1) and (LOOKAHEAD_FRAMES - 1)
+
+                        // TPDF dither -> signed 16-bit little-endian stereo
+                        rng = rng xor (rng shl 13); rng = rng xor (rng ushr 17); rng = rng xor (rng shl 5)
+                        val r1 = (rng and 0xFFFF) / 65536f
+                        rng = rng xor (rng shl 13); rng = rng xor (rng ushr 17); rng = rng xor (rng shl 5)
+                        val r2 = (rng and 0xFFFF) / 65536f
+                        val dither = (r1 - r2)
+
+                        val sL = ((if (outL.isFinite()) outL else 0f) * 32767f + dither).roundToInt().coerceIn(-32768, 32767)
+                        val sR = ((if (outR.isFinite()) outR else 0f) * 32767f + dither).roundToInt().coerceIn(-32768, 32767)
+
+                        val bOff = f * 4
+                        pcmOutBytes[bOff] = (sL and 0xFF).toByte()
+                        pcmOutBytes[bOff + 1] = ((sL shr 8) and 0xFF).toByte()
+                        pcmOutBytes[bOff + 2] = (sR and 0xFF).toByte()
+                        pcmOutBytes[bOff + 3] = ((sR shr 8) and 0xFF).toByte()
+                    }
+
+                    line.write(pcmOutBytes, 0, framesRead * 4)
+                    currentFrame += framesRead
+                    _positionMs.value = (currentFrame * 1000L) / sr
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "StemPlaybackMixer error", e)
+            } finally {
+                rafs.values.forEach { runCatching { it.close() } }
+                releaseSpecificLine(localLine)
+                if (soundLine === localLine) soundLine = null
+            }
+        }
+    }
+
+    private fun readWavFormatInfo(file: File, fallbackSampleRate: Int): WavFormatInfo {
+        return runCatching {
+            val hdr = ByteArray(WAV_HEADER_BYTES.toInt())
+            RandomAccessFile(file, "r").use { raf ->
+                val n = raf.read(hdr)
+                if (n < hdr.size) {
+                    return WavFormatInfo(
+                        audioFormat = 3,
+                        sampleRate = fallbackSampleRate,
+                        blockAlign = 8,
+                        bitsPerSample = 32
+                    )
+                }
+            }
+            val bb = ByteBuffer.wrap(hdr).order(ByteOrder.LITTLE_ENDIAN)
+            WavFormatInfo(
+                audioFormat = bb.getShort(20),
+                sampleRate = bb.getInt(24),
+                blockAlign = bb.getShort(32),
+                bitsPerSample = bb.getShort(34)
+            )
+        }.getOrElse {
+            WavFormatInfo(
+                audioFormat = 3,
+                sampleRate = fallbackSampleRate,
+                blockAlign = 8,
+                bitsPerSample = 32
+            )
+        }
+    }
+
+    private fun decodeStemBlock(
+        raw: ByteArray,
+        framesRead: Int,
+        frameBytes: Int,
+        isFloat: Boolean,
+        out: FloatArray
+    ) {
+        val sampleCount = framesRead * 2
+        val bb = ByteBuffer.wrap(raw, 0, framesRead * frameBytes).order(ByteOrder.LITTLE_ENDIAN)
+        if (isFloat) {
+            bb.asFloatBuffer().get(out, 0, sampleCount)
+        } else {
+            val sb = bb.asShortBuffer()
+            for (i in 0 until sampleCount) {
+                out[i] = sb.get(i) * INV_PCM16_SCALE
+            }
+        }
+    }
+
+    private fun seekAllFiles(
+        rafs: Map<StemType, RandomAccessFile>,
+        frame: Long,
+        frameBytes: Int = bytesPerFrame
+    ) {
+        val bytePos = WAV_HEADER_BYTES + (frame.coerceAtLeast(0L) * frameBytes)
+        for (raf in rafs.values) {
+            runCatching { raf.seek(bytePos.coerceAtMost(raf.length())) }
+        }
+    }
+
+    private fun readFullyOrEof(raf: RandomAccessFile?, dest: ByteArray): Int {
+        if (raf == null) return 0
+        var total = 0
+        while (total < dest.size) {
+            val r = raf.read(dest, total, dest.size - total)
+            if (r <= 0) break
+            total += r
+        }
+        return total
+    }
+
+    private fun releaseSoundLine() {
+        val line = soundLine
+        soundLine = null
+        releaseSpecificLine(line)
+    }
+
+    private fun releaseSpecificLine(line: SourceDataLine?) {
+        if (line != null) {
+            runCatching { line.stop() }
+            runCatching { line.flush() }
+            runCatching { line.close() }
+        }
+    }
+}

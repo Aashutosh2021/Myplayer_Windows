@@ -100,6 +100,7 @@ fun NowPlayingScreen(
     repeatMode: Int = 0,
     onCycleRepeatMode: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
+    onOpenStemStudio: () -> Unit = {},
     canDownload: Boolean = true,
     isDownloaded: Boolean = false,
     isDownloading: Boolean = false,
@@ -1073,6 +1074,11 @@ fun NowPlayingScreen(
                                                     }
                                                 )
                                             }
+                                            DropdownMenuItem(
+                                                text = { Text("AI 4-Stem Studio (Vocals • Drums • Bass)", color = textPrimary) },
+                                                leadingIcon = { Icon(Icons.Filled.AutoAwesome, null, tint = accentBlue) },
+                                                onClick = { showMoreSheet = false; onOpenStemStudio() }
+                                            )
                                             DropdownMenuItem(
                                                 text = { Text("Customize Player Styles", color = textPrimary) },
                                                 leadingIcon = { Icon(Icons.Filled.Star, null, tint = textPrimary) },

@@ -12,10 +12,12 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import uk.co.caprica.vlcj.factory.MediaPlayerFactory
 import uk.co.caprica.vlcj.factory.discovery.NativeDiscovery
 import uk.co.caprica.vlcj.player.base.MediaPlayer
 import uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter
+import uk.co.caprica.vlcj.player.base.State
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -48,7 +50,7 @@ internal object StreamPcmDecoder {
                     System.setProperty("jna.library.path", dir.absolutePath)
                 }
                 NativeDiscovery().discover()
-                MediaPlayerFactory("--no-video", "--quiet", "--no-stats", "--no-osd", "--intf=dummy")
+                MediaPlayerFactory("--no-video", "--quiet", "--no-stats", "--no-osd")
             }.getOrNull()?.also { vlcDecodeFactory = it }
         }
     }
@@ -72,33 +74,65 @@ internal object StreamPcmDecoder {
         val tempWav = File.createTempFile("pcm_", ".wav", tempDir)
         val player = vlcFactory.mediaPlayers().newMediaPlayer()
         val done = CompletableDeferred<Boolean>()
-        player.events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
+        val listener = object : MediaPlayerEventAdapter() {
             override fun finished(mp: MediaPlayer?) { done.complete(true) }
             override fun stopped(mp: MediaPlayer?) { done.complete(true) }
             override fun error(mp: MediaPlayer?) { done.complete(false) }
-        })
+        }
+        player.events().addMediaPlayerEventListener(listener)
         try {
-            val dst = tempWav.absolutePath.replace('\\', '/').replace("'", "\\'")
-            val sout = "#transcode{acodec=s16l,channels=1,samplerate=${StreamingTrackAnalyzer.SampleRate}}:standard{access=file,mux=wav,dst='$dst'}"
-            val opts = buildList {
-                add(":sout=$sout")
-                add(":no-sout-video")
-                add(":no-sout-spu")
-                if (limitUs > 0L) {
-                    val stopSec = ((limitUs / 1_000_000.0) + 1.0)
-                    add(":stop-time=$stopSec")
+            var ok = false
+            try {
+                val dst = tempWav.absolutePath.replace('\\', '/').replace("'", "\\'")
+                val sout = "#transcode{acodec=s16l,channels=1,samplerate=${StreamingTrackAnalyzer.SampleRate}}:standard{access=file,mux=wav,dst='$dst'}"
+                val opts = buildList {
+                    add(":sout=$sout")
+                    add(":no-sout-video")
+                    add(":no-sout-spu")
+                    if (limitUs > 0L) {
+                        val stopSec = ((limitUs / 1_000_000.0) + 1.0)
+                        add(":stop-time=$stopSec")
+                    }
+                }.toTypedArray()
+                val started = player.media().play(mrl, *opts)
+                if (!started) error("libVLC could not open stream for analysis")
+                val startMs = System.currentTimeMillis()
+                var lastLen = 0L
+                var lastGrowthMs = startMs
+                while (true) {
+                    coroutineContext.ensureActive()
+                    val res = withTimeoutOrNull(80L) { done.await() }
+                    if (res != null) {
+                        ok = res
+                        break
+                    }
+                    val curLen = if (tempWav.exists()) tempWav.length() else 0L
+                    val now = System.currentTimeMillis()
+                    if (curLen > lastLen) {
+                        lastLen = curLen
+                        lastGrowthMs = now
+                    }
+                    val st = runCatching { player.status().state() }.getOrNull()
+                    if (st == State.ENDED || st == State.STOPPED) { ok = true; break }
+                    if (st == State.ERROR) { ok = false; break }
+                    if (curLen > 44L && (now - lastGrowthMs) >= 2500L &&
+                        !runCatching { player.status().isPlaying }.getOrDefault(true)
+                    ) {
+                        ok = true
+                        break
+                    }
+                    if (curLen <= 44L && (now - startMs) >= 25_000L) break
                 }
-            }.toTypedArray()
-            val started = player.media().play(mrl, *opts)
-            if (!started) error("libVLC could not open stream for analysis")
-            done.invokeOnCompletion { runCatching { player.controls().stop() } }
-            val ok = done.await()
+            } finally {
+                runCatching { player.events().removeMediaPlayerEventListener(listener) }
+                runCatching { player.controls().stop() }
+                runCatching { player.release() }
+            }
             if (!ok && tempWav.length() <= 44L) error("libVLC decode failed")
             if (!tempWav.exists() || tempWav.length() <= 44L) error("libVLC produced empty PCM")
+            com.example.myplayer.stems.data.StemAudioDecoder.repairWavHeaderIfNeeded(tempWav)
             decodeJavaSoundFile(tempWav, limitUs, onPcm)
         } finally {
-            runCatching { player.controls().stop() }
-            runCatching { player.release() }
             runCatching { tempWav.delete() }
         }
     }

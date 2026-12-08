@@ -115,6 +115,7 @@ fun SettingsScreen(
     onNavigateToMyPlayerAppearance: () -> Unit = {},
 
     onNavigateToMyPlayerAudioLab: () -> Unit = {},
+    onNavigateToStemStudio: () -> Unit = {},
     onNavigateToRemoteNotifications: () -> Unit = {},
 
     bottomPadding: androidx.compose.ui.unit.Dp = 120.dp,
@@ -1417,6 +1418,13 @@ fun SettingsScreen(
                             showAudioPlaybackScreen = true
                         }
                     }
+                )
+                MyPlayerSettingsDivider()
+                MyPlayerSettingsNavigationRow(
+                    icon = Icons.Filled.AutoAwesome,
+                    title = "AI 4-Stem Studio (On-Device)",
+                    subtitle = "Isolate Vocals, Drums, Bass & Background Music offline on your Windows PC",
+                    onClick = onNavigateToStemStudio
                 )
                 MyPlayerSettingsDivider()
                 MyPlayerSettingsToggleRow(

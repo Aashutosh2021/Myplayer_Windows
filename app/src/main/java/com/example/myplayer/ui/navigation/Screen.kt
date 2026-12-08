@@ -15,6 +15,7 @@ sealed class Screen(val route: String) {
     object MyPlayerEqualizer : Screen("myplayer_equalizer")
     object MyPlayerAppearance : Screen("myplayer_appearance")
     object RemoteNotifications : Screen("remote_notifications")
+    object StemStudio : Screen("stem_studio")
 }
 
 

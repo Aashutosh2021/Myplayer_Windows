@@ -457,6 +457,31 @@ object AppContainer {
         val hybridLibraryRepository = com.example.myplayer.data.repository.HybridLibraryRepository(db.downloadedSongDao(), db.songDao())
         register(com.example.myplayer.data.repository.HybridLibraryRepository::class.java, hybridLibraryRepository)
 
+        // ===== Local AI 4-Stem Separation Engine (HTDemucs ONNX Runtime JVM) =====
+        val stemCacheManager = com.example.myplayer.stems.data.StemCacheManager(appContext)
+        register(com.example.myplayer.stems.data.StemCacheManager::class.java, stemCacheManager)
+
+        val stemModelDownloader = com.example.myplayer.stems.data.StemModelDownloader(appContext, okHttpClient)
+        register(com.example.myplayer.stems.data.StemModelDownloader::class.java, stemModelDownloader)
+
+        val onnxStemSeparator = com.example.myplayer.stems.engine.OnnxStemSeparator(appContext)
+        register(com.example.myplayer.stems.engine.OnnxStemSeparator::class.java, onnxStemSeparator)
+
+        val stemPlaybackMixer = com.example.myplayer.stems.engine.StemPlaybackMixer()
+        register(com.example.myplayer.stems.engine.StemPlaybackMixer::class.java, stemPlaybackMixer)
+
+        val stemSeparationCoordinator = com.example.myplayer.stems.engine.StemSeparationCoordinator()
+        register(com.example.myplayer.stems.engine.StemSeparationCoordinator::class.java, stemSeparationCoordinator)
+
+        val stemSeparationService = com.example.myplayer.stems.engine.StemSeparationService(
+            context = appContext,
+            coordinator = stemSeparationCoordinator,
+            modelDownloader = stemModelDownloader,
+            onnxSeparator = onnxStemSeparator,
+            cacheManager = stemCacheManager
+        )
+        register(com.example.myplayer.stems.engine.StemSeparationService::class.java, stemSeparationService)
+
         // Kick off audio engine & pending redownload queue asynchronously on Dispatchers.IO
         try {
             com.example.myplayer.playback.DesktopAudioBackend.init()
@@ -474,6 +499,10 @@ object AppContainer {
 
     fun cleanup() {
         println("[AppContainer] Cleaning up desktop dependencies...")
+        try {
+            (resolveDependency(com.example.myplayer.stems.engine.StemSeparationService::class.java) as? com.example.myplayer.stems.engine.StemSeparationService)?.cancel()
+            (resolveDependency(com.example.myplayer.stems.engine.StemPlaybackMixer::class.java) as? com.example.myplayer.stems.engine.StemPlaybackMixer)?.stop()
+        } catch (_: Throwable) {}
         try {
             resolveDependency(com.example.myplayer.dualbud.DualChannelPlaybackManager::class.java)?.let {
                 (it as? com.example.myplayer.dualbud.DualChannelPlaybackManager)?.disableDualBudMode()

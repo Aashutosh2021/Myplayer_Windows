@@ -533,7 +533,8 @@ fun MainScreen(
                         onCreatePlaylistAndAdd = { viewModel.createPlaylistAndAdd(it) },
                         playerVolume = playerVolume,
                         onVolumeChange = { viewModel.setPlayerVolume(it) },
-                        onOpenCustomizeStyles = { showStylePicker = true }
+                        onOpenCustomizeStyles = { showStylePicker = true },
+                        onOpenStemStudio = { navController.navigate(Screen.StemStudio.route) { launchSingleTop = true } }
                     )
                 }
                 composable(Screen.Settings.route) {
@@ -554,6 +555,7 @@ fun MainScreen(
                         onNavigateToPlayerStyles = { showStylePicker = true },
                         onNavigateToMyPlayerAppearance = { navController.navigate(Screen.MyPlayerAppearance.route) { launchSingleTop = true } },
                         onNavigateToMyPlayerAudioLab = { navController.navigate(Screen.MyPlayerAudioLab.route) { launchSingleTop = true } },
+                        onNavigateToStemStudio = { navController.navigate(Screen.StemStudio.route) { launchSingleTop = true } },
                         onNavigateToRemoteNotifications = { navController.navigate(Screen.RemoteNotifications.route) { launchSingleTop = true } },
                         bottomPadding = 16.dp
                     )
@@ -562,6 +564,21 @@ fun MainScreen(
                     MyPlayerAudioLabHubScreen(
                         myplayerState = myplayerState,
                         onOpenEqualizer = { navController.navigate(Screen.MyPlayerEqualizer.route) { launchSingleTop = true } },
+                        onOpenStemStudio = { navController.navigate(Screen.StemStudio.route) { launchSingleTop = true } },
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+                composable(Screen.StemStudio.route) {
+                    val activeUri = currentSong?.path?.takeIf { it.isNotBlank() }
+                        ?: currentOnlineSong?.streamUrl?.takeIf { it.startsWith("http") }
+                        ?: currentOnlineSong?.videoId?.takeIf { it.isNotBlank() }?.let { "online://$it" }
+                    val activeId = currentSong?.id ?: currentOnlineSong?.videoId
+                    com.example.myplayer.stems.ui.StemStudioScreen(
+                        currentTrackId = activeId,
+                        currentTrackTitle = displayTitle,
+                        currentTrackArtist = displayArtist,
+                        currentSourceUri = activeUri,
+                        onPauseMainPlayer = { if (isPlaying) viewModel.playPause() },
                         onBack = { navController.popBackStack() }
                     )
                 }

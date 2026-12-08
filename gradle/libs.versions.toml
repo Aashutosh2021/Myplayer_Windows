@@ -30,6 +30,7 @@ workManager = "2.9.1"
 paging = "3.3.4"
 playIntegrity = "1.4.0"
 annotation = "1.9.1"
+onnxruntime = "1.20.0"
 
 
 [libraries]
@@ -96,6 +97,7 @@ lifecycle-viewmodel-compose-kmp = { group = "org.jetbrains.androidx.lifecycle", 
 coroutines-swing = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-swing", version = "1.9.0" }
 javax-inject = { group = "javax.inject", name = "javax.inject", version = "1" }
 org-json = { group = "org.json", name = "json", version = "20240303" }
+onnxruntime-jvm = { group = "com.microsoft.onnxruntime", name = "onnxruntime", version.ref = "onnxruntime" }
 
 
 [plugins]

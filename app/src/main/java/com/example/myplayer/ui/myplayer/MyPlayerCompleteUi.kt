@@ -18135,11 +18135,13 @@ enum class MyPlayerLoudnessPreset(val label: String, val boostDb: Float, val com
 fun MyPlayerAudioLabHubScreen(
     myplayerState: MyPlayerUiStateHolder,
     onOpenEqualizer: (() -> Unit)? = null,
+    onOpenStemStudio: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
     MyPlayerAudioFxScreen(
         myplayerState = myplayerState,
         onOpenEqualizer = onOpenEqualizer,
+        onOpenStemStudio = onOpenStemStudio,
         onBack = onBack
     )
 }
@@ -18183,6 +18185,7 @@ private fun AudioFxSubScreen.depth(): Int = when (this) {
 fun MyPlayerAudioFxScreen(
     myplayerState: MyPlayerUiStateHolder,
     onOpenEqualizer: (() -> Unit)? = null,
+    onOpenStemStudio: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
     var subScreen by remember { mutableStateOf<AudioFxSubScreen>(AudioFxSubScreen.Main) }
@@ -18557,6 +18560,44 @@ fun MyPlayerAudioFxScreen(
                                 contentDescription = "Open Equalizer",
                                 tint = MyPlayerTextSecondary
                             )
+                        }
+                    }
+                    if (onOpenStemStudio != null) {
+                        Spacer(Modifier.height(12.dp))
+                        // Quick jump to On-Device AI 4-Stem Studio
+                        Surface(
+                            onClick = { onOpenStemStudio() },
+                            shape = themeShape(24.dp),
+                            color = MyPlayerSurface,
+                            border = BorderStroke(1.dp, MyPlayerAccentGreen.copy(alpha = 0.55f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "AI 4-Stem Studio (On-Device)",
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MyPlayerTextPrimary
+                                    )
+                                    Text(
+                                        text = "Isolate Vocals, Drums, Bass & Background Music offline",
+                                        fontSize = 12.sp,
+                                        color = MyPlayerTextSecondary
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = "Open AI 4-Stem Studio",
+                                    tint = MyPlayerAccentGreen
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.height(14.dp))

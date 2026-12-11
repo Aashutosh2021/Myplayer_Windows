@@ -2,17 +2,16 @@ package com.example.myplayer.ui.screens.nowplaying
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.myplayer.data.lyrics.DetectedScript
 import com.example.myplayer.data.lyrics.LyricsRepository
 import com.example.myplayer.data.lyrics.LyricsResult
 import com.example.myplayer.data.lyrics.LyricsScript
 import com.example.myplayer.data.lyrics.LyricsScriptConverter
 import com.example.myplayer.playback.MusicController
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 sealed class LyricsUiState {
@@ -35,6 +34,7 @@ data class LyricsMetadata(
 @HiltViewModel
 class LyricsViewModel @Inject constructor(
     private val lyricsRepository: LyricsRepository,
+    private val scriptConverter: LyricsScriptConverter,
     private val musicController: MusicController,
     private val audioPlaybackStore: com.example.myplayer.data.preferences.AudioPlaybackStore
 ) : ViewModel() {
@@ -43,49 +43,23 @@ class LyricsViewModel @Inject constructor(
 
     private val _scriptMode = MutableStateFlow(LyricsScript.ORIGINAL)
     val scriptMode: StateFlow<LyricsScript> = _scriptMode.asStateFlow()
-    private val _canConvertScript = MutableStateFlow(false)
-    val canConvertScript: StateFlow<Boolean> = _canConvertScript.asStateFlow()
+    private val _detectedScript = MutableStateFlow(DetectedScript.UNKNOWN)
+    val detectedScript: StateFlow<DetectedScript> = _detectedScript.asStateFlow()
     private val _converting = MutableStateFlow(false)
     val converting: StateFlow<Boolean> = _converting.asStateFlow()
 
-    fun setScriptMode(mode: LyricsScript) { _scriptMode.value = mode }
-
-    val lyricsState: StateFlow<LyricsUiState> = combine(rawState, _scriptMode) { raw, mode -> raw to mode }
-        .mapLatest { (raw, mode) -> applyScript(raw, mode) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, LyricsUiState.Idle)
-
-    private suspend fun applyScript(raw: LyricsUiState, mode: LyricsScript): LyricsUiState {
-        if (raw !is LyricsUiState.Found) {
-            _canConvertScript.value = false
-            return raw
-        }
-        val synced = raw.syncedLines
-        val lines = if (synced.isNotEmpty()) synced.map { it.second } else (raw.result.plainLyrics ?: "").lines()
-        val convertible = LyricsScriptConverter.supportsIndianScripts(lines.joinToString("\n"))
-        _canConvertScript.value = convertible
-        if (mode == LyricsScript.ORIGINAL || !convertible) return raw
-        _converting.value = true
-        try {
-            val out = withContext(Dispatchers.IO) {
-                LyricsScriptConverter.convertBlock(lines, mode)
-            }
-            return if (synced.isNotEmpty()) {
-                raw.copy(syncedLines = synced.mapIndexed { i, (t, _) -> t to (out.getOrNull(i) ?: "") })
-            } else {
-                raw.copy(result = raw.result.copy(plainLyrics = out.joinToString("\n")))
-            }
-        } finally {
-            _converting.value = false
-        }
-    }
-
-    val currentPosition = musicController.currentPosition
-
-    val keepScreenAwakeLyrics = audioPlaybackStore.stateFlow
-        .map { it.keepScreenAwakeLyrics }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    private var lastMetadata: LyricsMetadata? = null
+    private var fetchJob: kotlinx.coroutines.Job? = null
 
     init {
+        viewModelScope.launch {
+            audioPlaybackStore.lyricsScriptModeFlow.collect { saved ->
+                val parsed = runCatching { LyricsScript.valueOf(saved) }.getOrDefault(LyricsScript.ORIGINAL)
+                if (_scriptMode.value != parsed) {
+                    _scriptMode.value = parsed
+                }
+            }
+        }
         viewModelScope.launch {
             combine(musicController.currentSong, musicController.currentOnlineSong) { local, online ->
                 when {
@@ -94,7 +68,7 @@ class LyricsViewModel @Inject constructor(
                         title = local.title,
                         artist = local.artist,
                         album = local.album,
-                        durationMs = local.duration,
+                        durationMs = local.duration.takeIf { it > 0L } ?: musicController.currentDuration.value,
                         localPath = local.path
                     )
                     online != null -> LyricsMetadata(
@@ -102,7 +76,7 @@ class LyricsViewModel @Inject constructor(
                         title = online.title,
                         artist = online.artist,
                         album = null,
-                        durationMs = online.durationMs,
+                        durationMs = online.durationMs.takeIf { it > 0L } ?: musicController.currentDuration.value,
                         localPath = null
                     )
                     else -> null
@@ -118,8 +92,45 @@ class LyricsViewModel @Inject constructor(
         }
     }
 
-    private var lastMetadata: LyricsMetadata? = null
-    private var fetchJob: kotlinx.coroutines.Job? = null
+    fun setScriptMode(mode: LyricsScript) {
+        _scriptMode.value = mode
+        viewModelScope.launch {
+            audioPlaybackStore.setLyricsScriptMode(mode.name)
+        }
+    }
+
+    val lyricsState: StateFlow<LyricsUiState> = combine(rawState, _scriptMode) { raw, mode -> raw to mode }
+        .mapLatest { (raw, mode) -> applyScript(raw, mode) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LyricsUiState.Idle)
+
+    private suspend fun applyScript(raw: LyricsUiState, mode: LyricsScript): LyricsUiState {
+        if (raw !is LyricsUiState.Found) {
+            _detectedScript.value = DetectedScript.UNKNOWN
+            return raw
+        }
+        val synced = raw.syncedLines
+        val lines = if (synced.isNotEmpty()) synced.map { it.second } else (raw.result.plainLyrics ?: "").lines()
+        val from = scriptConverter.detect(lines)
+        _detectedScript.value = from
+        if (mode == LyricsScript.ORIGINAL || (mode != LyricsScript.ENGLISH && !from.convertible)) return raw
+        _converting.value = true
+        try {
+            val out = scriptConverter.convert(lines, from, mode)
+            return if (synced.isNotEmpty()) {
+                raw.copy(syncedLines = synced.mapIndexed { i, (t, _) -> t to (out.getOrNull(i) ?: "") })
+            } else {
+                raw.copy(result = raw.result.copy(plainLyrics = out.joinToString("\n")))
+            }
+        } finally {
+            _converting.value = false
+        }
+    }
+
+    val currentPosition = musicController.currentPosition
+
+    val keepScreenAwakeLyrics = audioPlaybackStore.stateFlow
+        .map { it.keepScreenAwakeLyrics }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     fun retryFetch() = retryLyrics()
 
@@ -157,6 +168,7 @@ class LyricsViewModel @Inject constructor(
 
     fun saveCustomLyrics(lyricsText: String) {
         val metadata = lastMetadata ?: return
+        fetchJob?.cancel()
         viewModelScope.launch {
             rawState.value = LyricsUiState.Loading
             val result = lyricsRepository.saveCustomLyrics(

@@ -49,7 +49,49 @@ class DownloadRepository @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeJobs = ConcurrentHashMap<String, Job>()
     private val batchJobs = ConcurrentHashMap<Long, Job>()
-    private val lyricsRepository by lazy { LyricsRepository(context, okHttpClient, cachedLyricsDao) }
+    private val lyricsRepository: LyricsRepository by lazy {
+        val innertubeApi = runCatching {
+            com.example.myplayer.di.AppContainer.get(com.example.myplayer.data.online.InnertubeApi::class.java)
+        }.getOrNull()
+        val fourArgCtor = LyricsRepository::class.java.constructors.firstOrNull { ctor ->
+            ctor.parameterCount == 4 &&
+                ctor.parameterTypes[3].isAssignableFrom(com.example.myplayer.data.online.InnertubeApi::class.java)
+        }
+        if (fourArgCtor != null) {
+            fourArgCtor.newInstance(context, okHttpClient, cachedLyricsDao, innertubeApi) as LyricsRepository
+        } else {
+            LyricsRepository(context, okHttpClient, cachedLyricsDao)
+        }
+    }
+
+    private suspend fun resolveConfiguredDownloadDir(): File? {
+        val rawConfigured = runCatching {
+            com.example.myplayer.data.local.prefs.PreferencesManager(context).downloadFolderUri.firstOrNull()
+        }.getOrNull()?.trim()
+        if (rawConfigured.isNullOrBlank()) return null
+
+        val cleanPath = if (rawConfigured.startsWith("file://", ignoreCase = true)) {
+            runCatching { File(java.net.URI(rawConfigured)).absolutePath }.getOrElse {
+                Uri.parse(rawConfigured).path ?: rawConfigured.removePrefix("file://")
+            }
+        } else {
+            rawConfigured
+        }
+        val baseDir = File(cleanPath).takeIf { it.exists() && it.isDirectory } ?: return null
+        val targetDir = if (baseDir.name.equals("MyPlayer", ignoreCase = true)) baseDir else File(baseDir, "MyPlayer")
+        targetDir.mkdirs()
+        return targetDir.takeIf { it.exists() && it.isDirectory }
+    }
+
+    private suspend fun downloadDir(): File {
+        resolveConfiguredDownloadDir()?.let { return it }
+        val fallbackDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC)
+            ?: File(context.filesDir, "Music")
+        fallbackDir.mkdirs()
+        return fallbackDir
+    }
+
+    private suspend fun resolveOutputFile(fileName: String): File = File(downloadDir(), fileName)
 
     private val _downloadProgress = MutableStateFlow<Map<String, Int>>(emptyMap())
     val downloadProgress: StateFlow<Map<String, Int>> = _downloadProgress.asStateFlow()
@@ -126,8 +168,7 @@ class DownloadRepository @Inject constructor(
         val job = scope.launch {
             var tempFileToClean: File? = null
             try {
-                val musicDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC) ?: context.filesDir
-                musicDir.mkdirs()
+                val musicDir = downloadDir()
 
                 val safeTitle = song.title
                     .replace(Regex("[\\\\/:*?\"<>|\\r\\n\\t]"), "_")
@@ -138,7 +179,7 @@ class DownloadRepository @Inject constructor(
 
                 val finalFileName = "$safeTitle [${song.videoId}].m4a"
                 val tmpFileName = "$safeTitle [${song.videoId}].tmp"
-                val destFile = File(musicDir, finalFileName)
+                val destFile = resolveOutputFile(finalFileName)
                 val tempFile = File(musicDir, tmpFileName)
                 tempFileToClean = tempFile
 
@@ -566,20 +607,16 @@ class DownloadRepository @Inject constructor(
                 throw IOException("Downloaded audio file is empty")
             }
 
-            val prefsMgr = com.example.myplayer.data.local.prefs.PreferencesManager(context)
-            val customFolderUriStr = prefsMgr.downloadFolderUri.firstOrNull()
+            val configuredDir = resolveConfiguredDownloadDir()
             val targetDirs = mutableListOf<File>()
-
-            if (!customFolderUriStr.isNullOrBlank()) {
-                val customPath = if (customFolderUriStr.startsWith("file://")) {
-                    Uri.parse(customFolderUriStr).path ?: customFolderUriStr.removePrefix("file://")
-                } else customFolderUriStr
-                targetDirs.add(File(customPath))
+            if (configuredDir != null) {
+                targetDirs.add(configuredDir)
+            } else {
+                val userHome = System.getProperty("user.home") ?: "."
+                targetDirs.add(File(File(userHome, "Downloads"), "MyPlayer"))
+                targetDirs.add(File(File(userHome, "Music"), "MyPlayer"))
+                targetDirs.add(downloadDir())
             }
-
-            val userHome = System.getProperty("user.home") ?: "."
-            targetDirs.add(File(File(userHome, "Downloads"), "MyPlayer"))
-            targetDirs.add(File(File(userHome, "Music"), "MyPlayer"))
 
             var primarySavedFile: File? = null
             for (dir in targetDirs.distinctBy { it.absolutePath }) {
@@ -588,6 +625,14 @@ class DownloadRepository @Inject constructor(
                     val dest = File(dir, displayFileName)
                     stagingFile.copyTo(dest, overwrite = true)
                     if (primarySavedFile == null) primarySavedFile = dest
+                }
+            }
+            if (primarySavedFile == null && configuredDir != null) {
+                runCatching {
+                    val fallbackDir = downloadDir()
+                    val dest = File(fallbackDir, displayFileName)
+                    stagingFile.copyTo(dest, overwrite = true)
+                    primarySavedFile = dest
                 }
             }
 

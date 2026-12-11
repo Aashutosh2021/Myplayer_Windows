@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import com.example.myplayer.di.AppContainer
+import com.example.myplayer.myplayerfx.audio.AutoSenseLoudnessAudioProcessor
 import com.example.myplayer.myplayerfx.audio.EightDAudioProcessor
 import com.example.myplayer.myplayerfx.audio.LoudnessAudioProcessor
 import com.example.myplayer.myplayerfx.audio.Multiband8d16dAudioProcessor
@@ -154,6 +155,7 @@ object DesktopMyPlayerDspPipeline {
         add(SpatialAudioProcessor(fxService))
         add(ReverbAudioProcessor(fxService))
         add(EightDAudioProcessor(fxService))
+        add(AutoSenseLoudnessAudioProcessor(fxService))
         add(LoudnessAudioProcessor(fxService))
     }
 
@@ -275,13 +277,15 @@ object DesktopMyPlayerDspPipeline {
             volumeGain = lastVolume
             return
         }
-        if (audioFx.bitPerfectBypass) {
-            volumeGain = 1f
+        val sleepGain = audioFx.sleepTimerGainMultiplier.coerceIn(0f, 1f)
+        if (audioFx.bitPerfectBypass || audioFx.hardwareVolumeBypass) {
+            volumeGain = if (audioFx.bitPerfectBypass) 1f else sleepGain
             return
         }
         try {
             val rawGain = audioFx.volumeCurve.gain(lastVolume) *
-                replayGain.linear(audioFx.replayGain, audioFx.normalize)
+                replayGain.linear(audioFx.replayGain, audioFx.normalize) *
+                sleepGain
             volumeGain = rawGain.coerceIn(0f, 1.15f)
         } catch (_: Throwable) {
             volumeGain = lastVolume

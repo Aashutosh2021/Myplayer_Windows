@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import android.util.Log
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import com.example.myplayer.data.local.datastore.SettingsDataStore
 import com.example.myplayer.data.local.entity.PlaylistEntity
 import com.example.myplayer.data.local.entity.SongEntity
 import com.example.myplayer.data.local.entity.DownloadedSongEntity
@@ -20,6 +21,8 @@ import com.example.myplayer.data.repository.DownloadRepository
 import com.example.myplayer.data.repository.MusicRepository
 import com.example.myplayer.data.repository.PlayableSong
 import com.example.myplayer.data.repository.PlaylistRepository
+import com.example.myplayer.di.AppContainer
+import com.example.myplayer.playback.BluetoothCodecTelemetry
 
 @HiltViewModel
 class MainViewModel @Inject constructor(
@@ -27,8 +30,11 @@ class MainViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
     private val downloadRepository: DownloadRepository,
     private val playlistRepository: PlaylistRepository,
-    private val innertubeApi: InnertubeApi
+    private val innertubeApi: InnertubeApi,
+    private val settingsDataStore: SettingsDataStore? = null
 ) : ViewModel() {
+    private val resolvedSettings: SettingsDataStore?
+        get() = settingsDataStore ?: AppContainer.get(SettingsDataStore::class.java)
 
     private val _recommendedTracks = MutableStateFlow<List<OnlineSong>>(emptyList())
     private var lastRecommendedSeedId: String? = null
@@ -88,6 +94,14 @@ class MainViewModel @Inject constructor(
     val currentPosition = musicController.currentPosition
     val currentDuration = musicController.currentDuration
     val sleepTimerRemainingSeconds = musicController.sleepTimerRemainingSeconds
+    val sleepTimerPauseWhenSongEnd = musicController.sleepTimerPauseWhenSongEnd
+    val sleepTimerFadeSeconds: StateFlow<Int> =
+        (resolvedSettings?.sleepTimerFadeSeconds ?: flowOf(45))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 45)
+    val sleepTimerStopAfterSong: StateFlow<Boolean> =
+        (resolvedSettings?.sleepTimerStopAfterSong ?: flowOf(false))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val bluetoothCodecTelemetry: StateFlow<BluetoothCodecTelemetry> = musicController.bluetoothCodecTelemetry
     val isShuffleOn = musicController.isShuffleOn
     val repeatMode = musicController.repeatMode
     val currentAudioQuality = musicController.currentAudioQuality
@@ -109,7 +123,71 @@ class MainViewModel @Inject constructor(
     fun skipToPrevious() = musicController.skipToPrevious()
     fun seekTo(positionMs: Long) = musicController.seekTo(positionMs)
     fun startSleepTimer(minutes: Int) = musicController.startSleepTimer(minutes)
+    fun startEndOfTrackSleepTimer() = musicController.startEndOfTrackSleepTimer(sleepTimerFadeSeconds.value)
+    fun setSleepTimerFadeSeconds(seconds: Int) {
+        viewModelScope.launch { resolvedSettings?.setSleepTimerFadeSeconds(seconds) }
+    }
+    fun setSleepTimerStopAfterSong(enabled: Boolean) {
+        viewModelScope.launch { resolvedSettings?.setSleepTimerStopAfterSong(enabled) }
+    }
     fun cancelSleepTimer() = musicController.cancelSleepTimer()
+
+    fun handleExternalPlaybackAction(action: String) {
+        when {
+            action == "PLAYPAUSE" -> playPause()
+            action == "NEXT" -> skipToNext()
+            action == "PREV" -> skipToPrevious()
+            action.startsWith("PLAY:") -> {
+                val parts = action.removePrefix("PLAY:").split('|')
+                val videoId = parts.getOrNull(0)?.trim().orEmpty()
+                val title = parts.getOrNull(1)?.trim().orEmpty().ifBlank { "MyPlayer Track" }
+                val artist = parts.getOrNull(2)?.trim().orEmpty()
+                if (videoId.isNotBlank()) {
+                    viewModelScope.launch {
+                        val streamUrl = runCatching { innertubeApi.getStreamUrl(videoId) }.getOrNull()
+                        musicController.playOnlineSong(
+                            OnlineSong(
+                                videoId = videoId,
+                                title = title,
+                                artist = artist,
+                                thumbnailUrl = "https://img.youtube.com/vi/$videoId/hqdefault.jpg",
+                                durationMs = 0L,
+                                streamUrl = streamUrl
+                            )
+                        )
+                    }
+                }
+            }
+            action.startsWith("PLAY_QUERY:") -> {
+                val query = action.removePrefix("PLAY_QUERY:").trim()
+                if (query.isNotBlank()) {
+                    viewModelScope.launch {
+                        val page = runCatching { innertubeApi.search(query) }.getOrNull()
+                        page?.songs?.firstOrNull()?.let { musicController.playOnlineSong(it) }
+                    }
+                }
+            }
+            action.startsWith("LOCAL_PATH:") -> {
+                val rawPath = action.removePrefix("LOCAL_PATH:").trim()
+                if (rawPath.isNotBlank()) {
+                    val file = java.io.File(rawPath.removePrefix("file:///").removePrefix("file://"))
+                    if (file.exists()) {
+                        val entity = SongEntity(
+                            id = "local_${file.absolutePath.hashCode()}",
+                            title = file.nameWithoutExtension,
+                            artist = "Local Audio",
+                            album = file.parentFile?.name ?: "Local Files",
+                            duration = 0L,
+                            path = file.absolutePath,
+                            albumArt = null,
+                            dateAdded = file.lastModified()
+                        )
+                        musicController.playSongs(listOf(entity), 0)
+                    }
+                }
+            }
+        }
+    }
     fun toggleShuffle() = musicController.setShuffleEnabled(!musicController.isShuffleOn.value)
     fun cycleRepeatMode() = musicController.cycleRepeatMode()
 

@@ -1338,10 +1338,11 @@ class DesktopAppDatabase : AppDatabase() {
             trackName: String,
             artistName: String
         ): CachedLyricsEntity? = synchronized(connection) {
+            val safeArtist = if (artistName.isBlank()) "" else artistName
             connection.prepareStatement("""
                 SELECT * FROM cached_lyrics 
                 WHERE songId = ? 
-                   OR (LOWER(TRIM(trackName)) = LOWER(TRIM(?)) AND LOWER(TRIM(artistName)) = LOWER(TRIM(?)))
+                   OR (? != '' AND LOWER(TRIM(trackName)) = LOWER(TRIM(?)) AND LOWER(TRIM(artistName)) = LOWER(TRIM(?)))
                 ORDER BY 
                     CASE 
                         WHEN songId = ? THEN 0 
@@ -1350,9 +1351,10 @@ class DesktopAppDatabase : AppDatabase() {
                 LIMIT 1
             """.trimIndent()).use { ps ->
                 ps.setString(1, songId)
-                ps.setString(2, trackName)
-                ps.setString(3, artistName)
-                ps.setString(4, songId)
+                ps.setString(2, safeArtist)
+                ps.setString(3, trackName)
+                ps.setString(4, safeArtist)
+                ps.setString(5, songId)
                 ps.executeQuery().use { rs ->
                     if (rs.next()) {
                         CachedLyricsEntity(
@@ -1390,6 +1392,22 @@ class DesktopAppDatabase : AppDatabase() {
             synchronized(connection) {
                 connection.prepareStatement("DELETE FROM cached_lyrics WHERE songId = ?").use { ps ->
                     ps.setString(1, songId)
+                    ps.executeUpdate()
+                }
+            }
+            notifyChange("cached_lyrics")
+        }
+
+        override suspend fun deleteLyricsByMetadata(trackName: String, artistName: String) {
+            val safeArtist = if (artistName.isBlank()) "" else artistName
+            if (safeArtist.isEmpty()) return
+            synchronized(connection) {
+                connection.prepareStatement(
+                    "DELETE FROM cached_lyrics WHERE ? != '' AND LOWER(TRIM(trackName)) = LOWER(TRIM(?)) AND LOWER(TRIM(artistName)) = LOWER(TRIM(?))"
+                ).use { ps ->
+                    ps.setString(1, safeArtist)
+                    ps.setString(2, trackName)
+                    ps.setString(3, safeArtist)
                     ps.executeUpdate()
                 }
             }

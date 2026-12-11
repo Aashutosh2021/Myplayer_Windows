@@ -879,16 +879,22 @@ class InnertubeApi(
     /**
      * Calls YouTube Music's `browse` endpoint (`https://music.youtube.com/youtubei/v1/browse`).
      */
-    private fun postBrowseRequest(browseId: String, params: String? = null): String? {
-        return try {
-            val bodyJson = JSONObject(CLIENT_CONTEXT).apply {
+    private suspend fun postBrowseRequest(browseId: String, params: String? = null): String? {
+        return postInnertubeRequest(
+            path = "browse",
+            bodyJson = JSONObject(CLIENT_CONTEXT).apply {
                 put("browseId", browseId)
                 if (!params.isNullOrBlank()) {
                     put("params", params)
                 }
             }
+        )
+    }
+
+    private suspend fun postInnertubeRequest(path: String, bodyJson: JSONObject): String? {
+        return try {
             val request = Request.Builder()
-                .url("$BASE_URL/browse?key=$API_KEY&prettyPrint=false")
+                .url("$BASE_URL/$path?key=$API_KEY&prettyPrint=false")
                 .post(bodyJson.toString().toRequestBody(MEDIA_TYPE_JSON))
                 .addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
                 .addHeader("Content-Type", "application/json")
@@ -896,11 +902,24 @@ class InnertubeApi(
                 .addHeader("Referer", "https://music.youtube.com/")
                 .build()
 
-            okHttpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) null else response.body?.string()
+            val call = okHttpClient.newCall(request)
+            kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+                cont.invokeOnCancellation { runCatching { call.cancel() } }
+                call.enqueue(object : okhttp3.Callback {
+                    override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
+                        if (cont.isActive) cont.resumeWith(Result.success(null))
+                    }
+
+                    override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                        val bodyStr = runCatching {
+                            response.use { r -> if (!r.isSuccessful) null else r.body?.string() }
+                        }.getOrNull()
+                        if (cont.isActive) cont.resumeWith(Result.success(bodyStr))
+                    }
+                })
             }
         } catch (e: Exception) {
-            Log.w(TAG, "postBrowseRequest failed for browseId=$browseId", e)
+            Log.w(TAG, "postInnertubeRequest($path) failed", e)
             null
         }
     }
@@ -1636,6 +1655,208 @@ class InnertubeApi(
             durationMs = parseDurationToMs(durationText),
             durationText = durationText
         )
+    }
+
+    /**
+     * Fetches native YouTube Music lyrics (timed ANDROID_MUSIC / plain WEB_REMIX MPLYt tab)
+     * or falls back to manual non-ASR YouTube video captions in the song's own language.
+     * Returns `Pair(lyricsText, isSynced)` or `null`.
+     */
+    suspend fun fetchYouTubeMusicLyrics(videoId: String, durationMs: Long = 0L): Pair<String, Boolean>? =
+        withContext(Dispatchers.IO) {
+            val cleanId = videoId.removePrefix("online://").trim()
+            if (!cleanId.matches(Regex("^[a-zA-Z0-9_-]{11}$"))) return@withContext null
+
+            val nextJsonStr = postInnertubeRequest(
+                path = "next",
+                bodyJson = JSONObject(CLIENT_CONTEXT).apply {
+                    put("videoId", cleanId)
+                    put("isAudioOnly", true)
+                }
+            )
+            val lyricsBrowseId = nextJsonStr?.let { raw ->
+                runCatching {
+                    val tabs = JSONObject(raw)
+                        .optJSONObject("contents")
+                        ?.optJSONObject("singleColumnMusicWatchNextResultsRenderer")
+                        ?.optJSONObject("tabbedRenderer")
+                        ?.optJSONObject("watchNextTabbedResultsRenderer")
+                        ?.optJSONArray("tabs") ?: return@runCatching null
+                    for (i in 0 until tabs.length()) {
+                        val tab = tabs.optJSONObject(i)?.optJSONObject("tabRenderer") ?: continue
+                        val bId = tab.optJSONObject("endpoint")
+                            ?.optJSONObject("browseEndpoint")
+                            ?.optString("browseId", "")
+                            ?.trim()
+                        if (!bId.isNullOrBlank() && bId.startsWith("MPLYt")) {
+                            return@runCatching bId
+                        }
+                    }
+                    null
+                }.getOrNull()
+            }
+
+            if (!lyricsBrowseId.isNullOrBlank()) {
+                // 1. Try ANDROID_MUSIC timed lyrics first
+                val locale = java.util.Locale.getDefault()
+                val androidBody = JSONObject().apply {
+                    put("context", JSONObject().apply {
+                        put("client", JSONObject().apply {
+                            put("clientName", "ANDROID_MUSIC")
+                            put("clientVersion", "7.27.52")
+                            put("hl", locale.language.ifBlank { "en" })
+                            put("gl", locale.country.ifBlank { "US" })
+                        })
+                    })
+                    put("browseId", lyricsBrowseId)
+                }
+                postInnertubeRequest("browse", androidBody)?.let { timedRaw ->
+                    parseYouTubeTimedLyricsToLrc(timedRaw)?.let { return@withContext it to true }
+                }
+
+                // 2. Fallback to WEB_REMIX plain lyrics description
+                postBrowseRequest(lyricsBrowseId)?.let { webRaw ->
+                    val shelves = mutableListOf<JSONObject>()
+                    runCatching { collectJsonObjectsByKey(JSONObject(webRaw), "musicDescriptionShelfRenderer", shelves) }
+                    for (shelf in shelves) {
+                        val text = extractRunsText(shelf.optJSONObject("description")).trim()
+                        if (text.isNotBlank()) return@withContext text to false
+                    }
+                }
+            }
+
+            // 3. Last resort: manual non-ASR YouTube captions matching the video's spoken language
+            fetchYouTubeManualCaptions(cleanId, durationMs)?.let { return@withContext it to true }
+            null
+        }
+
+    private fun parseYouTubeTimedLyricsToLrc(rawJson: String): String? {
+        return runCatching {
+            val models = mutableListOf<JSONObject>()
+            collectJsonObjectsByKey(JSONObject(rawJson), "lyricsData", models)
+            for (model in models) {
+                val arr = model.optJSONArray("timedLyricsData") ?: continue
+                if (arr.length() == 0) continue
+                val lines = mutableListOf<String>()
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val lineText = item.optString("lyricLine", "").trim()
+                    val startMs = item.optJSONObject("cueRange")
+                        ?.optString("startTimeMilliseconds", "")
+                        ?.toLongOrNull() ?: continue
+                    if (lineText.isNotEmpty()) {
+                        lines.add("${formatLrcTimestampMs(startMs)} $lineText")
+                    }
+                }
+                if (lines.isNotEmpty()) return@runCatching lines.joinToString("\n")
+            }
+            null
+        }.getOrNull()
+    }
+
+    private suspend fun fetchYouTubeManualCaptions(videoId: String, durationMs: Long): String? {
+        val playerBody = JSONObject().apply {
+            put("context", JSONObject().apply {
+                put("client", JSONObject().apply {
+                    put("clientName", "ANDROID_VR")
+                    put("clientVersion", "1.60.19")
+                    put("androidSdkVersion", 33)
+                    put("hl", "en")
+                    put("gl", "US")
+                })
+            })
+            put("videoId", videoId)
+        }
+        val playerJson = postInnertubeRequest("player", playerBody)?.let {
+            runCatching { JSONObject(it) }.getOrNull()
+        } ?: return null
+
+        val tracks = playerJson.optJSONObject("captions")
+            ?.optJSONObject("playerCaptionsTracklistRenderer")
+            ?.optJSONArray("captionTracks") ?: return null
+
+        val manualTracks = mutableListOf<JSONObject>()
+        var spokenLang: String? = null
+        for (i in 0 until tracks.length()) {
+            val t = tracks.optJSONObject(i) ?: continue
+            val kind = t.optString("kind", "")
+            val lang = t.optString("languageCode", "")
+            if (kind == "asr") {
+                if (spokenLang == null && lang.isNotBlank()) spokenLang = lang
+            } else {
+                manualTracks.add(t)
+            }
+        }
+        if (manualTracks.isEmpty()) return null
+        val chosen = if (spokenLang != null) {
+            manualTracks.firstOrNull { it.optString("languageCode") == spokenLang }
+                ?: manualTracks.firstOrNull { it.optString("languageCode").substringBefore('-') == spokenLang.substringBefore('-') }
+        } else {
+            manualTracks.singleOrNull()
+        } ?: return null
+
+        val captionUrl = chosen.optString("baseUrl", "").takeIf { it.isNotBlank() } ?: return null
+        val req = Request.Builder()
+            .url(captionUrl)
+            .header("User-Agent", "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 13)")
+            .build()
+        val call = okHttpClient.newCall(req)
+        val captionBody = kotlinx.coroutines.suspendCancellableCoroutine<String?> { cont ->
+            cont.invokeOnCancellation { runCatching { call.cancel() } }
+            call.enqueue(object : okhttp3.Callback {
+                override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
+                    if (cont.isActive) cont.resumeWith(Result.success(null))
+                }
+                override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                    val str = runCatching {
+                        response.use { r -> if (!r.isSuccessful) null else r.body?.string() }
+                    }.getOrNull()
+                    if (cont.isActive) cont.resumeWith(Result.success(str))
+                }
+            })
+        } ?: return null
+
+        val rawCues = mutableListOf<Pair<Long, String>>()
+        val creditRegex = Regex("""\b(?:subtitle[sd]?|captions?|captioned|transcri\w*|translat\w*|lyrics)\s*(?:by|:)|amara\.org|https?://|www\.|©""", RegexOption.IGNORE_CASE)
+        if (captionBody.trimStart().startsWith("{")) {
+            val eventRegex = Regex(""""tStartMs"\s*:\s*(\d+)\s*,[^}]*?"segs"\s*:\s*\[(.*?)]""", RegexOption.DOT_MATCHES_ALL)
+            val utf8Regex = Regex(""""utf8"\s*:\s*"((?:[^"\\]|\\.)*)"""")
+            for (m in eventRegex.findAll(captionBody)) {
+                val startMs = m.groupValues[1].toLongOrNull() ?: continue
+                val text = utf8Regex.findAll(m.groupValues[2]).joinToString("") {
+                    it.groupValues[1].replace("\\n", " ").replace("\\\"", "\"").replace("\\u0026", "&").replace("\\\\", "\\")
+                }
+                rawCues.add(startMs to text)
+            }
+        } else {
+            val xmlRegex = Regex("""<p\s+t="(\d+)"[^>]*>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL)
+            for (m in xmlRegex.findAll(captionBody)) {
+                val startMs = m.groupValues[1].toLongOrNull() ?: continue
+                val text = m.groupValues[2].replace(Regex("<[^>]+>"), "")
+                    .replace("&#39;", "'").replace("&quot;", "\"").replace("&amp;", "&")
+                rawCues.add(startMs to text)
+            }
+        }
+
+        val cleaned = rawCues.mapNotNull { (ms, rawText) ->
+            val t = rawText.replace('\n', ' ').trim { it.isWhitespace() || it in setOf('♪', '♫', '♬', '♩') }
+                .replace(Regex("\\s+"), " ")
+            if (t.isBlank() || (t.startsWith("[") && t.endsWith("]")) || creditRegex.containsMatchIn(t)) {
+                null
+            } else {
+                ms to t
+            }
+        }
+        if (cleaned.size < 6) return null
+        val avgLen = cleaned.sumOf { it.second.length } / cleaned.size
+        if (avgLen > 80) return null
+        if (durationMs > 0L && cleaned.last().first - cleaned.first().first < durationMs * 0.3) return null
+        return cleaned.joinToString("\n") { (ms, line) -> "${formatLrcTimestampMs(ms)} $line" }
+    }
+
+    private fun formatLrcTimestampMs(ms: Long): String {
+        val safe = ms.coerceAtLeast(0L)
+        return String.format(java.util.Locale.US, "[%02d:%02d.%02d]", safe / 60000, (safe / 1000) % 60, (safe % 1000) / 10)
     }
 
     private fun extractRunsText(textObj: JSONObject?): String {

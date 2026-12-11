@@ -67,6 +67,12 @@ class StemPlaybackMixer @Inject constructor() {
     private val _mixState = MutableStateFlow(StemMixState())
     val mixState: StateFlow<StemMixState> = _mixState.asStateFlow()
 
+    private val _spatial8dConfig = MutableStateFlow(StemSpatial8dConfig())
+    val spatial8dConfig: StateFlow<StemSpatial8dConfig> = _spatial8dConfig.asStateFlow()
+
+    private val _spatialTelemetry = MutableStateFlow(StemSpatialTelemetry())
+    val spatialTelemetry: StateFlow<StemSpatialTelemetry> = _spatialTelemetry.asStateFlow()
+
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
 
@@ -80,6 +86,9 @@ class StemPlaybackMixer @Inject constructor() {
     @Volatile private var targetGainDrums = 1f
     @Volatile private var targetGainBass = 1f
     @Volatile private var targetGainOther = 1f
+    @Volatile private var activeSpatialConfig = StemSpatial8dConfig()
+
+    private val spatialEngine = StemSpatial8dEngine()
 
     private val pendingSeekFrame = AtomicLong(-1L)
     @Volatile private var currentFrame = 0L
@@ -176,6 +185,39 @@ class StemPlaybackMixer @Inject constructor() {
         syncTargetGains(next)
     }
 
+    fun setSpatial8dEnabled(enabled: Boolean) {
+        updateSpatial8dConfig(_spatial8dConfig.value.copy(enabled = enabled))
+    }
+
+    fun setSpatial8dMode(mode: StemSpatialMotionMode) {
+        updateSpatial8dConfig(_spatial8dConfig.value.copy(mode = mode, enabled = true))
+    }
+
+    fun setSpatial8dSpeed(speedHz: Float) {
+        updateSpatial8dConfig(_spatial8dConfig.value.copy(speedHz = speedHz.coerceIn(0.04f, 0.45f)))
+    }
+
+    fun setSpatial8dDepth(depth: Float) {
+        updateSpatial8dConfig(_spatial8dConfig.value.copy(depth = depth.coerceIn(0.10f, 1.0f)))
+    }
+
+    fun setSpatial8dRoomAmbience(roomAmbience: Float) {
+        updateSpatial8dConfig(_spatial8dConfig.value.copy(roomAmbience = roomAmbience.coerceIn(0f, 1.0f)))
+    }
+
+    fun updateSpatial8dConfig(config: StemSpatial8dConfig) {
+        val sanitized = config.copy(
+            speedHz = config.speedHz.coerceIn(0.04f, 0.45f),
+            depth = config.depth.coerceIn(0.10f, 1.0f),
+            roomAmbience = config.roomAmbience.coerceIn(0f, 1.0f)
+        )
+        activeSpatialConfig = sanitized
+        _spatial8dConfig.value = sanitized
+        if (!sanitized.enabled) {
+            _spatialTelemetry.value = StemSpatialTelemetry(directionLabel = "Off (Stereo)")
+        }
+    }
+
     fun stop() {
         _isPlaying.value = false
         playbackJob?.cancel()
@@ -183,6 +225,10 @@ class StemPlaybackMixer @Inject constructor() {
         releaseSoundLine()
         currentFrame = 0L
         _positionMs.value = 0L
+        spatialEngine.reset(resetPhase = true)
+        _spatialTelemetry.value = StemSpatialTelemetry(
+            directionLabel = if (activeSpatialConfig.enabled) "Ready" else "Off (Stereo)"
+        )
     }
 
     private fun syncTargetGains(state: StemMixState) {
@@ -212,6 +258,7 @@ class StemPlaybackMixer @Inject constructor() {
                 val sr = sampleRateHz
                 val frameBytes = bytesPerFrame
                 val floatSource = isFloatWav
+                spatialEngine.configure(sr)
 
                 val outFormat = AudioFormat(
                     sr.toFloat(),
@@ -239,12 +286,16 @@ class StemPlaybackMixer @Inject constructor() {
                 val fD = FloatArray(BLOCK_FRAMES * 2)
                 val fB = FloatArray(BLOCK_FRAMES * 2)
                 val fO = FloatArray(BLOCK_FRAMES * 2)
+                val spatialMixBuf = FloatArray(BLOCK_FRAMES * 2)
                 val pcmOutBytes = ByteArray(BLOCK_FRAMES * 4)
 
-                var gV = targetGainVocals
-                var gD = targetGainDrums
-                var gB = targetGainBass
-                var gO = targetGainOther
+                val stemGains = floatArrayOf(
+                    targetGainVocals,
+                    targetGainDrums,
+                    targetGainBass,
+                    targetGainOther
+                )
+                val targetGains = FloatArray(4)
                 val smoothAlpha = 1f / (sr * 0.005f).coerceAtLeast(1f)
 
                 // RBJ High-Shelf Air Restoration (+1.25 dB @ 13.2 kHz)
@@ -276,6 +327,7 @@ class StemPlaybackMixer @Inject constructor() {
 
                 // Fast xorshift32 PRNG for TPDF 16-bit dither
                 var rng = 0x5A17C3E9
+                var telemetryBlockCounter = 0
 
                 while (isActive && _isPlaying.value) {
                     val seekTarget = pendingSeekFrame.getAndSet(-1L)
@@ -283,6 +335,7 @@ class StemPlaybackMixer @Inject constructor() {
                         currentFrame = seekTarget
                         seekAllFiles(rafs, currentFrame, frameBytes)
                         line.flush()
+                        spatialEngine.reset(resetPhase = false)
                         z1L = 0f
                         z2L = 0f
                         z1R = 0f
@@ -312,21 +365,56 @@ class StemPlaybackMixer @Inject constructor() {
                     decodeStemBlock(rawB, framesRead, frameBytes, floatSource, fB)
                     decodeStemBlock(rawO, framesRead, frameBytes, floatSource, fO)
 
-                    val tV = targetGainVocals
-                    val tD = targetGainDrums
-                    val tB = targetGainBass
-                    val tO = targetGainOther
+                    targetGains[0] = targetGainVocals
+                    targetGains[1] = targetGainDrums
+                    targetGains[2] = targetGainBass
+                    targetGains[3] = targetGainOther
+
+                    val spatialCfg = activeSpatialConfig
+                    val useSpatial = !spatialEngine.isFullyBypassed(spatialCfg)
+                    if (useSpatial) {
+                        spatialEngine.processBlock(
+                            stemV = fV,
+                            stemD = fD,
+                            stemB = fB,
+                            stemO = fO,
+                            gains = stemGains,
+                            targetGains = targetGains,
+                            gainSmoothAlpha = smoothAlpha,
+                            frames = framesRead,
+                            config = spatialCfg,
+                            outMix = spatialMixBuf
+                        )
+                        telemetryBlockCounter++
+                        if (telemetryBlockCounter >= 2) {
+                            telemetryBlockCounter = 0
+                            _spatialTelemetry.value = spatialEngine.snapshotTelemetry(spatialCfg)
+                        }
+                    }
 
                     for (f in 0 until framesRead) {
-                        gV += (tV - gV) * smoothAlpha
-                        gD += (tD - gD) * smoothAlpha
-                        gB += (tB - gB) * smoothAlpha
-                        gO += (tO - gO) * smoothAlpha
-
                         val idxL = f * 2
                         val idxR = idxL + 1
-                        val sumL = fV[idxL] * gV + fD[idxL] * gD + fB[idxL] * gB + fO[idxL] * gO
-                        val sumR = fV[idxR] * gV + fD[idxR] * gD + fB[idxR] * gB + fO[idxR] * gO
+                        val sumL: Float
+                        val sumR: Float
+
+                        if (useSpatial) {
+                            sumL = spatialMixBuf[idxL]
+                            sumR = spatialMixBuf[idxR]
+                        } else {
+                            stemGains[0] += (targetGains[0] - stemGains[0]) * smoothAlpha
+                            stemGains[1] += (targetGains[1] - stemGains[1]) * smoothAlpha
+                            stemGains[2] += (targetGains[2] - stemGains[2]) * smoothAlpha
+                            stemGains[3] += (targetGains[3] - stemGains[3]) * smoothAlpha
+                            sumL = fV[idxL] * stemGains[0] +
+                                fD[idxL] * stemGains[1] +
+                                fB[idxL] * stemGains[2] +
+                                fO[idxL] * stemGains[3]
+                            sumR = fV[idxR] * stemGains[0] +
+                                fD[idxR] * stemGains[1] +
+                                fB[idxR] * stemGains[2] +
+                                fO[idxR] * stemGains[3]
+                        }
 
                         val rawAirL = b0 * sumL + z1L
                         z1L = b1 * sumL - a1 * rawAirL + z2L

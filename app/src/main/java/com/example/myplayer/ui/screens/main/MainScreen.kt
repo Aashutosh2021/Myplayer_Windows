@@ -34,6 +34,7 @@ import com.example.myplayer.ui.components.FloatingNavBar
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.myplayer.ui.myplayer.*
+import com.example.myplayer.ui.navigation.MyPlayerDeepLinkRouter
 import com.example.myplayer.ui.navigation.Screen
 import com.example.myplayer.ui.theme.DualUiTourPrefs
 import com.example.myplayer.ui.theme.DualUiInteractiveTourOverlay
@@ -244,6 +245,38 @@ fun MainScreen(
         if (MyPlayerRemoteNotificationManager.pendingNavigateToSettings) {
             MyPlayerRemoteNotificationManager.pendingNavigateToSettings = false
             navController.navigate(Screen.Settings.route) { launchSingleTop = true }
+        }
+    }
+
+    val pendingDeepLinkUrl = MyPlayerDeepLinkRouter.pendingDeepLink
+    LaunchedEffect(pendingDeepLinkUrl) {
+        if (!pendingDeepLinkUrl.isNullOrBlank()) {
+            val consumed = MyPlayerDeepLinkRouter.consume()
+            if (!consumed.isNullOrBlank()) {
+                MyPlayerDeepLinkRouter.execute(
+                    rawUrl = consumed,
+                    navController = navController,
+                    myplayerState = myplayerState,
+                    navigateToBottomTab = { route ->
+                        navController.navigate(route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onOpenStylePicker = { showStylePicker = true }
+                )
+            }
+        }
+    }
+
+    val pendingPlaybackAction = MyPlayerDeepLinkRouter.pendingPlaybackAction
+    LaunchedEffect(pendingPlaybackAction) {
+        if (!pendingPlaybackAction.isNullOrBlank()) {
+            val action = MyPlayerDeepLinkRouter.consumePlaybackAction()
+            if (!action.isNullOrBlank()) {
+                viewModel.handleExternalPlaybackAction(action)
+            }
         }
     }
 
@@ -477,6 +510,10 @@ fun MainScreen(
                     }
                 ) {
                     val sleepTimerRemaining by viewModel.sleepTimerRemainingSeconds.collectAsStateWithLifecycle()
+                    val sleepTimerPauseWhenSongEnd by viewModel.sleepTimerPauseWhenSongEnd.collectAsStateWithLifecycle()
+                    val sleepTimerFadeSeconds by viewModel.sleepTimerFadeSeconds.collectAsStateWithLifecycle()
+                    val sleepTimerStopAfterSong by viewModel.sleepTimerStopAfterSong.collectAsStateWithLifecycle()
+                    val btCodecTelemetry by viewModel.bluetoothCodecTelemetry.collectAsStateWithLifecycle()
                     val isFavorite by viewModel.isFavorite.collectAsStateWithLifecycle()
                     val isShuffleOn by viewModel.isShuffleOn.collectAsStateWithLifecycle()
                     val repeatMode by viewModel.repeatMode.collectAsStateWithLifecycle()
@@ -503,6 +540,7 @@ fun MainScreen(
                         onRemoveDownloadClick = { viewModel.removeCurrentSongDownload() },
                         onExportAudioFileClick = { fmt -> viewModel.exportCurrentSongAsFile(fmt) },
                         audioQuality = currentAudioQuality,
+                        btCodecTelemetry = btCodecTelemetry,
                         automixTelemetry = automixTelemetry,
                         title = displayTitle,
                         artist = displayArtist,
@@ -518,6 +556,12 @@ fun MainScreen(
                         isFavorite = isFavorite,
                         onToggleFavorite = { viewModel.toggleFavorite() },
                         sleepTimerRemaining = sleepTimerRemaining,
+                        sleepTimerPauseWhenSongEnd = sleepTimerPauseWhenSongEnd,
+                        sleepTimerFadeSeconds = sleepTimerFadeSeconds,
+                        sleepTimerStopAfterSong = sleepTimerStopAfterSong,
+                        onSleepTimerFadeSecondsChange = { viewModel.setSleepTimerFadeSeconds(it) },
+                        onSleepTimerStopAfterSongChange = { viewModel.setSleepTimerStopAfterSong(it) },
+                        onStartEndOfTrackSleepTimer = { viewModel.startEndOfTrackSleepTimer() },
                         onStartSleepTimer = { viewModel.startSleepTimer(it) },
                         onCancelSleepTimer = { viewModel.cancelSleepTimer() },
                         isShuffleOn = isShuffleOn,

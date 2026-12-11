@@ -243,6 +243,7 @@ import com.example.myplayer.data.youtube.YouTubeIntegrationManager
 
 
 import com.example.myplayer.playback.AudioQualityInfo
+import com.example.myplayer.playback.BluetoothCodecTelemetry
 
 
 
@@ -268,6 +269,9 @@ import com.example.myplayer.myplayerfx.PlaybackSettings
 import com.example.myplayer.myplayerfx.ReverbSettings
 import com.example.myplayer.myplayerfx.SpatialSettings
 import com.example.myplayer.myplayerfx.VolumeSettings
+import com.example.myplayer.myplayerfx.audio.AutoSenseTargetMode
+import com.example.myplayer.myplayerfx.audio.CustomSpatialBand
+import com.example.myplayer.myplayerfx.audio.DolbyAtmosMode
 import com.example.myplayer.ui.myplayer.audiolab.AudioLabPage
 import com.example.myplayer.ui.myplayer.audiolab.FxCardStack
 import com.example.myplayer.ui.myplayer.audiolab.FxPresetsSection
@@ -8272,7 +8276,17 @@ fun MyPlayerMultiStyleNowPlayingScreen(
 
     onStartSleepTimer: (Int) -> Unit = {},
 
+    sleepTimerPauseWhenSongEnd: Boolean = false,
 
+    sleepTimerFadeSeconds: Int = 45,
+
+    sleepTimerStopAfterSong: Boolean = false,
+
+    onSleepTimerFadeSecondsChange: (Int) -> Unit = {},
+
+    onSleepTimerStopAfterSongChange: (Boolean) -> Unit = {},
+
+    onStartEndOfTrackSleepTimer: () -> Unit = {},
 
     onCancelSleepTimer: () -> Unit = {},
 
@@ -8319,6 +8333,8 @@ fun MyPlayerMultiStyleNowPlayingScreen(
 
 
     audioQuality: AudioQualityInfo = AudioQualityInfo(),
+
+    btCodecTelemetry: BluetoothCodecTelemetry = BluetoothCodecTelemetry(),
 
     automixTelemetry: com.example.myplayer.playback.automix.AutoMixTelemetry =
         com.example.myplayer.playback.automix.AutoMixTelemetry(),
@@ -8554,6 +8570,18 @@ fun MyPlayerMultiStyleNowPlayingScreen(
 
 
                 currentRemaining = sleepTimerRemaining,
+
+                pauseWhenSongEnd = sleepTimerPauseWhenSongEnd,
+
+                fadeOutSeconds = sleepTimerFadeSeconds,
+
+                stopAfterSong = sleepTimerStopAfterSong,
+
+                onFadeOutSecondsChange = onSleepTimerFadeSecondsChange,
+
+                onStopAfterSongChange = onSleepTimerStopAfterSongChange,
+
+                onStartEndOfTrack = { onStartEndOfTrackSleepTimer(); showSleepTimer = false },
 
 
 
@@ -9215,6 +9243,8 @@ fun MyPlayerMultiStyleNowPlayingScreen(
 
                             onSeek = onSeek,
 
+                            onRetryLyrics = { lyricsViewModel?.retryLyrics() },
+
 
 
                             onAddCustomLyrics = {
@@ -9327,6 +9357,10 @@ fun MyPlayerMultiStyleNowPlayingScreen(
 
                 repeatMode = repeatMode,
 
+                audioQuality = audioQuality,
+
+                btCodecTelemetry = btCodecTelemetry,
+
 
 
                 onPlayPause = onPlayPauseClick,
@@ -9387,6 +9421,8 @@ fun MyPlayerMultiStyleNowPlayingScreen(
 
 
                             onSeek = onSeek,
+
+                            onRetryLyrics = { lyricsViewModel?.retryLyrics() },
 
 
 
@@ -9536,7 +9572,13 @@ fun MyPlayerMultiStyleNowPlayingScreen(
                                             onOpenAutoMix = { showAutoMixPopup = true },
                                             onOpenQualityDetails = { showQualityDetails = true },
                                         ) {
-                                            MyPlayerFormatBadge(audioQuality.format.ifBlank { "AAC" }, audioQuality.sampleRateHz)
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                MyPlayerFormatBadge(audioQuality.format.ifBlank { "AAC" }, audioQuality.sampleRateHz)
+                                                MyPlayerBluetoothCodecBadge(btCodecTelemetry)
+                                            }
                                         }
                                     }
                                 }
@@ -9885,7 +9927,13 @@ fun MyPlayerMultiStyleNowPlayingScreen(
                                             onOpenAutoMix = { showAutoMixPopup = true },
                                             onOpenQualityDetails = { showQualityDetails = true },
                                         ) {
-                                            MyPlayerFormatBadge(audioQuality.format.ifBlank { "AAC" }, audioQuality.sampleRateHz)
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                MyPlayerFormatBadge(audioQuality.format.ifBlank { "AAC" }, audioQuality.sampleRateHz)
+                                                MyPlayerBluetoothCodecBadge(btCodecTelemetry)
+                                            }
                                         }
                                     }
                                 }
@@ -10171,6 +10219,7 @@ fun MyPlayerMultiStyleNowPlayingScreen(
                                     lyricsState = lyricsState,
                                     positionMs = lyricsPositionState,
                                     onSeek = onSeek,
+                                    onRetryLyrics = { lyricsViewModel?.retryLyrics() },
                                     onAddCustomLyrics = { showCustomLyricsDialog = true },
                                     modifier = Modifier.fillMaxWidth().weight(1f)
                                 )
@@ -14765,6 +14814,60 @@ fun MyPlayerFormatBadge(formatText: String, sampleRateHz: Int? = null) {
     }
 }
 
+@Composable
+fun MyPlayerBluetoothCodecBadge(telemetry: BluetoothCodecTelemetry) {
+    if (!telemetry.isConnected || telemetry.badgeLabel.isBlank()) return
+    val isDark = ThemeState.isDarkMode
+    val isCrimson = ThemeState.isCrimsonTheme
+    val isLiquidGlass = ThemeState.isLiquidGlassTheme
+    val tintColor = when {
+        isCrimson -> CrimsonDayInk
+        isLiquidGlass -> Color.White
+        isDark -> Color(0xFF7DD3FC)
+        else -> CharcoalPrimary
+    }
+    Surface(
+        shape = themeShape(6.dp),
+        color = when {
+            isLiquidGlass -> Color.Transparent
+            isCrimson -> Color.White
+            isDark -> Color(0xFF38BDF8).copy(alpha = 0.16f)
+            else -> Color.Black.copy(alpha = 0.08f)
+        },
+        border = if (isLiquidGlass) null else BorderStroke(
+            width = if (isCrimson) 1.5.dp else 0.8.dp,
+            color = if (isCrimson) CrimsonDayInk else Color(0xFF38BDF8).copy(alpha = 0.45f)
+        ),
+        modifier = Modifier.liquidGlassPill(
+            shape = themeShape(6.dp),
+            borderRadius = 6.dp,
+            accentColor = Color(0xFF38BDF8),
+            active = true,
+            elevation = 4.dp
+        )
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.BluetoothAudio,
+                contentDescription = "Bluetooth Codec",
+                tint = tintColor,
+                modifier = Modifier.size(11.dp)
+            )
+            Text(
+                text = telemetry.badgeLabel,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = tintColor,
+                maxLines = 1
+            )
+        }
+    }
+}
+
 
 
 
@@ -18254,6 +18357,15 @@ fun MyPlayerAudioFxScreen(
 
     var loudnessBoostDb by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.loudnessBoostDb) }
     var loudnessCompression by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.loudnessCompression) }
+    var autoSenseEnabled by remember { mutableStateOf(MyPlayerAudioFxDspBridge.autoSenseEnabled) }
+    var autoSenseMode by remember { mutableStateOf(MyPlayerAudioFxDspBridge.autoSenseMode) }
+    var autoSenseTargetLufs by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.autoSenseTargetLufs) }
+    var autoSenseMaxBoostDb by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.autoSenseMaxBoostDb) }
+    var autoSenseMaxCutDb by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.autoSenseMaxCutDb) }
+    var autoSenseLockedLabel by remember { mutableStateOf(MyPlayerAudioFxDspBridge.autoSenseLockedLabel) }
+    var dolbyAtmosMode by remember { mutableStateOf(MyPlayerAudioFxDspBridge.dolbyAtmosMode) }
+    var atmosObjectSeparation by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.atmosObjectSeparation) }
+    var atmosDomeImmersion by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.atmosDomeImmersion) }
     var reverbDry by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.reverbDry) }
     var reverbWidth by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.reverbWidth) }
     var reverbPreDelayMs by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.reverbPreDelayMs) }
@@ -18279,21 +18391,7 @@ fun MyPlayerAudioFxScreen(
     var highCrossoverHz by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.highCrossoverHz) }
     var headphoneSurroundPlus by remember { mutableStateOf(MyPlayerAudioFxDspBridge.headphoneSurroundPlus) }
     var soundstageWidth by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.soundstageWidth) }
-    var band1SubDepth by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.band1SubDepth) }
-    var band1SubSpeedHz by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.band1SubSpeedHz) }
-    var band1SubAngleDeg by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.band1SubAngleDeg) }
-    var band2BassDepth by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.band2BassDepth) }
-    var band2BassSpeedHz by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.band2BassSpeedHz) }
-    var band2BassAngleDeg by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.band2BassAngleDeg) }
-    var band3MidDepth by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.band3MidDepth) }
-    var band3MidSpeedHz by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.band3MidSpeedHz) }
-    var band3MidAngleDeg by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.band3MidAngleDeg) }
-    var band4PresenceDepth by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.band4PresenceDepth) }
-    var band4PresenceSpeedHz by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.band4PresenceSpeedHz) }
-    var band4PresenceAngleDeg by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.band4PresenceAngleDeg) }
-    var band5AirDepth by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.band5AirDepth) }
-    var band5AirSpeedHz by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.band5AirSpeedHz) }
-    var band5AirAngleDeg by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.band5AirAngleDeg) }
+    var customBands by remember { mutableStateOf(MyPlayerAudioFxDspBridge.customBands) }
     var eightDEnabled by remember { mutableStateOf(MyPlayerAudioFxDspBridge.eightDEnabled) }
     var eightDRotationSpeedHz by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.eightDRotationSpeedHz) }
     var eightDDepth by remember { mutableFloatStateOf(MyPlayerAudioFxDspBridge.eightDDepth) }
@@ -18307,9 +18405,12 @@ fun MyPlayerAudioFxScreen(
         myplayerState.reverbDamping, myplayerState.reverbWet, reverbDry, reverbWidth,
         reverbPreDelayMs, reverbLowCutHz, myplayerState.loudnessEnabled, loudnessBoostDb,
         loudnessCompression, myplayerState.evenOutSongs, myplayerState.replayGainPreampDb,
+        autoSenseEnabled, autoSenseMode, autoSenseTargetLufs, autoSenseMaxBoostDb, autoSenseMaxCutDb, autoSenseLockedLabel,
         myplayerState.spatialAudioEnabled, myplayerState.spatialMode, myplayerState.headShadowHz,
         myplayerState.crossfeedDb, speakerAngleDeg, myplayerState.spatialAmount,
-        myplayerState.monoAudio, myplayerState.dolbyAtmosSurround, myplayerState.playbackSpeed,
+        myplayerState.monoAudio, myplayerState.dolbyAtmosSurround,
+        dolbyAtmosMode, atmosObjectSeparation, atmosDomeImmersion,
+        myplayerState.playbackSpeed,
         myplayerState.preservePitch, myplayerState.pitchSemitones, myplayerState.exponentialVolume,
         orbitMode, orbitSpeedHz, orbitDepth,
         lowOrbitDepth, lowOrbitSpeedHz, lowOrbitAngleDeg,
@@ -18317,11 +18418,7 @@ fun MyPlayerAudioFxScreen(
         highOrbitDepth, highOrbitSpeedHz, highOrbitAngleDeg,
         stereoImagerEnabled,
         lowWidth, midWidth, highWidth, lowCrossoverHz, highCrossoverHz, headphoneSurroundPlus, soundstageWidth,
-        band1SubDepth, band1SubSpeedHz, band1SubAngleDeg,
-        band2BassDepth, band2BassSpeedHz, band2BassAngleDeg,
-        band3MidDepth, band3MidSpeedHz, band3MidAngleDeg,
-        band4PresenceDepth, band4PresenceSpeedHz, band4PresenceAngleDeg,
-        band5AirDepth, band5AirSpeedHz, band5AirAngleDeg,
+        customBands,
         eightDEnabled, eightDRotationSpeedHz, eightDDepth, eightDReverbLevel,
         volumeExponent, volumeLimit
     ) {
@@ -18331,7 +18428,16 @@ fun MyPlayerAudioFxScreen(
         MyPlayerAudioFxDspBridge.reverbLowCutHz = reverbLowCutHz
         MyPlayerAudioFxDspBridge.loudnessBoostDb = loudnessBoostDb
         MyPlayerAudioFxDspBridge.loudnessCompression = loudnessCompression
+        MyPlayerAudioFxDspBridge.autoSenseEnabled = autoSenseEnabled
+        MyPlayerAudioFxDspBridge.autoSenseMode = autoSenseMode
+        MyPlayerAudioFxDspBridge.autoSenseTargetLufs = autoSenseTargetLufs
+        MyPlayerAudioFxDspBridge.autoSenseMaxBoostDb = autoSenseMaxBoostDb
+        MyPlayerAudioFxDspBridge.autoSenseMaxCutDb = autoSenseMaxCutDb
+        MyPlayerAudioFxDspBridge.autoSenseLockedLabel = autoSenseLockedLabel
         MyPlayerAudioFxDspBridge.speakerAngleDeg = speakerAngleDeg
+        MyPlayerAudioFxDspBridge.dolbyAtmosMode = dolbyAtmosMode
+        MyPlayerAudioFxDspBridge.atmosObjectSeparation = atmosObjectSeparation
+        MyPlayerAudioFxDspBridge.atmosDomeImmersion = atmosDomeImmersion
         MyPlayerAudioFxDspBridge.orbitMode = orbitMode
         MyPlayerAudioFxDspBridge.orbitSpeedHz = orbitSpeedHz
         MyPlayerAudioFxDspBridge.orbitDepth = orbitDepth
@@ -18352,21 +18458,7 @@ fun MyPlayerAudioFxScreen(
         MyPlayerAudioFxDspBridge.highCrossoverHz = highCrossoverHz
         MyPlayerAudioFxDspBridge.headphoneSurroundPlus = headphoneSurroundPlus
         MyPlayerAudioFxDspBridge.soundstageWidth = soundstageWidth
-        MyPlayerAudioFxDspBridge.band1SubDepth = band1SubDepth
-        MyPlayerAudioFxDspBridge.band1SubSpeedHz = band1SubSpeedHz
-        MyPlayerAudioFxDspBridge.band1SubAngleDeg = band1SubAngleDeg
-        MyPlayerAudioFxDspBridge.band2BassDepth = band2BassDepth
-        MyPlayerAudioFxDspBridge.band2BassSpeedHz = band2BassSpeedHz
-        MyPlayerAudioFxDspBridge.band2BassAngleDeg = band2BassAngleDeg
-        MyPlayerAudioFxDspBridge.band3MidDepth = band3MidDepth
-        MyPlayerAudioFxDspBridge.band3MidSpeedHz = band3MidSpeedHz
-        MyPlayerAudioFxDspBridge.band3MidAngleDeg = band3MidAngleDeg
-        MyPlayerAudioFxDspBridge.band4PresenceDepth = band4PresenceDepth
-        MyPlayerAudioFxDspBridge.band4PresenceSpeedHz = band4PresenceSpeedHz
-        MyPlayerAudioFxDspBridge.band4PresenceAngleDeg = band4PresenceAngleDeg
-        MyPlayerAudioFxDspBridge.band5AirDepth = band5AirDepth
-        MyPlayerAudioFxDspBridge.band5AirSpeedHz = band5AirSpeedHz
-        MyPlayerAudioFxDspBridge.band5AirAngleDeg = band5AirAngleDeg
+        MyPlayerAudioFxDspBridge.customBands = customBands
         MyPlayerAudioFxDspBridge.eightDEnabled = eightDEnabled
         MyPlayerAudioFxDspBridge.eightDRotationSpeedHz = eightDRotationSpeedHz
         MyPlayerAudioFxDspBridge.eightDDepth = eightDDepth
@@ -19327,11 +19419,7 @@ fun MyPlayerAudioFxScreen(
                             stereoImagerEnabled = false
                             headphoneSurroundPlus = false
                             soundstageWidth = 1.0f
-                            band1SubDepth = 0.55f; band1SubSpeedHz = 0.05f; band1SubAngleDeg = 0f
-                            band2BassDepth = 0.75f; band2BassSpeedHz = -0.09f; band2BassAngleDeg = 72f
-                            band3MidDepth = 0.88f; band3MidSpeedHz = 0.13f; band3MidAngleDeg = 144f
-                            band4PresenceDepth = 0.92f; band4PresenceSpeedHz = -0.18f; band4PresenceAngleDeg = 216f
-                            band5AirDepth = 0.95f; band5AirSpeedHz = 0.24f; band5AirAngleDeg = 288f
+                            customBands = CustomSpatialBand.DEFAULT_5_BANDS
                         },
                         modifier = Modifier.size(40.dp)
                     ) {
@@ -19631,36 +19719,33 @@ fun MyPlayerAudioFxScreen(
                                 }
                             }
 
-                            fiveBandOrbitCard(
-                                title = "Band 1 · Sub-Bass (20 – 40 Hz)",
-                                bandDepth = band1SubDepth, onDepthChange = { band1SubDepth = it },
-                                bandSpeed = band1SubSpeedHz, onSpeedChange = { band1SubSpeedHz = it },
-                                bandAngle = band1SubAngleDeg, onAngleChange = { band1SubAngleDeg = it }
-                            )
-                            fiveBandOrbitCard(
-                                title = "Band 2 · Punch Bass (60 – 150 Hz)",
-                                bandDepth = band2BassDepth, onDepthChange = { band2BassDepth = it },
-                                bandSpeed = band2BassSpeedHz, onSpeedChange = { band2BassSpeedHz = it },
-                                bandAngle = band2BassAngleDeg, onAngleChange = { band2BassAngleDeg = it }
-                            )
-                            fiveBandOrbitCard(
-                                title = "Band 3 · Mids & Vocals (150 – 2000 Hz)",
-                                bandDepth = band3MidDepth, onDepthChange = { band3MidDepth = it },
-                                bandSpeed = band3MidSpeedHz, onSpeedChange = { band3MidSpeedHz = it },
-                                bandAngle = band3MidAngleDeg, onAngleChange = { band3MidAngleDeg = it }
-                            )
-                            fiveBandOrbitCard(
-                                title = "Band 4 · Presence (2000 – 8000 Hz)",
-                                bandDepth = band4PresenceDepth, onDepthChange = { band4PresenceDepth = it },
-                                bandSpeed = band4PresenceSpeedHz, onSpeedChange = { band4PresenceSpeedHz = it },
-                                bandAngle = band4PresenceAngleDeg, onAngleChange = { band4PresenceAngleDeg = it }
-                            )
-                            fiveBandOrbitCard(
-                                title = "Band 5 · Air & Brilliance (8000 – 16000 Hz)",
-                                bandDepth = band5AirDepth, onDepthChange = { band5AirDepth = it },
-                                bandSpeed = band5AirSpeedHz, onSpeedChange = { band5AirSpeedHz = it },
-                                bandAngle = band5AirAngleDeg, onAngleChange = { band5AirAngleDeg = it }
-                            )
+                            val defaults = CustomSpatialBand.DEFAULT_5_BANDS
+                            fun bandAt(idx: Int): CustomSpatialBand =
+                                customBands.getOrNull(idx) ?: defaults.getOrElse(idx) { defaults.last() }
+                            fun updateBand(idx: Int, transform: (CustomSpatialBand) -> CustomSpatialBand) {
+                                val next = MutableList(maxOf(customBands.size, defaults.size)) { i -> bandAt(i) }
+                                next[idx] = transform(next[idx])
+                                customBands = next
+                            }
+                            defaults.forEachIndexed { idx, defBand ->
+                                val band = bandAt(idx)
+                                val label = when (idx) {
+                                    0 -> "Band 1 · Sub-Bass (20 – 40 Hz)"
+                                    1 -> "Band 2 · Punch Bass (60 – 150 Hz)"
+                                    2 -> "Band 3 · Mids & Vocals (150 – 2000 Hz)"
+                                    3 -> "Band 4 · Presence (2000 – 8000 Hz)"
+                                    else -> "Band 5 · Air & Brilliance (${defBand.minHz.toInt()} – ${defBand.maxHz.toInt()} Hz)"
+                                }
+                                fiveBandOrbitCard(
+                                    title = label,
+                                    bandDepth = band.depth,
+                                    onDepthChange = { v -> updateBand(idx) { it.copy(depth = v) } },
+                                    bandSpeed = band.speedHz,
+                                    onSpeedChange = { v -> updateBand(idx) { it.copy(speedHz = v) } },
+                                    bandAngle = band.angleDeg,
+                                    onAngleChange = { v -> updateBand(idx) { it.copy(angleDeg = v) } }
+                                )
+                            }
                         }
                     }
                 }
@@ -20153,6 +20238,142 @@ fun MyPlayerAudioFxScreen(
 
 
                     )
+
+                    Spacer(Modifier.height(14.dp))
+
+                    val liveAutoSenseLufs = MyPlayerAudioFxDspBridge.liveAutoSenseMeasuredLufs
+                    val liveAutoSenseGainDb = MyPlayerAudioFxDspBridge.liveAutoSenseAppliedGainDb
+
+                    Surface(
+                        shape = themeShape(20.dp),
+                        color = if (autoSenseEnabled) MyPlayerAccentGreen.copy(alpha = 0.08f) else MyPlayerSurfaceHigh,
+                        border = BorderStroke(
+                            width = if (autoSenseEnabled) 1.5.dp else 1.dp,
+                            color = if (autoSenseEnabled) MyPlayerAccentGreen.copy(alpha = 0.65f) else MyPlayerCardBorder
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            MyPlayerSwitchRow(
+                                title = "Auto-Sense Loudness Match",
+                                subtitle = "Auto-boosts quiet songs & tames loud songs to match your preferred dB level",
+                                checked = autoSenseEnabled,
+                                onCheckedChange = { autoSenseEnabled = it }
+                            )
+
+                            if (autoSenseEnabled) {
+                                val targetShow = if (autoSenseMode == AutoSenseTargetMode.USER_LOCK) {
+                                    autoSenseTargetLufs
+                                } else {
+                                    autoSenseMode.defaultTargetLufs
+                                }
+                                val gainPrefix = if (liveAutoSenseGainDb >= 0f) "+" else ""
+                                Surface(
+                                    shape = themeShape(12.dp),
+                                    color = MyPlayerSurface,
+                                    border = BorderStroke(1.dp, MyPlayerCardBorder),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Song: ${"%.1f".format(liveAutoSenseLufs)} LUFS  •  Target: ${"%.1f".format(targetShow)}",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MyPlayerTextSecondary
+                                        )
+                                        Text(
+                                            text = "${gainPrefix}${"%.1f".format(liveAutoSenseGainDb)} dB",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MyPlayerAccentGreen
+                                        )
+                                    }
+                                }
+
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(AutoSenseTargetMode.entries) { mode ->
+                                        val selected = autoSenseMode == mode
+                                        Surface(
+                                            shape = themeShape(18.dp),
+                                            color = if (selected) MyPlayerAccentGreen else MyPlayerSurface,
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (selected) MyPlayerAccentGreen else MyPlayerCardBorder
+                                            ),
+                                            modifier = Modifier.clickable {
+                                                autoSenseMode = mode
+                                                if (mode != AutoSenseTargetMode.USER_LOCK) {
+                                                    autoSenseTargetLufs = mode.defaultTargetLufs
+                                                }
+                                            }
+                                        ) {
+                                            Text(
+                                                text = mode.label,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (selected) MyPlayerBlack else MyPlayerTextPrimary,
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Text(
+                                    text = if (autoSenseMode == AutoSenseTargetMode.USER_LOCK && !autoSenseLockedLabel.isNullOrBlank()) {
+                                        "Locked to \"$autoSenseLockedLabel\" (${"%.1f".format(autoSenseTargetLufs)} LUFS)"
+                                    } else {
+                                        autoSenseMode.subtitle
+                                    },
+                                    fontSize = 11.sp,
+                                    color = MyPlayerTextSecondary
+                                )
+
+                                OutlinedButton(
+                                    onClick = {
+                                        val locked = MyPlayerAudioFxDspBridge.lockCurrentSongLoudness(fxContext)
+                                        autoSenseEnabled = true
+                                        autoSenseMode = AutoSenseTargetMode.USER_LOCK
+                                        autoSenseTargetLufs = locked
+                                        autoSenseLockedLabel = null
+                                    },
+                                    shape = themeShape(14.dp),
+                                    border = BorderStroke(1.dp, MyPlayerAccentGreen),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.GraphicEq,
+                                        contentDescription = null,
+                                        tint = MyPlayerAccentGreen,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = "Lock Current Song's Loudness (${"%.1f".format(liveAutoSenseLufs)} LUFS)",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MyPlayerTextPrimary
+                                    )
+                                }
+
+                                MyPlayerLabeledSlider(
+                                    label = "Max Quiet-Song Boost",
+                                    valueText = "+${"%.1f".format(autoSenseMaxBoostDb)} dB",
+                                    value = autoSenseMaxBoostDb,
+                                    valueRange = 0f..12f,
+                                    onValueChange = { autoSenseMaxBoostDb = it }
+                                )
+                            }
+                        }
+                    }
 
 
 
@@ -21027,6 +21248,62 @@ fun MyPlayerAudioFxScreen(
 
 
                     )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Surface(
+                        shape = themeShape(22.dp),
+                        color = MyPlayerSurfaceHigh,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(modifier = Modifier.padding(4.dp)) {
+                            DolbyAtmosMode.entries.forEach { modeOption ->
+                                val active = dolbyAtmosMode == modeOption && myplayerState.dolbyAtmosSurround
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(themeShape(18.dp))
+                                        .background(if (active) MyPlayerAccentGreen else Color.Transparent)
+                                        .clickable {
+                                            dolbyAtmosMode = modeOption
+                                            myplayerState.dolbyAtmosSurround = true
+                                        }
+                                        .padding(vertical = 9.dp, horizontal = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = modeOption.label,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (active) {
+                                            if (ThemeState.isCrimsonTheme) Color.White else Color.Black
+                                        } else {
+                                            MyPlayerTextPrimary
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (myplayerState.dolbyAtmosSurround) {
+                        Spacer(Modifier.height(12.dp))
+                        MyPlayerLabeledSlider(
+                            label = "Vocal & Object Separation",
+                            valueText = "${(atmosObjectSeparation * 100).roundToInt()}%",
+                            value = atmosObjectSeparation,
+                            valueRange = 0f..1f,
+                            onValueChange = { atmosObjectSeparation = it }
+                        )
+                        MyPlayerLabeledSlider(
+                            label = "360° Dome & Height Immersion",
+                            valueText = "${(atmosDomeImmersion * 100).roundToInt()}%",
+                            value = atmosDomeImmersion,
+                            valueRange = 0f..1f,
+                            onValueChange = { atmosDomeImmersion = it }
+                        )
+                    }
 
 
 

@@ -305,6 +305,74 @@ class SettingsViewModel @Inject constructor(
     val userName = settingsDataStore.userName
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "Alex Rivera")
 
+    // Smart Playback Essentials & Desktop Widget/Tray Preferences
+    val zeroVolumeAutoPause = settingsDataStore.zeroVolumeAutoPause
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val resumeOnBluetoothConnect = settingsDataStore.resumeOnBluetoothConnect
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val sleepTimerFadeSeconds = settingsDataStore.sleepTimerFadeSeconds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 45)
+    val sleepTimerStopAfterSong = settingsDataStore.sleepTimerStopAfterSong
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val sleepTimerScheduleEnabled = settingsDataStore.sleepTimerScheduleEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val sleepTimerScheduleMode = settingsDataStore.sleepTimerScheduleMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "daily")
+    val sleepTimerScheduleTime = settingsDataStore.sleepTimerScheduleTime
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "23:00")
+    val sleepTimerScheduleMinutes = settingsDataStore.sleepTimerScheduleMinutes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 30)
+    val floatingWidgetStyle = settingsDataStore.floatingWidgetStyle
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "wide")
+    val floatingWidgetPinned = settingsDataStore.floatingWidgetPinned
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val minimizeToTray = settingsDataStore.minimizeToTray
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun setZeroVolumeAutoPause(enabled: Boolean) {
+        viewModelScope.launch { settingsDataStore.setZeroVolumeAutoPause(enabled) }
+    }
+
+    fun setResumeOnBluetoothConnect(enabled: Boolean) {
+        viewModelScope.launch { settingsDataStore.setResumeOnBluetoothConnect(enabled) }
+    }
+
+    fun setSleepTimerFadeSeconds(seconds: Int) {
+        viewModelScope.launch { settingsDataStore.setSleepTimerFadeSeconds(seconds) }
+    }
+
+    fun setSleepTimerStopAfterSong(enabled: Boolean) {
+        viewModelScope.launch { settingsDataStore.setSleepTimerStopAfterSong(enabled) }
+    }
+
+    fun setSleepTimerScheduleEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsDataStore.setSleepTimerScheduleEnabled(enabled) }
+    }
+
+    fun setSleepTimerScheduleMode(mode: String) {
+        viewModelScope.launch { settingsDataStore.setSleepTimerScheduleMode(mode) }
+    }
+
+    fun setSleepTimerScheduleTime(timeHHmm: String) {
+        viewModelScope.launch { settingsDataStore.setSleepTimerScheduleTime(timeHHmm) }
+    }
+
+    fun setSleepTimerScheduleMinutes(minutes: Int) {
+        viewModelScope.launch { settingsDataStore.setSleepTimerScheduleMinutes(minutes) }
+    }
+
+    fun setFloatingWidgetStyle(style: String) {
+        viewModelScope.launch { settingsDataStore.setFloatingWidgetStyle(style) }
+    }
+
+    fun setFloatingWidgetPinned(pinned: Boolean) {
+        viewModelScope.launch { settingsDataStore.setFloatingWidgetPinned(pinned) }
+    }
+
+    fun setMinimizeToTray(enabled: Boolean) {
+        viewModelScope.launch { settingsDataStore.setMinimizeToTray(enabled) }
+    }
+
     fun setAutoplayEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsDataStore.setAutoplayEnabled(enabled)

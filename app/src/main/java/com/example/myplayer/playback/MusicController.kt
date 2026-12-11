@@ -23,6 +23,7 @@ import com.example.myplayer.data.online.model.OnlineSong
 import com.example.myplayer.data.repository.MusicRepository
 import com.example.myplayer.data.repository.PlayableSong
 import com.example.myplayer.di.AppContainer
+import com.example.myplayer.myplayerfx.AudioFxService
 import com.example.myplayer.playback.automix.AutoMixTelemetry
 import kotlinx.coroutines.flow.firstOrNull
 import com.google.common.util.concurrent.ListenableFuture
@@ -60,9 +61,16 @@ class MusicController @Inject constructor(
     private val playbackSourceResolver: PlaybackSourceResolver,
     private val mediaItemFactory: MediaItemFactory,
     private val audioFeatureManagers: AudioFeatureManagers? = null,
+    private val windowsAudioMonitor: WindowsAudioMonitor? = null,
 ) : PlaybackRouterDelegate {
     private val resolvedAudioFeatureManagers: AudioFeatureManagers?
         get() = audioFeatureManagers ?: (AppContainer.resolveDependency(AudioFeatureManagers::class.java) as? AudioFeatureManagers)
+
+    private val resolvedWindowsAudioMonitor: WindowsAudioMonitor?
+        get() = windowsAudioMonitor ?: AppContainer.get(WindowsAudioMonitor::class.java)
+
+    private val resolvedAudioFxService: AudioFxService?
+        get() = AppContainer.get(AudioFxService::class.java)
 
     val automixTelemetry: StateFlow<AutoMixTelemetry> =
         audioFeatureManagers?.automixTelemetry ?: AudioFeatureManagers.sharedTelemetry.asStateFlow()
@@ -127,7 +135,19 @@ class MusicController @Inject constructor(
     val isShuffleOn: StateFlow<Boolean> = playbackStateManager.isShuffleOn
     val repeatMode: StateFlow<Int> = playbackStateManager.repeatMode
     val sleepTimerRemainingSeconds: StateFlow<Long> = sleepTimerManager.sleepTimerRemainingSeconds
+    val sleepTimerPauseWhenSongEnd: StateFlow<Boolean> = sleepTimerManager.pauseWhenSongEnd
+    val bluetoothCodecTelemetry: StateFlow<BluetoothCodecTelemetry> =
+        resolvedWindowsAudioMonitor?.telemetry ?: MutableStateFlow(BluetoothCodecTelemetry())
     val currentAudioQuality: StateFlow<AudioQualityInfo> = playbackRouter.currentAudioQuality
+
+    private val zeroVolumeObserver = ZeroVolumePlaybackObserver(
+        isPlayingProvider = { playbackStateManager.isPlaying.value },
+        isCastingProvider = { false },
+        playerVolumeProvider = { DesktopAudioBackend.currentVolume() },
+        onAutoPause = { pause() },
+        onAutoResume = { play() },
+        onEnsureMinPlayerVolume = { minVol -> setPlayerVolume(minVol) }
+    )
 
     private var positionJob: Job? = null
 
@@ -213,6 +233,56 @@ class MusicController @Inject constructor(
                 } else if (event is PlaybackEvent.SkipToPreviousRequested) {
                     skipToPrevious()
                 }
+            }
+        }
+
+        // Phase 1 Smart Playback Essentials: Zero-Volume Auto-Pause/Resume, BT Resume & Scheduled Sleep Timer
+        zeroVolumeObserver.start(scope)
+        resolvedWindowsAudioMonitor?.onBluetoothConnectedForResume = {
+            if (!playbackStateManager.isPlaying.value &&
+                (_songQueue.isNotEmpty() || currentSong.value != null || currentOnlineSong.value != null)
+            ) {
+                scope.launch(Dispatchers.Main.immediate) {
+                    play()
+                }
+            }
+        }
+        scope.launch(Dispatchers.IO) {
+            settingsDataStore.zeroVolumeAutoPause.collect { enabled ->
+                zeroVolumeObserver.enabled = enabled
+            }
+        }
+        scope.launch(Dispatchers.IO) {
+            settingsDataStore.resumeOnBluetoothConnect.collect { enabled ->
+                resolvedWindowsAudioMonitor?.resumeOnConnectEnabled = enabled
+            }
+        }
+        scope.launch(Dispatchers.IO) {
+            while (isActive) {
+                val schedEnabled = settingsDataStore.sleepTimerScheduleEnabled.firstOrNull() ?: false
+                if (schedEnabled && playbackStateManager.isPlaying.value) {
+                    val mode = settingsDataStore.sleepTimerScheduleMode.firstOrNull() ?: "daily"
+                    val timeHHmm = settingsDataStore.sleepTimerScheduleTime.firstOrNull() ?: "23:00"
+                    val mins = settingsDataStore.sleepTimerScheduleMinutes.firstOrNull() ?: 30
+                    val fade = settingsDataStore.sleepTimerFadeSeconds.firstOrNull() ?: 45
+                    val stopAfter = settingsDataStore.sleepTimerStopAfterSong.firstOrNull() ?: false
+                    sleepTimerManager.tryArmScheduledTimer(
+                        scope = scope,
+                        scheduleEnabled = schedEnabled,
+                        mode = mode,
+                        startHHmm = timeHHmm,
+                        durationMinutes = mins,
+                        fadeOutSeconds = fade,
+                        stopAfterCurrentSong = stopAfter,
+                        onFadeGainChanged = { gain ->
+                            resolvedAudioFxService?.sleepTimerGainMultiplier = gain
+                        },
+                        onTimerEnd = {
+                            pause()
+                        }
+                    )
+                }
+                delay(60_000L)
             }
         }
     }
@@ -311,6 +381,12 @@ class MusicController @Inject constructor(
                     }
 
                     currentQueueIndex = resolvedQueueIdx
+                    if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                        if (sleepTimerManager.notifySongTransitionOrEnded(scope)) {
+                            updateCurrentSong()
+                            return
+                        }
+                    }
                     playbackRouter.onTrackTransition(scope, this@MusicController, resolvedQueueIdx)
                 }
 
@@ -559,6 +635,9 @@ class MusicController @Inject constructor(
     }
 
     private fun handlePlaybackEnded() {
+        if (sleepTimerManager.notifySongTransitionOrEnded(scope)) {
+            return
+        }
         val controller = mediaController
         val mediaId = controller?.currentMediaItem?.mediaId ?: ""
 
@@ -1209,6 +1288,7 @@ class MusicController @Inject constructor(
     // ── Controls ──────────────────────────────────────────────────────────────
 
     fun playPause() {
+        zeroVolumeObserver.onManualAction()
         if (playbackStateManager.isPlaying.value) {
             pause()
         } else {
@@ -1217,6 +1297,7 @@ class MusicController @Inject constructor(
     }
 
     fun play() {
+        zeroVolumeObserver.onManualAction()
         if (syncPlaybackInterceptor?.onResumeRequested() == true) {
             return
         }
@@ -1232,6 +1313,7 @@ class MusicController @Inject constructor(
     }
 
     fun pause() {
+        zeroVolumeObserver.onManualAction()
         if (syncPlaybackInterceptor?.onPauseRequested() == true) {
             return
         }
@@ -1276,6 +1358,7 @@ class MusicController @Inject constructor(
     }
 
     fun skipToNext(fromAutoCrossfade: Boolean = false) {
+        if (!fromAutoCrossfade) zeroVolumeObserver.onManualAction()
         cancelActiveRecovery("skipToNext")
         if (!fromAutoCrossfade && !DesktopAudioBackend.isAutoCrossfadePending) {
             resolvedAudioFeatureManagers?.abortActiveCrossfade(scope)
@@ -1329,6 +1412,7 @@ class MusicController @Inject constructor(
     }
 
     fun skipToPrevious() {
+        zeroVolumeObserver.onManualAction()
         pendingNextQueueTrack = null
         resolvedAudioFeatureManagers?.abortActiveCrossfade(scope)
         cancelActiveRecovery("skipToPrevious")
@@ -1386,14 +1470,44 @@ class MusicController @Inject constructor(
 
     // ── Sleep Timer ───────────────────────────────────────────────────────────
 
-    fun startSleepTimer(minutes: Int) {
-        sleepTimerManager.startSleepTimer(scope, minutes) {
-            pause()
+    fun startSleepTimer(
+        minutes: Int,
+        fadeOutSeconds: Int? = null,
+        stopAfterCurrentSong: Boolean? = null
+    ) {
+        scope.launch {
+            val fadeSec = fadeOutSeconds ?: (settingsDataStore.sleepTimerFadeSeconds.firstOrNull() ?: 45)
+            val stopAfter = stopAfterCurrentSong ?: (settingsDataStore.sleepTimerStopAfterSong.firstOrNull() ?: false)
+            sleepTimerManager.startSleepTimer(
+                scope = scope,
+                minutes = minutes,
+                fadeOutSeconds = fadeSec,
+                stopAfterCurrentSong = stopAfter,
+                onFadeGainChanged = { gain ->
+                    resolvedAudioFxService?.sleepTimerGainMultiplier = gain
+                },
+                onTimerEnd = {
+                    pause()
+                }
+            )
         }
+    }
+
+    fun startEndOfTrackSleepTimer(fadeOutSeconds: Int = 0) {
+        sleepTimerManager.startEndOfTrackTimer(
+            fadeOutSeconds = fadeOutSeconds,
+            onFadeGainChanged = { gain ->
+                resolvedAudioFxService?.sleepTimerGainMultiplier = gain
+            },
+            onTimerEnd = {
+                pause()
+            }
+        )
     }
 
     fun cancelSleepTimer() {
         sleepTimerManager.cancelSleepTimer()
+        resolvedAudioFxService?.sleepTimerGainMultiplier = 1.0f
     }
 
     // ── Shuffle & Repeat ──────────────────────────────────────────────────────
@@ -1703,6 +1817,7 @@ class MusicController @Inject constructor(
         // User volume is owned exclusively by DesktopAudioBackend.userTargetVolume;
         // MediaController.volume is reserved for crossfade enveloping in Session.kt.
         DesktopAudioBackend.setVolume(clamped)
+        zeroVolumeObserver.onPlayerVolumeAdjusted(clamped)
     }
 
     fun getPlayerVolume(): Float = DesktopAudioBackend.currentVolume()

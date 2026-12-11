@@ -99,20 +99,31 @@ object AppContainer {
                 settingsDataStore.setCrimsonPaletteSerialized(nextPalette.serialize())
             }
         }
+        com.example.myplayer.ui.theme.ThemeState.onLiquidGlassBackdropChanged = { nextBackdrop ->
+            scope.launch {
+                settingsDataStore.setLiquidGlassBackdropKey(nextBackdrop.key)
+            }
+        }
         scope.launch {
             val savedUiThemeKey = settingsDataStore.uiThemeKey.firstOrNull()
             val resolvedTheme = com.example.myplayer.ui.theme.AppUiTheme.fromKey(savedUiThemeKey)
             com.example.myplayer.ui.theme.ThemeState.uiTheme = resolvedTheme
+            val savedBackdropKey = settingsDataStore.liquidGlassBackdropKey.firstOrNull()
+            com.example.myplayer.ui.theme.ThemeState.liquidGlassBackdrop =
+                com.example.myplayer.ui.theme.LiquidGlassBackdrop.fromKey(savedBackdropKey)
             val savedPaletteRaw = settingsDataStore.crimsonPaletteSerialized.firstOrNull()
             if (!savedPaletteRaw.isNullOrBlank()) {
                 com.example.myplayer.ui.theme.ThemeState.crimsonPalette =
                     com.example.myplayer.ui.theme.CrimsonCustomPalette.deserialize(savedPaletteRaw)
             }
             val savedDark = settingsDataStore.isDarkMode.firstOrNull()
-            if (resolvedTheme == com.example.myplayer.ui.theme.AppUiTheme.CRIMSON_POSTER) {
-                com.example.myplayer.ui.theme.ThemeState.isDarkMode = false
-            } else if (savedDark != null) {
-                com.example.myplayer.ui.theme.ThemeState.isDarkMode = savedDark
+            when (resolvedTheme) {
+                com.example.myplayer.ui.theme.AppUiTheme.CRIMSON_POSTER ->
+                    com.example.myplayer.ui.theme.ThemeState.isDarkMode = false
+                com.example.myplayer.ui.theme.AppUiTheme.LIQUID_GLASS ->
+                    com.example.myplayer.ui.theme.ThemeState.isDarkMode = true
+                com.example.myplayer.ui.theme.AppUiTheme.ORIGINAL ->
+                    if (savedDark != null) com.example.myplayer.ui.theme.ThemeState.isDarkMode = savedDark
             }
         }
 
@@ -167,6 +178,9 @@ object AppContainer {
         val sleepTimerManager = SleepTimerManager()
         register(SleepTimerManager::class.java, sleepTimerManager)
 
+        val windowsAudioMonitor = WindowsAudioMonitor()
+        register(WindowsAudioMonitor::class.java, windowsAudioMonitor)
+
         val playbackErrorHandler = PlaybackErrorHandler(appContext, true)
         register(PlaybackErrorHandler::class.java, playbackErrorHandler)
 
@@ -202,7 +216,8 @@ object AppContainer {
             playedSongHistoryDao = db.playedSongHistoryDao(),
             playbackSourceResolver = playbackSourceResolver,
             mediaItemFactory = mediaItemFactory,
-            audioFeatureManagers = audioFeatureManagers
+            audioFeatureManagers = audioFeatureManagers,
+            windowsAudioMonitor = windowsAudioMonitor
         )
         register(MusicController::class.java, musicController)
 
@@ -451,7 +466,7 @@ object AppContainer {
         val onlineSearchRepository = com.example.myplayer.data.repository.OnlineSearchRepository(innertubeApi, db.recentSearchDao())
         register(com.example.myplayer.data.repository.OnlineSearchRepository::class.java, onlineSearchRepository)
 
-        val lyricsRepository = com.example.myplayer.data.lyrics.LyricsRepository(appContext, okHttpClient, db.cachedLyricsDao())
+        val lyricsRepository = com.example.myplayer.data.lyrics.LyricsRepository(appContext, okHttpClient, db.cachedLyricsDao(), innertubeApi)
         register(com.example.myplayer.data.lyrics.LyricsRepository::class.java, lyricsRepository)
 
         val hybridLibraryRepository = com.example.myplayer.data.repository.HybridLibraryRepository(db.downloadedSongDao(), db.songDao())
@@ -488,6 +503,11 @@ object AppContainer {
         } catch (e: Throwable) {
             println("[AppContainer] Warning initializing audio: ${e.message}")
         }
+        try {
+            windowsAudioMonitor.start(scope)
+        } catch (e: Throwable) {
+            println("[AppContainer] Warning starting WindowsAudioMonitor: ${e.message}")
+        }
         scope.launch {
             runCatching { RedownloadQueueWorker.resumeIfPending(appContext) }
         }
@@ -499,6 +519,12 @@ object AppContainer {
 
     fun cleanup() {
         println("[AppContainer] Cleaning up desktop dependencies...")
+        try {
+            (resolveDependency(WindowsAudioMonitor::class.java) as? WindowsAudioMonitor)?.stop()
+        } catch (_: Throwable) {}
+        try {
+            com.example.myplayer.ui.navigation.DesktopSingleInstanceBridge.stop()
+        } catch (_: Throwable) {}
         try {
             (resolveDependency(com.example.myplayer.stems.engine.StemSeparationService::class.java) as? com.example.myplayer.stems.engine.StemSeparationService)?.cancel()
             (resolveDependency(com.example.myplayer.stems.engine.StemPlaybackMixer::class.java) as? com.example.myplayer.stems.engine.StemPlaybackMixer)?.stop()

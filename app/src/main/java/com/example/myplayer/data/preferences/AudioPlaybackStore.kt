@@ -142,6 +142,8 @@ data class AudioPlaybackState(
     val eqEnabled: Boolean = false,
     val eqPreset: Eq15Preset = Eq15Preset.DEFAULT,
     val eqBandGains: List<Float> = Eq15Preset.DEFAULT.gainsDb.toList(),
+    val customEqPresets: List<Pair<String, List<Float>>> = emptyList(),
+    val activeCustomEqPresetName: String? = null,
     val systemAudioEffects: Boolean = false,
     val studioMasterClarity: Boolean = true,
     val clarityOutputPreset: ClarityOutputPreset = ClarityOutputPreset.REFERENCE,
@@ -230,6 +232,9 @@ class AudioPlaybackStore internal constructor(
         val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
         val EQ_PRESET = stringPreferencesKey("eq_preset")
         val EQ_BANDS_CSV = stringPreferencesKey("eq_bands_csv")
+        val EQ_CUSTOM_PRESETS = stringPreferencesKey("eq_custom_presets_v1")
+        val EQ_ACTIVE_CUSTOM_PRESET = stringPreferencesKey("eq_active_custom_preset_v1")
+        val LYRICS_SCRIPT_MODE = stringPreferencesKey("lyrics_script_mode_v1")
         val SYSTEM_FX = booleanPreferencesKey("system_fx")
         val STUDIO_CLARITY = booleanPreferencesKey("studio_clarity")
         val CLARITY_PRESET = stringPreferencesKey("clarity_preset")
@@ -257,6 +262,8 @@ class AudioPlaybackStore internal constructor(
         val preset = runCatching { Eq15Preset.valueOf(prefs[Keys.EQ_PRESET] ?: "DEFAULT") }.getOrDefault(Eq15Preset.DEFAULT)
         val savedBands = prefs[Keys.EQ_BANDS_CSV]?.split(",")?.mapNotNull { it.toFloatOrNull() }
             ?.takeIf { it.size == 15 } ?: preset.gainsDb.toList()
+        val savedCustomPresets = parseCustomEqPresets(prefs[Keys.EQ_CUSTOM_PRESETS])
+        val activeCustomName = prefs[Keys.EQ_ACTIVE_CUSTOM_PRESET]?.takeIf { it.isNotBlank() }
 
         AudioPlaybackState(
             streamingQuality = runCatching { AudioQualityTier.valueOf(prefs[Keys.STREAM_QUALITY] ?: prefs[Keys.WIFI_QUALITY] ?: "DOLBY_ATMOS") }.getOrDefault(AudioQualityTier.DOLBY_ATMOS),
@@ -273,6 +280,8 @@ class AudioPlaybackStore internal constructor(
             eqEnabled = prefs[Keys.EQ_ENABLED] ?: false,
             eqPreset = preset,
             eqBandGains = savedBands,
+            customEqPresets = savedCustomPresets,
+            activeCustomEqPresetName = activeCustomName,
             systemAudioEffects = prefs[Keys.SYSTEM_FX] ?: false,
             studioMasterClarity = prefs[Keys.STUDIO_CLARITY] ?: true,
             clarityOutputPreset = runCatching { ClarityOutputPreset.valueOf(prefs[Keys.CLARITY_PRESET] ?: "REFERENCE") }.getOrDefault(ClarityOutputPreset.REFERENCE),
@@ -357,6 +366,7 @@ class AudioPlaybackStore internal constructor(
         dataStore?.edit {
             it[Keys.EQ_PRESET] = preset.name
             it[Keys.EQ_BANDS_CSV] = preset.gainsDb.joinToString(",")
+            it.remove(Keys.EQ_ACTIVE_CUSTOM_PRESET)
             it[Keys.EQ_ENABLED] = true
         }
     }
@@ -370,6 +380,70 @@ class AudioPlaybackStore internal constructor(
             val updated = base.toMutableList().apply { this[bandIndex] = gainDb.coerceIn(-12f, 12f) }
             it[Keys.EQ_PRESET] = Eq15Preset.CUSTOM.name
             it[Keys.EQ_BANDS_CSV] = updated.joinToString(",")
+            it.remove(Keys.EQ_ACTIVE_CUSTOM_PRESET)
+        }
+    }
+
+    suspend fun saveCustomEqPreset(name: String, bands: List<Float>) {
+        val clean = name.trim().replace("|", "").replace(";", "").take(28)
+        if (clean.isBlank()) return
+        dataStore?.edit { prefs ->
+            val safeBands = when {
+                bands.size == 15 -> bands.map { it.coerceIn(-12f, 12f) }
+                bands.size == 10 -> com.example.myplayer.playback.dsp.MasterAudioDspProcessor
+                    .map10BandsTo15Bands(bands.toFloatArray())
+                    .map { it.coerceIn(-12f, 12f) }
+                else -> {
+                    val stored = prefs[Keys.EQ_BANDS_CSV]?.split(",")?.mapNotNull { it.toFloatOrNull() }
+                        ?.takeIf { it.size == 15 }
+                    stored ?: List(15) { 0f }
+                }
+            }
+            val existing = parseCustomEqPresets(prefs[Keys.EQ_CUSTOM_PRESETS])
+            val updated = existing.filterNot { it.first.equals(clean, ignoreCase = true) } + (clean to safeBands)
+            prefs[Keys.EQ_CUSTOM_PRESETS] = updated.joinToString(";") { (n, b) -> "$n|${b.joinToString(",")}" }
+            prefs[Keys.EQ_ACTIVE_CUSTOM_PRESET] = clean
+            prefs[Keys.EQ_BANDS_CSV] = safeBands.joinToString(",")
+            prefs[Keys.EQ_ENABLED] = true
+        }
+    }
+
+    suspend fun selectCustomEqPreset(name: String, bands: List<Float>) {
+        if (bands.size != 15) return
+        dataStore?.edit { prefs ->
+            prefs[Keys.EQ_ACTIVE_CUSTOM_PRESET] = name
+            prefs[Keys.EQ_BANDS_CSV] = bands.joinToString(",")
+            prefs[Keys.EQ_ENABLED] = true
+        }
+    }
+
+    suspend fun deleteCustomEqPreset(name: String) {
+        dataStore?.edit { prefs ->
+            val existing = parseCustomEqPresets(prefs[Keys.EQ_CUSTOM_PRESETS])
+            val updated = existing.filterNot { it.first.equals(name, ignoreCase = true) }
+            prefs[Keys.EQ_CUSTOM_PRESETS] = updated.joinToString(";") { (n, b) -> "$n|${b.joinToString(",")}" }
+            if (prefs[Keys.EQ_ACTIVE_CUSTOM_PRESET].equals(name, ignoreCase = true)) {
+                prefs.remove(Keys.EQ_ACTIVE_CUSTOM_PRESET)
+            }
+        }
+    }
+
+    val lyricsScriptModeFlow: Flow<String> = dataStore?.data?.map { prefs ->
+        prefs[Keys.LYRICS_SCRIPT_MODE] ?: "ORIGINAL"
+    } ?: flowOf("ORIGINAL")
+
+    suspend fun setLyricsScriptMode(modeName: String) {
+        dataStore?.edit { it[Keys.LYRICS_SCRIPT_MODE] = modeName }
+    }
+
+    private fun parseCustomEqPresets(raw: String?): List<Pair<String, List<Float>>> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.split(";").mapNotNull { entry ->
+            val parts = entry.split("|")
+            if (parts.size != 2) return@mapNotNull null
+            val pName = parts[0].trim()
+            val pBands = parts[1].split(",").mapNotNull { it.toFloatOrNull() }
+            if (pName.isNotBlank() && pBands.size == 15) pName to pBands else null
         }
     }
 

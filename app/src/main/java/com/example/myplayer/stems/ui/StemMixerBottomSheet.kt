@@ -1,6 +1,7 @@
 package com.example.myplayer.stems.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,6 +23,8 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -33,21 +37,35 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.myplayer.stems.engine.StemSpatial8dConfig
+import com.example.myplayer.stems.engine.StemSpatialMotionMode
+import com.example.myplayer.stems.engine.StemSpatialTelemetry
 import com.example.myplayer.stems.model.StemMixPreset
 import com.example.myplayer.stems.model.StemMixState
 import com.example.myplayer.stems.model.StemModelTier
@@ -64,11 +82,14 @@ import com.example.myplayer.ui.theme.ThemeState
 import com.example.myplayer.ui.theme.contrastInkFor
 import com.example.myplayer.ui.theme.themeCircleOrSquare
 import com.example.myplayer.ui.theme.themeShape
+import java.awt.Desktop
+import java.io.File
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Local 4-Stem Mixer Card (Vocals, Drums, Bass, Music & BG) for Windows Desktop.
- * Fully supports both Original UI (Light/Dark) and Crimson Poster UI.
+ * Local 4-Stem Mixer Card (Vocals, Drums, Bass, Music & BG) for Windows Desktop
+ * with integrated 3D / 8D Binaural Spatial Audio controls and WAV Export.
  */
 @Composable
 fun StemMixerBottomSheet(
@@ -83,6 +104,8 @@ fun StemMixerBottomSheet(
     val context = LocalContext.current
     val state by viewModel.separationState.collectAsState()
     val mixState by viewModel.mixState.collectAsState()
+    val spatialConfig by viewModel.spatial8dConfig.collectAsState()
+    val spatialTelemetry by viewModel.spatialTelemetry.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
     val positionMs by viewModel.positionMs.collectAsState()
     val durationMs by viewModel.durationMs.collectAsState()
@@ -91,9 +114,10 @@ fun StemMixerBottomSheet(
     val isCrimson = ThemeState.isCrimsonTheme
     val recommended = viewModel.recommendedTier()
     val ramGb = (viewModel.deviceRamMb() / 1024f).roundToInt().coerceAtLeast(4)
+    var exportStatus by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
-    LaunchedEffect(trackId) {
-        viewModel.syncSelectedTrack(trackId)
+    LaunchedEffect(trackId, trackTitle, trackArtist) {
+        viewModel.syncSelectedTrack(trackId, trackTitle, trackArtist)
     }
 
     LaunchedEffect(state) {
@@ -148,7 +172,7 @@ fun StemMixerBottomSheet(
                             color = MyPlayerTextPrimary
                         )
                         Text(
-                            text = "$trackTitle • $trackArtist",
+                            text = "$trackTitle \u2022 $trackArtist",
                             fontSize = 12.sp,
                             color = MyPlayerTextSecondary,
                             maxLines = 1,
@@ -156,7 +180,10 @@ fun StemMixerBottomSheet(
                         )
                     }
                 }
-                IconButton(onClick = onDismiss) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.pointerHoverIcon(PointerIcon.Hand)
+                ) {
                     Icon(Icons.Filled.Close, contentDescription = "Close", tint = MyPlayerTextPrimary)
                 }
             }
@@ -200,7 +227,7 @@ fun StemMixerBottomSheet(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Your PC RAM: ~${ramGb} GB • Recommended: ${recommended.title}",
+                                    text = "Your PC RAM: ~${ramGb} GB \u2022 Recommended: ${recommended.title}",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = MyPlayerTextPrimary
@@ -228,6 +255,7 @@ fun StemMixerBottomSheet(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .pointerHoverIcon(PointerIcon.Hand)
                                 .clickable { viewModel.selectTier(tier) }
                         ) {
                             Row(
@@ -255,7 +283,7 @@ fun StemMixerBottomSheet(
                                             border = BorderStroke(1.dp, if (isRecommended) MyPlayerAccentGreen else MyPlayerCardBorder)
                                         ) {
                                             Text(
-                                                text = if (isRecommended) "${tier.ramBadge} ★" else tier.ramBadge,
+                                                text = if (isRecommended) "${tier.ramBadge} \u2605" else tier.ramBadge,
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 color = if (isRecommended) contrastInkFor(MyPlayerAccentGreen) else MyPlayerTextSecondary,
@@ -279,7 +307,9 @@ fun StemMixerBottomSheet(
                                     if (isDownloaded) {
                                         IconButton(
                                             onClick = { viewModel.deleteModel(tier) },
-                                            modifier = Modifier.size(32.dp)
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .pointerHoverIcon(PointerIcon.Hand)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.DeleteOutline,
@@ -306,6 +336,7 @@ fun StemMixerBottomSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp)
+                                .pointerHoverIcon(PointerIcon.Hand)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Download,
@@ -338,9 +369,10 @@ fun StemMixerBottomSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp)
+                                .pointerHoverIcon(PointerIcon.Hand)
                         ) {
                             Text(
-                                text = "Separate 4 Stems (Vocals • Drums • Bass • Music)",
+                                text = "Separate 4 Stems (Vocals \u2022 Drums \u2022 Bass \u2022 Music)",
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 13.sp
                             )
@@ -351,7 +383,7 @@ fun StemMixerBottomSheet(
                 is StemSeparationState.DownloadingModel -> {
                     StemProgressCard(
                         headline = "Downloading ${s.tier.title}...",
-                        detail = "${(s.progress * 100).toInt()}% • ~${s.tier.approxSizeMb} MB (Saved offline)",
+                        detail = "${(s.progress * 100).toInt()}% \u2022 ~${s.tier.approxSizeMb} MB (Saved offline)",
                         progress = s.progress,
                         onCancel = { viewModel.cancelSeparation(context) }
                     )
@@ -360,7 +392,7 @@ fun StemMixerBottomSheet(
                 is StemSeparationState.Decoding -> {
                     StemProgressCard(
                         headline = "Decoding audio stream...",
-                        detail = "${(s.progress * 100).toInt()}% • Preparing 44.1 kHz stereo PCM",
+                        detail = "${(s.progress * 100).toInt()}% \u2022 Preparing 44.1 kHz stereo PCM",
                         progress = s.progress,
                         onCancel = { viewModel.cancelSeparation(context) }
                     )
@@ -383,7 +415,7 @@ fun StemMixerBottomSheet(
                 is StemSeparationState.SavingStems -> {
                     StemProgressCard(
                         headline = "Caching isolated stems...",
-                        detail = "${(s.progress * 100).toInt()}% • Zero-drift WAV sync ready",
+                        detail = "${(s.progress * 100).toInt()}% \u2022 Zero-drift WAV sync ready",
                         progress = s.progress,
                         onCancel = { viewModel.cancelSeparation(context) }
                     )
@@ -397,7 +429,9 @@ fun StemMixerBottomSheet(
                                 shape = themeShape(18.dp),
                                 color = if (active) MyPlayerAccentGreen else MyPlayerSurfaceHigh,
                                 border = BorderStroke(1.dp, if (active) MyPlayerAccentGreen else MyPlayerCardBorder),
-                                modifier = Modifier.clickable { viewModel.applyPreset(preset) }
+                                modifier = Modifier
+                                    .pointerHoverIcon(PointerIcon.Hand)
+                                    .clickable { viewModel.applyPreset(preset) }
                             ) {
                                 Text(
                                     text = preset.label,
@@ -416,9 +450,80 @@ fun StemMixerBottomSheet(
                             mixState = mixState,
                             onGainChange = { viewModel.setStemGain(stem, it) },
                             onToggleMute = { viewModel.toggleMute(stem) },
-                            onToggleSolo = { viewModel.toggleSolo(stem) }
+                            onToggleSolo = { viewModel.toggleSolo(stem) },
+                            onExport = {
+                                viewModel.exportStemToMusic(s.track.trackId, s.track.title, stem) { res ->
+                                    res.onSuccess { savedPath ->
+                                        exportStatus = true to savedPath
+                                    }.onFailure { err ->
+                                        exportStatus = false to (err.message ?: "Export failed")
+                                    }
+                                }
+                            }
                         )
                     }
+
+                    exportStatus?.let { (ok, message) ->
+                        Surface(
+                            shape = themeShape(12.dp),
+                            color = if (ok) MyPlayerAccentGreen.copy(alpha = 0.12f) else Color(0xFFD32F2F).copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, if (ok) MyPlayerAccentGreen.copy(alpha = 0.5f) else Color(0xFFD32F2F)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = if (ok) "Saved WAV: $message" else "Export failed: $message",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (ok) MyPlayerTextPrimary else Color(0xFFFF6B6B),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (ok) {
+                                    TextButton(
+                                        onClick = {
+                                            runCatching {
+                                                val folder = File(message).parentFile
+                                                if (folder != null && folder.exists() && Desktop.isDesktopSupported()) {
+                                                    Desktop.getDesktop().open(folder)
+                                                }
+                                            }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        modifier = Modifier.pointerHoverIcon(PointerIcon.Hand)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.FolderOpen,
+                                            contentDescription = "Open Export Folder",
+                                            tint = MyPlayerAccentGreen,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Open", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MyPlayerAccentGreen)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 3D / 8D Binaural Spatial Audio Card
+                    StemSpatial8dCard(
+                        config = spatialConfig,
+                        telemetry = spatialTelemetry,
+                        mixState = mixState,
+                        onToggleEnabled = { viewModel.setSpatial8dEnabled(it) },
+                        onSelectMode = { viewModel.setSpatial8dMode(it) },
+                        onSpeedChange = { viewModel.setSpatial8dSpeed(it) },
+                        onDepthChange = { viewModel.setSpatial8dDepth(it) },
+                        onRoomChange = { viewModel.setSpatial8dRoomAmbience(it) }
+                    )
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -429,7 +534,9 @@ fun StemMixerBottomSheet(
                             onClick = { viewModel.togglePlayPause() },
                             shape = themeCircleOrSquare(),
                             color = MyPlayerAccentGreen,
-                            modifier = Modifier.size(46.dp)
+                            modifier = Modifier
+                                .size(46.dp)
+                                .pointerHoverIcon(PointerIcon.Hand)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -462,6 +569,391 @@ fun StemMixerBottomSheet(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StemSpatial8dCard(
+    config: StemSpatial8dConfig,
+    telemetry: StemSpatialTelemetry,
+    mixState: StemMixState,
+    onToggleEnabled: (Boolean) -> Unit,
+    onSelectMode: (StemSpatialMotionMode) -> Unit,
+    onSpeedChange: (Float) -> Unit,
+    onDepthChange: (Float) -> Unit,
+    onRoomChange: (Float) -> Unit
+) {
+    Surface(
+        shape = themeShape(16.dp),
+        color = if (config.enabled) MyPlayerAccentGreen.copy(alpha = 0.10f) else MyPlayerSurfaceHigh,
+        border = BorderStroke(
+            width = if (config.enabled) 1.5.dp else 1.dp,
+            color = if (config.enabled) MyPlayerAccentGreen else MyPlayerCardBorder
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(themeCircleOrSquare())
+                            .background(
+                                if (config.enabled) MyPlayerAccentGreen.copy(alpha = 0.24f)
+                                else MyPlayerSurface
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Headphones,
+                            contentDescription = "8D Spatial Audio",
+                            tint = if (config.enabled) MyPlayerAccentGreen else MyPlayerTextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "8D Spatial Audio",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp,
+                                color = MyPlayerTextPrimary
+                            )
+                            if (config.enabled) {
+                                Surface(
+                                    shape = themeShape(6.dp),
+                                    color = MyPlayerAccentGreen
+                                ) {
+                                    Text(
+                                        text = telemetry.directionLabel,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = contrastInkFor(MyPlayerAccentGreen),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = "Best with Headphones / IEMs \u2022 L\u2194R, Front\u2194Back & Overhead",
+                            fontSize = 11.sp,
+                            color = MyPlayerTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Switch(
+                    checked = config.enabled,
+                    onCheckedChange = onToggleEnabled,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = contrastInkFor(MyPlayerAccentGreen),
+                        checkedTrackColor = MyPlayerAccentGreen,
+                        uncheckedThumbColor = MyPlayerTextSecondary,
+                        uncheckedTrackColor = MyPlayerSurface
+                    ),
+                    modifier = Modifier.pointerHoverIcon(PointerIcon.Hand)
+                )
+            }
+
+            if (config.enabled) {
+                StemSpatialRadarView(
+                    telemetry = telemetry,
+                    mixState = mixState
+                )
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(StemSpatialMotionMode.entries) { mode ->
+                        val selected = config.mode == mode
+                        Surface(
+                            shape = themeShape(14.dp),
+                            color = if (selected) MyPlayerAccentGreen else MyPlayerSurface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) MyPlayerAccentGreen else MyPlayerCardBorder
+                            ),
+                            modifier = Modifier
+                                .pointerHoverIcon(PointerIcon.Hand)
+                                .clickable { onSelectMode(mode) }
+                        ) {
+                            Text(
+                                text = mode.label,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) contrastInkFor(MyPlayerAccentGreen) else MyPlayerTextPrimary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = config.mode.description,
+                    fontSize = 11.sp,
+                    color = MyPlayerTextSecondary
+                )
+
+                SpatialSliderRow(
+                    label = "Orbit Speed",
+                    valueLabel = String.format("%.2f Hz", config.speedHz),
+                    value = config.speedHz,
+                    valueRange = 0.04f..0.45f,
+                    onValueChange = onSpeedChange
+                )
+
+                SpatialSliderRow(
+                    label = "3D Depth (L/R \u2022 F/B \u2022 Overhead)",
+                    valueLabel = "${(config.depth * 100).roundToInt()}%",
+                    value = config.depth,
+                    valueRange = 0.10f..1.0f,
+                    onValueChange = onDepthChange
+                )
+
+                SpatialSliderRow(
+                    label = "IEM Room Space",
+                    valueLabel = "${(config.roomAmbience * 100).roundToInt()}%",
+                    value = config.roomAmbience,
+                    valueRange = 0f..1.0f,
+                    onValueChange = onRoomChange
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StemSpatialRadarView(
+    telemetry: StemSpatialTelemetry,
+    mixState: StemMixState
+) {
+    val ringColor = MyPlayerCardBorder
+    val accentColor = MyPlayerAccentGreen
+    val headColor = MyPlayerTextPrimary
+
+    Surface(
+        shape = themeShape(14.dp),
+        color = MyPlayerSurface,
+        border = BorderStroke(1.dp, MyPlayerCardBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(136.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val cx = size.width * 0.5f
+                    val cy = size.height * 0.5f
+                    val maxR = min(size.width, size.height) * 0.42f
+
+                    drawCircle(
+                        color = ringColor.copy(alpha = 0.65f),
+                        radius = maxR,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 1.5f)
+                    )
+                    drawCircle(
+                        color = accentColor.copy(alpha = 0.30f),
+                        radius = maxR * 0.52f,
+                        center = Offset(cx, cy),
+                        style = Stroke(
+                            width = 1.2f,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                        )
+                    )
+                    drawLine(
+                        color = ringColor.copy(alpha = 0.35f),
+                        start = Offset(cx - maxR, cy),
+                        end = Offset(cx + maxR, cy),
+                        strokeWidth = 1f
+                    )
+                    drawLine(
+                        color = ringColor.copy(alpha = 0.35f),
+                        start = Offset(cx, cy - maxR),
+                        end = Offset(cx, cy + maxR),
+                        strokeWidth = 1f
+                    )
+
+                    drawCircle(
+                        color = headColor.copy(alpha = 0.22f),
+                        radius = 11f,
+                        center = Offset(cx, cy)
+                    )
+                    drawCircle(
+                        color = headColor.copy(alpha = 0.85f),
+                        radius = 11f,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 1.8f)
+                    )
+                    drawCircle(
+                        color = accentColor,
+                        radius = 3.2f,
+                        center = Offset(cx, cy - 13f)
+                    )
+
+                    for (stem in StemType.ORDERED) {
+                        if (mixState.effectiveGain(stem) <= 0.01f) continue
+                        val pt = telemetry.positions[stem] ?: continue
+                        val px = cx + pt.x * maxR * 0.92f
+                        val py = cy - pt.z * maxR * 0.92f
+                        val stemColor = Color(stem.accentHex)
+                        val elevBoost = pt.y.coerceIn(0f, 1f)
+                        val orbRadius = 6.5f + elevBoost * 4.5f
+
+                        drawCircle(
+                            color = stemColor.copy(alpha = 0.22f + elevBoost * 0.28f),
+                            radius = orbRadius + 5f + elevBoost * 5f,
+                            center = Offset(px, py)
+                        )
+                        drawCircle(
+                            color = stemColor,
+                            radius = orbRadius,
+                            center = Offset(px, py)
+                        )
+                        if (elevBoost > 0.35f) {
+                            drawCircle(
+                                color = Color.White.copy(alpha = elevBoost * 0.85f),
+                                radius = orbRadius + 2.5f,
+                                center = Offset(px, py),
+                                style = Stroke(width = 1.4f)
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = "FRONT",
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MyPlayerTextSecondary,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+                Text(
+                    text = "BACK",
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MyPlayerTextSecondary,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+                Text(
+                    text = "L",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MyPlayerTextSecondary,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 6.dp)
+                )
+                Text(
+                    text = "R",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MyPlayerTextSecondary,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 6.dp)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    StemType.ORDERED.forEach { stem ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(themeCircleOrSquare())
+                                    .background(Color(stem.accentHex))
+                            )
+                            Text(
+                                text = stem.shortLabel,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MyPlayerTextSecondary
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = "Glow = Overhead",
+                    fontSize = 10.sp,
+                    color = MyPlayerTextSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpatialSliderRow(
+    label: String,
+    valueLabel: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MyPlayerTextPrimary
+            )
+            Text(
+                text = valueLabel,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = MyPlayerAccentGreen
+            )
+        }
+        Slider(
+            value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            colors = SliderDefaults.colors(
+                thumbColor = MyPlayerAccentGreen,
+                activeTrackColor = MyPlayerAccentGreen
+            )
+        )
     }
 }
 
@@ -508,7 +1000,8 @@ private fun StemProgressCard(
                 OutlinedButton(
                     onClick = onCancel,
                     shape = themeShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.pointerHoverIcon(PointerIcon.Hand)
                 ) {
                     Text(
                         text = "Cancel",
@@ -529,7 +1022,8 @@ private fun StemFaderRow(
     mixState: StemMixState,
     onGainChange: (Float) -> Unit,
     onToggleMute: () -> Unit,
-    onToggleSolo: () -> Unit
+    onToggleSolo: () -> Unit,
+    onExport: () -> Unit
 ) {
     val accent = Color(stem.accentHex)
     val gain = mixState.gains[stem] ?: 1f
@@ -563,7 +1057,28 @@ private fun StemFaderRow(
                         color = accent
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = themeShape(8.dp),
+                        color = MyPlayerSurface,
+                        border = BorderStroke(1.dp, MyPlayerCardBorder),
+                        modifier = Modifier
+                            .size(width = 28.dp, height = 26.dp)
+                            .pointerHoverIcon(PointerIcon.Hand)
+                            .clickable(onClick = onExport)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Download,
+                                contentDescription = "Export ${stem.label} WAV",
+                                tint = MyPlayerTextSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
                     StemToggleChip(
                         label = "M",
                         active = isMuted,
@@ -604,6 +1119,7 @@ private fun StemToggleChip(
         border = BorderStroke(1.dp, if (active) activeColor else MyPlayerCardBorder),
         modifier = Modifier
             .size(width = 32.dp, height = 26.dp)
+            .pointerHoverIcon(PointerIcon.Hand)
             .clickable(onClick = onClick)
     ) {
         Box(contentAlignment = Alignment.Center) {

@@ -11,6 +11,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.sin
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +32,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -40,6 +42,9 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -147,6 +152,12 @@ fun Modifier.claySurface(
             .background(backgroundColor, RectangleShape)
             .border(BorderStroke(2.dp, CrimsonDayInk), RectangleShape)
     }
+    if (ThemeState.isLiquidGlassTheme) {
+        return this.liquidGlassSurface(
+            borderRadius = borderRadius.coerceAtLeast(14.dp),
+            tintColor = Color(0x520C1410)
+        )
+    }
     return this
         .background(backgroundColor, RoundedCornerShape(borderRadius))
         .drawWithCache {
@@ -198,6 +209,15 @@ fun Modifier.clayConcave(
         return this
             .background(backgroundColor, RectangleShape)
             .border(BorderStroke(2.dp, CrimsonDayInk), RectangleShape)
+    }
+    if (ThemeState.isLiquidGlassTheme) {
+        return this.liquidGlassSurface(
+            borderRadius = borderRadius.coerceAtLeast(12.dp),
+            tintColor = Color(0x6609100C),
+            refractionStrength = 0.7f,
+            dispersionStrength = 0.7f,
+            elevation = 6.dp
+        )
     }
     return this
         .background(backgroundColor, RoundedCornerShape(borderRadius))
@@ -422,5 +442,211 @@ fun Modifier.shimmerEffect(): Modifier = composed {
     this
         .graphicsLayer { this.alpha = alpha }
         .background(Color.Gray.copy(alpha = 0.35f))
+}
+
+// ── Liquid Glass Optical Modifiers (Pure Compose Multiplatform / Skiko) ──────
+
+/**
+ * Optical Liquid Glass surface modifier for Compose Desktop (Skiko):
+ * Renders a crisp translucent glass body tinted by the active [LiquidGlassBackdrop],
+ * position-reactive diagonal studio reflection sheen, wet top meniscus highlight,
+ * inner caustic glow, and prismatic outer specular bevel rim — keeping child text sharp.
+ */
+fun Modifier.liquidGlassSurface(
+    borderRadius: Dp = 24.dp,
+    shape: Shape = RoundedCornerShape(borderRadius),
+    tintColor: Color = Color(0x520B150E),
+    refractionStrength: Float = 1.0f,
+    dispersionStrength: Float = 1.0f,
+    elevation: Dp = 14.dp
+): Modifier = composed {
+    val density = LocalDensity.current
+    val isCircle = shape == CircleShape
+    val radiusPx = with(density) { borderRadius.toPx() }
+    var topLeftInRoot by remember { mutableStateOf(Offset.Zero) }
+    val backdrop = ThemeState.liquidGlassBackdrop
+    val swatch = backdrop.swatchColors
+
+    this
+        .shadow(
+            elevation = elevation,
+            shape = shape,
+            clip = false,
+            ambientColor = Color.Black.copy(alpha = 0.45f),
+            spotColor = Color.Black.copy(alpha = 0.68f)
+        )
+        .onGloballyPositioned { coords ->
+            val pos = coords.positionInRoot()
+            if (pos != topLeftInRoot) {
+                topLeftInRoot = pos
+            }
+        }
+        .clip(shape)
+        .drawWithCache {
+            val w = size.width.coerceAtLeast(1f)
+            val h = size.height.coerceAtLeast(1f)
+            val maxCorner = minOf(w, h) * 0.5f
+            val clampedRad = if (isCircle) maxCorner else radiusPx.coerceAtMost(maxCorner)
+            val corner = CornerRadius(clampedRad, clampedRad)
+            val strokePx = 1.25.dp.toPx()
+            val halfStroke = strokePx / 2f
+
+            val baseFill = Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = (0.16f * refractionStrength).coerceIn(0.08f, 0.26f)),
+                    tintColor.copy(alpha = (tintColor.alpha + 0.22f).coerceIn(0.28f, 0.84f)),
+                    swatch[0].copy(alpha = 0.62f)
+                )
+            )
+            val backdropRefractTint = Brush.linearGradient(
+                colors = listOf(
+                    swatch[1].copy(alpha = (0.22f * refractionStrength).coerceIn(0.08f, 0.32f)),
+                    Color.Transparent,
+                    swatch[2].copy(alpha = (0.16f * refractionStrength).coerceIn(0.06f, 0.26f))
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(w, h)
+            )
+            val diagonalReflection = Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.28f),
+                    Color.White.copy(alpha = 0.08f),
+                    Color.Transparent,
+                    Color.White.copy(alpha = 0.07f)
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(w * 0.85f, h * 0.75f)
+            )
+            val causticGlow = Brush.radialGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.14f * refractionStrength.coerceIn(0.5f, 1.3f)),
+                    Color.Transparent
+                ),
+                center = Offset(w * 0.30f, h * 0.22f),
+                radius = maxOf(w, h) * 0.72f
+            )
+            val dispAlpha = dispersionStrength.coerceIn(0.5f, 1.3f)
+            val rimBrush = Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.78f),
+                    swatch[2].copy(alpha = 0.42f * dispAlpha),
+                    Color.White.copy(alpha = 0.16f),
+                    backdrop.primaryAccent.copy(alpha = 0.42f * dispAlpha),
+                    Color.White.copy(alpha = 0.48f)
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(w, h)
+            )
+
+            onDrawWithContent {
+                drawRoundRect(brush = baseFill, cornerRadius = corner)
+                drawRoundRect(brush = backdropRefractTint, cornerRadius = corner)
+                val drift = sin(topLeftInRoot.y * 0.003f + LiquidGlassClock.phase * 0.2f) * 0.04f
+                if (drift > 0f) {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = drift),
+                        cornerRadius = corner
+                    )
+                }
+                drawRoundRect(brush = diagonalReflection, cornerRadius = corner)
+                drawRoundRect(brush = causticGlow, cornerRadius = corner)
+
+                drawContent()
+
+                drawRoundRect(
+                    brush = rimBrush,
+                    topLeft = Offset(halfStroke, halfStroke),
+                    size = Size(
+                        (w - strokePx).coerceAtLeast(0f),
+                        (h - strokePx).coerceAtLeast(0f)
+                    ),
+                    cornerRadius = corner,
+                    style = Stroke(width = strokePx)
+                )
+            }
+        }
+}
+
+/**
+ * Applies [liquidGlassSurface] ONLY when [AppUiTheme.LIQUID_GLASS] is active.
+ */
+fun Modifier.liquidGlassIfActive(
+    borderRadius: Dp = 22.dp,
+    shape: Shape = RoundedCornerShape(borderRadius),
+    tintColor: Color = Color(0x520B150E),
+    refractionStrength: Float = 1.0f,
+    dispersionStrength: Float = 1.0f,
+    elevation: Dp = 12.dp
+): Modifier = if (ThemeState.isLiquidGlassTheme) {
+    this.liquidGlassSurface(
+        borderRadius = borderRadius,
+        shape = shape,
+        tintColor = tintColor,
+        refractionStrength = refractionStrength,
+        dispersionStrength = dispersionStrength,
+        elevation = elevation
+    )
+} else {
+    this
+}
+
+/**
+ * Luminous Liquid Glass pill/button modifier with optional accent tint infusion when active.
+ */
+fun Modifier.liquidGlassPill(
+    shape: Shape = CircleShape,
+    borderRadius: Dp = 50.dp,
+    accentColor: Color? = null,
+    active: Boolean = false,
+    elevation: Dp = 10.dp
+): Modifier {
+    if (!ThemeState.isLiquidGlassTheme) return this
+    val baseTint = if (active && accentColor != null) {
+        Color(
+            red = (accentColor.red * 0.55f + 0.04f).coerceIn(0f, 1f),
+            green = (accentColor.green * 0.55f + 0.06f).coerceIn(0f, 1f),
+            blue = (accentColor.blue * 0.55f + 0.05f).coerceIn(0f, 1f),
+            alpha = 0.62f
+        )
+    } else if (active) {
+        Color(0x781B2C22)
+    } else {
+        Color(0x540B150E)
+    }
+    return this.liquidGlassSurface(
+        borderRadius = borderRadius,
+        shape = shape,
+        tintColor = baseTint,
+        refractionStrength = if (active) 1.15f else 1.0f,
+        dispersionStrength = if (active) 1.2f else 1.0f,
+        elevation = elevation
+    )
+}
+
+/**
+ * Dialog container fill that adapts to dark optical glass when [AppUiTheme.LIQUID_GLASS] is active.
+ */
+fun liquidGlassDialogColor(fallback: Color): Color =
+    if (ThemeState.isLiquidGlassTheme) Color(0xDC0A140E) else fallback
+
+/**
+ * Optical Liquid Glass container modifier tailored for modal dialogs and sheets.
+ */
+fun Modifier.liquidGlassDialogSurface(
+    borderRadius: Dp = 26.dp,
+    shape: Shape = RoundedCornerShape(borderRadius),
+    tintColor: Color = Color(0x8A0A130E),
+    elevation: Dp = 20.dp
+): Modifier = if (ThemeState.isLiquidGlassTheme) {
+    this.liquidGlassSurface(
+        borderRadius = borderRadius,
+        shape = shape,
+        tintColor = tintColor,
+        refractionStrength = 1.15f,
+        dispersionStrength = 1.15f,
+        elevation = elevation
+    )
+} else {
+    this
 }
 

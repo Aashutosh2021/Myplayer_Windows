@@ -37,25 +37,36 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.example.myplayer.data.local.datastore.SettingsDataStore
 import com.example.myplayer.data.update.InAppUpdateManager
 import com.example.myplayer.data.update.PostUpdateResult
 import com.example.myplayer.data.update.UpdateChecker
 import com.example.myplayer.data.update.UpdateInfo
 import com.example.myplayer.data.update.WindowsInstallHelper
 import com.example.myplayer.di.AppContainer
+import com.example.myplayer.playback.MusicController
 import com.example.myplayer.ui.components.WhatsNewDialog
 import com.example.myplayer.ui.components.WhatsNewRepository
 import com.example.myplayer.ui.myplayer.MyPlayerRemoteNotificationManager
 import com.example.myplayer.ui.myplayer.MyPlayerRemoteNotificationPopupDialog
+import com.example.myplayer.ui.navigation.DesktopSingleInstanceBridge
+import com.example.myplayer.ui.navigation.ExternalIntentParser
+import com.example.myplayer.ui.navigation.MyPlayerDeepLinkRouter
+import com.example.myplayer.ui.screens.main.DesktopFloatingWidgetStyle
 import com.example.myplayer.ui.screens.main.DesktopShortcutState
 import com.example.myplayer.ui.screens.main.FloatingMiniPlayerWindow
 import com.example.myplayer.ui.screens.main.LocalDesktopShortcutState
 import com.example.myplayer.ui.screens.main.MainScreen
+import com.example.myplayer.ui.theme.LiquidGlassBackdropLayer
 import com.example.myplayer.ui.theme.MyPlayerTheme
+import com.example.myplayer.ui.theme.ThemeState
 import com.example.myplayer.ui.theme.themeShape
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -64,9 +75,13 @@ import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.awt.event.WindowStateListener
 
-fun main() {
+fun main(args: Array<String> = emptyArray()) {
     System.setProperty("sun.java2d.uiScale.enabled", "true")
     System.setProperty("sun.java2d.dpiaware", "true")
+
+    if (DesktopSingleInstanceBridge.tryForwardToRunningInstance(args)) {
+        return
+    }
 
     // Start initializing AppContainer on a high-priority bootstrap thread concurrently
     // while Compose/Skiko initializes the native OS window so the window opens immediately.
@@ -78,10 +93,22 @@ fun main() {
         start()
     }
 
+    val restoreCallbackHolder = arrayOfNulls<() -> Unit>(1)
+    DesktopSingleInstanceBridge.startServer { incomingArgs ->
+        ExternalIntentParser.parseArgs(incomingArgs.toTypedArray()).forEach { parsed ->
+            MyPlayerDeepLinkRouter.handleParsedIntent(parsed)
+        }
+        restoreCallbackHolder[0]?.invoke()
+    }
+    ExternalIntentParser.parseArgs(args).forEach { initialIntent ->
+        MyPlayerDeepLinkRouter.handleParsedIntent(initialIntent)
+    }
+
     application {
         val shortcutState = remember { DesktopShortcutState() }
         val mainWindowState = rememberWindowState(width = 1200.dp, height = 800.dp)
         var isMainWindowMinimized by remember { mutableStateOf(false) }
+        var isHiddenToTray by remember { mutableStateOf(false) }
         var popupDismissedForMinimize by remember { mutableStateOf(false) }
         var mainAwtWindow by remember { mutableStateOf<java.awt.Window?>(null) }
         var showWhatsNewState by remember { mutableStateOf<Boolean?>(null) }
@@ -101,6 +128,19 @@ fun main() {
             kotlin.system.exitProcess(0)
         }
 
+        val restoreMainWindowAction: () -> Unit = {
+            isHiddenToTray = false
+            mainWindowState.isMinimized = false
+            isMainWindowMinimized = false
+            (mainAwtWindow as? Frame)?.let { frame ->
+                frame.extendedState = frame.extendedState and Frame.ICONIFIED.inv()
+                frame.isVisible = true
+                frame.toFront()
+                frame.requestFocus()
+            }
+        }
+        restoreCallbackHolder[0] = restoreMainWindowAction
+
         LaunchedEffect(mainWindowState.isMinimized) {
             isMainWindowMinimized = mainWindowState.isMinimized
             if (mainWindowState.isMinimized) {
@@ -108,8 +148,59 @@ fun main() {
             }
         }
 
+        val settingsDataStore = remember {
+            runCatching { bootstrapThread.join(1500L) }
+            AppContainer.initialize()
+            AppContainer.get(SettingsDataStore::class.java)
+        }
+        val widgetPinned by (settingsDataStore?.floatingWidgetPinned ?: kotlinx.coroutines.flow.flowOf(false))
+            .collectAsState(initial = false)
+        val widgetStyleKey by (settingsDataStore?.floatingWidgetStyle ?: kotlinx.coroutines.flow.flowOf("wide"))
+            .collectAsState(initial = "wide")
+        val minimizeToTray by (settingsDataStore?.minimizeToTray ?: kotlinx.coroutines.flow.flowOf(false))
+            .collectAsState(initial = false)
+        val appScope = rememberCoroutineScope()
+
+        Tray(
+            icon = painterResource(R.drawable.app_icon_spark),
+            tooltip = "MyPlayer Desktop",
+            onAction = restoreMainWindowAction,
+            menu = {
+                Item("Show / Restore MyPlayer", onClick = restoreMainWindowAction)
+                Separator()
+                Item("Play / Pause", onClick = {
+                    AppContainer.get(MusicController::class.java)?.playPause()
+                })
+                Item("Next Track", onClick = {
+                    AppContainer.get(MusicController::class.java)?.skipToNext()
+                })
+                Item("Previous Track", onClick = {
+                    AppContainer.get(MusicController::class.java)?.skipToPrevious()
+                })
+                Separator()
+                Item(
+                    text = if (widgetPinned) "Unpin Floating Widget" else "Pin Floating Widget",
+                    onClick = {
+                        appScope.launch { settingsDataStore?.setFloatingWidgetPinned(!widgetPinned) }
+                    }
+                )
+                Separator()
+                Item("Exit MyPlayer", onClick = performCleanExit)
+            }
+        )
+
         Window(
-            onCloseRequest = performCleanExit,
+            onCloseRequest = {
+                if (minimizeToTray) {
+                    isHiddenToTray = true
+                    mainWindowState.isMinimized = true
+                    isMainWindowMinimized = true
+                    popupDismissedForMinimize = false
+                } else {
+                    performCleanExit()
+                }
+            },
+            visible = !isHiddenToTray,
             title = "MyPlayer",
             icon = painterResource(R.drawable.app_icon_spark),
             state = mainWindowState,
@@ -260,6 +351,12 @@ fun main() {
                     }
 
                     Box(modifier = Modifier.fillMaxSize()) {
+                        if (ThemeState.isLiquidGlassTheme) {
+                            LiquidGlassBackdropLayer(
+                                backdrop = ThemeState.liquidGlassBackdrop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                         MainScreen(shortcutState = shortcutState)
 
                         val context = LocalContext.current
@@ -413,20 +510,26 @@ fun main() {
             }
         }
 
-        if (isMainWindowMinimized && !popupDismissedForMinimize) {
+        val showFloatingWidget = widgetPinned || ((isMainWindowMinimized || isHiddenToTray) && !popupDismissedForMinimize)
+        if (showFloatingWidget) {
             FloatingMiniPlayerWindow(
-                onRestoreMainWindow = {
-                    mainWindowState.isMinimized = false
-                    isMainWindowMinimized = false
-                    (mainAwtWindow as? Frame)?.let { frame ->
-                        frame.extendedState = frame.extendedState and Frame.ICONIFIED.inv()
-                        frame.isVisible = true
-                        frame.toFront()
-                        frame.requestFocus()
-                    }
-                },
+                onRestoreMainWindow = restoreMainWindowAction,
                 onDismissPopup = {
+                    if (widgetPinned) {
+                        appScope.launch { settingsDataStore?.setFloatingWidgetPinned(false) }
+                    }
                     popupDismissedForMinimize = true
+                },
+                isPinned = widgetPinned,
+                onTogglePin = {
+                    appScope.launch { settingsDataStore?.setFloatingWidgetPinned(!widgetPinned) }
+                },
+                widgetStyleKey = widgetStyleKey,
+                onCycleWidgetStyle = {
+                    val styles = DesktopFloatingWidgetStyle.entries
+                    val cur = DesktopFloatingWidgetStyle.fromKey(widgetStyleKey)
+                    val next = styles[(styles.indexOf(cur) + 1) % styles.size]
+                    appScope.launch { settingsDataStore?.setFloatingWidgetStyle(next.key) }
                 }
             )
         }

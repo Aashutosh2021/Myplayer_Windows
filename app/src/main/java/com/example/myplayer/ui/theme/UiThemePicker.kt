@@ -52,9 +52,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Side-by-side Dual UI Theme Picker allowing users to switch live between:
+ * Tri-Mode UI Theme Picker allowing users to switch live between:
  * 1. Original UI (Smooth rounded monochrome & purple glass — Light & Dark)
  * 2. Crimson UI (Light-Mode-ONLY Neo-Brutalist multi-color poster — sharp square edges & hard black shadows)
+ * 3. Liquid Glass (Optical Skiko glass refraction over animated Silk / Prism backdrops)
  */
 @Composable
 fun UiThemePickerSection(
@@ -63,24 +64,81 @@ fun UiThemePickerSection(
     onSelectTheme: (AppUiTheme) -> Unit = { ThemeState.setUiTheme(it) },
     modifier: Modifier = Modifier
 ) {
-    Row(
+    Column(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        UiThemePreviewCard(
-            theme = AppUiTheme.ORIGINAL,
-            selected = selectedTheme == AppUiTheme.ORIGINAL,
-            isDarkMode = isDarkMode,
-            onClick = { onSelectTheme(AppUiTheme.ORIGINAL) },
-            modifier = Modifier.weight(1f)
-        )
-        UiThemePreviewCard(
-            theme = AppUiTheme.CRIMSON_POSTER,
-            selected = selectedTheme == AppUiTheme.CRIMSON_POSTER,
-            isDarkMode = false, // Crimson UI is strictly Light Mode only
-            onClick = { onSelectTheme(AppUiTheme.CRIMSON_POSTER) },
-            modifier = Modifier.weight(1f)
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            UiThemePreviewCard(
+                theme = AppUiTheme.ORIGINAL,
+                selected = selectedTheme == AppUiTheme.ORIGINAL,
+                isDarkMode = isDarkMode,
+                onClick = { onSelectTheme(AppUiTheme.ORIGINAL) },
+                modifier = Modifier.weight(1f)
+            )
+            UiThemePreviewCard(
+                theme = AppUiTheme.CRIMSON_POSTER,
+                selected = selectedTheme == AppUiTheme.CRIMSON_POSTER,
+                isDarkMode = false, // Crimson UI is strictly Light Mode only
+                onClick = { onSelectTheme(AppUiTheme.CRIMSON_POSTER) },
+                modifier = Modifier.weight(1f)
+            )
+            UiThemePreviewCard(
+                theme = AppUiTheme.LIQUID_GLASS,
+                selected = selectedTheme == AppUiTheme.LIQUID_GLASS,
+                isDarkMode = true,
+                onClick = { onSelectTheme(AppUiTheme.LIQUID_GLASS) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        if (selectedTheme == AppUiTheme.LIQUID_GLASS) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LiquidGlassBackdrop.entries.forEach { preset ->
+                    val active = ThemeState.liquidGlassBackdrop == preset
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (active) preset.primaryAccent else Color(0x52121C16),
+                        border = BorderStroke(
+                            width = if (active) 1.5.dp else 1.dp,
+                            color = if (active) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.22f)
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { ThemeState.setLiquidGlassBackdrop(preset) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(preset.swatchColors))
+                                    .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                            )
+                            Text(
+                                text = preset.displayName,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -93,6 +151,7 @@ private fun UiThemePreviewCard(
     modifier: Modifier = Modifier
 ) {
     val isCrimsonCard = theme == AppUiTheme.CRIMSON_POSTER
+    val isLiquidCard = theme == AppUiTheme.LIQUID_GLASS
     val appIsCrimson = ThemeState.isCrimsonTheme
     val cardShape = if (isCrimsonCard || appIsCrimson) RectangleShape else RoundedCornerShape(20.dp)
     val previewShape = if (isCrimsonCard) RectangleShape else RoundedCornerShape(14.dp)
@@ -100,6 +159,7 @@ private fun UiThemePreviewCard(
     val accentColor = when (theme) {
         AppUiTheme.ORIGINAL -> if (isDarkMode) Color(0xFF8B5CF6) else Color(0xFF17171C)
         AppUiTheme.CRIMSON_POSTER -> CrimsonHeroRed
+        AppUiTheme.LIQUID_GLASS -> Color(0xFFFF6B2B)
     }
 
     val borderColor by animateColorAsState(
@@ -123,10 +183,12 @@ private fun UiThemePreviewCard(
     val mockCanvasBg = when (theme) {
         AppUiTheme.ORIGINAL -> if (isDarkMode) Color(0xFF070709) else Color(0xFFFFFFFF)
         AppUiTheme.CRIMSON_POSTER -> CrimsonDayBg
+        AppUiTheme.LIQUID_GLASS -> Color(0xFF071C0B)
     }
     val mockCardBg = when (theme) {
         AppUiTheme.ORIGINAL -> if (isDarkMode) Color(0xFF141418) else Color(0xFFF3F5F8)
         AppUiTheme.CRIMSON_POSTER -> CrimsonDaySurface
+        AppUiTheme.LIQUID_GLASS -> Color(0x4DFFFFFF)
     }
     val mockHeroBrush = when (theme) {
         AppUiTheme.ORIGINAL -> Brush.horizontalGradient(
@@ -134,6 +196,9 @@ private fun UiThemePreviewCard(
         )
         AppUiTheme.CRIMSON_POSTER -> Brush.horizontalGradient(
             listOf(CrimsonHeroRed, CrimsonHeroRed)
+        )
+        AppUiTheme.LIQUID_GLASS -> Brush.horizontalGradient(
+            listOf(Color(0xFF13681B), Color(0xFF4AC43A), Color(0xFFFF6B2B))
         )
     }
 
@@ -258,6 +323,58 @@ private fun UiThemePreviewCard(
                                 .background(CrimsonGold)
                                 .border(BorderStroke(1.dp, CrimsonDayInk))
                         )
+                    }
+                } else if (isLiquidCard) {
+                    // Optical emerald silk + refractive glass pill preview
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(66.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(Color(0xFF051808), Color(0xFF1A7D22), Color(0xFF8CE04A), Color(0xFF0B2B10))
+                                )
+                            )
+                            .padding(6.dp)
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(22.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0x3DFFFFFF))
+                                    .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 6.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFFF6B2B))
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(20.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0x4D0D1A12))
+                                    .border(
+                                        1.dp,
+                                        Brush.horizontalGradient(
+                                            listOf(Color.White.copy(alpha = 0.75f), Color(0xAAFF7A2F), Color(0xAA9EFF7A))
+                                        ),
+                                        RoundedCornerShape(10.dp)
+                                    )
+                            )
+                        }
                     }
                 } else {
                     Column(

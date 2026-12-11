@@ -93,6 +93,8 @@ import com.example.myplayer.ui.theme.CrimsonDayInk
 import androidx.compose.ui.graphics.RectangleShape
 import com.example.myplayer.ui.theme.UiThemePickerSection
 import com.example.myplayer.ui.theme.DualUiTourPrefs
+import com.example.myplayer.ui.theme.LiquidGlassBackdrop
+import com.example.myplayer.ui.screens.main.DesktopFloatingWidgetStyle
 import com.example.myplayer.ui.theme.DualUiInteractiveTourOverlay
 import com.example.myplayer.ui.theme.CrimsonColorCustomizerSection
 
@@ -127,6 +129,18 @@ fun SettingsScreen(
 ) {
 
     val isAutoplayEnabled by viewModel.isAutoplayEnabled.collectAsStateWithLifecycle()
+    val zeroVolumeAutoPause by viewModel.zeroVolumeAutoPause.collectAsStateWithLifecycle()
+    val resumeOnBtConnect by viewModel.resumeOnBluetoothConnect.collectAsStateWithLifecycle()
+    val sleepFadeSec by viewModel.sleepTimerFadeSeconds.collectAsStateWithLifecycle()
+    val sleepStopAfterSong by viewModel.sleepTimerStopAfterSong.collectAsStateWithLifecycle()
+    val sleepScheduleEnabled by viewModel.sleepTimerScheduleEnabled.collectAsStateWithLifecycle()
+    val sleepScheduleMode by viewModel.sleepTimerScheduleMode.collectAsStateWithLifecycle()
+    val sleepScheduleTime by viewModel.sleepTimerScheduleTime.collectAsStateWithLifecycle()
+    val sleepScheduleMinutes by viewModel.sleepTimerScheduleMinutes.collectAsStateWithLifecycle()
+    val floatingWidgetStyle by viewModel.floatingWidgetStyle.collectAsStateWithLifecycle()
+    val floatingWidgetPinned by viewModel.floatingWidgetPinned.collectAsStateWithLifecycle()
+    val minimizeToTray by viewModel.minimizeToTray.collectAsStateWithLifecycle()
+    var showSleepScheduleDialog by remember { mutableStateOf(false) }
 
     val downloadFolderUri by viewModel.downloadFolderUri.collectAsStateWithLifecycle()
     val localFolders by viewModel.localFolders.collectAsStateWithLifecycle()
@@ -210,6 +224,96 @@ fun SettingsScreen(
             onDeleteSong = { viewModel.deletePlayedHistoryItem(it) },
             onClearHistory = { viewModel.clearPlayedHistory() },
             onDismiss = { showSongHistoryDialog = false }
+        )
+    }
+
+    if (showSleepScheduleDialog) {
+        AlertDialog(
+            onDismissRequest = { showSleepScheduleDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            shape = themeShape(24.dp),
+            icon = { Icon(Icons.Filled.Timer, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text("Sleep Timer Fade & Schedule", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Smooth Fade-Out Duration", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf(0, 30, 45, 60).forEach { sec ->
+                            FilterChip(
+                                selected = sleepFadeSec == sec,
+                                onClick = { viewModel.setSleepTimerFadeSeconds(sec) },
+                                label = { Text(if (sec == 0) "Off" else "${sec}s") },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Finish playing current song", fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = sleepStopAfterSong,
+                            onCheckedChange = { viewModel.setSleepTimerStopAfterSong(it) }
+                        )
+                    }
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Scheduled Nightly Timer", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = sleepScheduleEnabled,
+                            onCheckedChange = { viewModel.setSleepTimerScheduleEnabled(it) }
+                        )
+                    }
+                    if (sleepScheduleEnabled) {
+                        Text("Schedule Cadence", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf("daily" to "Daily", "weekdays" to "Weekdays", "weekends" to "Weekends").forEach { (key, label) ->
+                                FilterChip(
+                                    selected = sleepScheduleMode.equals(key, ignoreCase = true),
+                                    onClick = { viewModel.setSleepTimerScheduleMode(key) },
+                                    label = { Text(label, fontSize = 11.sp, maxLines = 1) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        Text("Start Time", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf("22:30", "23:00", "23:30", "00:00").forEach { timeStr ->
+                                FilterChip(
+                                    selected = sleepScheduleTime == timeStr,
+                                    onClick = { viewModel.setSleepTimerScheduleTime(timeStr) },
+                                    label = { Text(timeStr, fontSize = 11.sp, maxLines = 1) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        Text("Auto-Pause After", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf(15, 30, 45, 60).forEach { mins ->
+                                FilterChip(
+                                    selected = sleepScheduleMinutes == mins,
+                                    onClick = { viewModel.setSleepTimerScheduleMinutes(mins) },
+                                    label = { Text("${mins}m", fontSize = 11.sp) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSleepScheduleDialog = false }) {
+                    Text("Done", fontWeight = FontWeight.Bold)
+                }
+            }
         )
     }
 
@@ -1385,12 +1489,13 @@ fun SettingsScreen(
                     title = "Dark Mode",
                     subtitle = when {
                         ThemeState.isCrimsonTheme -> "Light Mode locked (Crimson UI is Light Mode only)"
+                        ThemeState.isLiquidGlassTheme -> "Dark translucent glass locked (Liquid Glass UI)"
                         ThemeState.isDarkMode -> "Dark theme active"
                         else -> "Light theme active"
                     },
                     checked = ThemeState.effectiveDarkMode,
                     onCheckedChange = { enabled ->
-                        if (!ThemeState.isCrimsonTheme) {
+                        if (!ThemeState.isCrimsonTheme && !ThemeState.isLiquidGlassTheme) {
                             ThemeState.setDark(enabled)
                         }
                     }
@@ -1435,6 +1540,67 @@ fun SettingsScreen(
                     subtitle = "Automatically play similar songs when the queue ends",
                     checked = isAutoplayEnabled,
                     onCheckedChange = { viewModel.setAutoplayEnabled(it) }
+                )
+                MyPlayerSettingsDivider()
+                MyPlayerSettingsToggleRow(
+                    icon = Icons.Filled.VolumeOff,
+                    title = "Zero-Volume Auto-Pause & Resume",
+                    subtitle = "Auto-pause when volume reaches 0% and resume cleanly when turned back up",
+                    checked = zeroVolumeAutoPause,
+                    onCheckedChange = { viewModel.setZeroVolumeAutoPause(it) }
+                )
+                MyPlayerSettingsDivider()
+                MyPlayerSettingsToggleRow(
+                    icon = Icons.Filled.BluetoothAudio,
+                    title = "Resume on Bluetooth Connect",
+                    subtitle = "Automatically resume paused playback when BT headphones or speakers connect",
+                    checked = resumeOnBtConnect,
+                    onCheckedChange = { viewModel.setResumeOnBluetoothConnect(it) }
+                )
+                MyPlayerSettingsDivider()
+                MyPlayerSettingsNavigationRow(
+                    icon = Icons.Filled.Timer,
+                    title = "Sleep Timer Fade & Schedule",
+                    subtitle = if (sleepScheduleEnabled) {
+                        "Scheduled $sleepScheduleMode @ $sleepScheduleTime (${sleepScheduleMinutes}m • ${sleepFadeSec}s fade)"
+                    } else {
+                        "Smooth ${sleepFadeSec}s fade-out • Finish current track & daily schedule"
+                    },
+                    onClick = { showSleepScheduleDialog = true }
+                )
+            }
+        }
+
+        // Section: Desktop Floating Widget & System Tray
+        item { MyPlayerSectionHeader(title = "Desktop Floating Widget & Tray") }
+        item {
+            MyPlayerSettingsCard {
+                val curWidgetStyle = DesktopFloatingWidgetStyle.fromKey(floatingWidgetStyle)
+                MyPlayerSettingsNavigationRow(
+                    icon = Icons.Filled.Widgets,
+                    title = "Floating Mini-Player Style",
+                    subtitle = "Active: ${curWidgetStyle.label} • Click to switch Pill 4×1 / Square 2×2 / Wide 4×2",
+                    onClick = {
+                        val all = DesktopFloatingWidgetStyle.entries
+                        val next = all[(all.indexOf(curWidgetStyle) + 1) % all.size]
+                        viewModel.setFloatingWidgetStyle(next.key)
+                    }
+                )
+                MyPlayerSettingsDivider()
+                MyPlayerSettingsToggleRow(
+                    icon = Icons.Filled.PushPin,
+                    title = "Pin Floating Widget Always Visible",
+                    subtitle = "Keep the adaptive art floating widget on top even while the main window is open",
+                    checked = floatingWidgetPinned,
+                    onCheckedChange = { viewModel.setFloatingWidgetPinned(it) }
+                )
+                MyPlayerSettingsDivider()
+                MyPlayerSettingsToggleRow(
+                    icon = Icons.Filled.VerticalAlignBottom,
+                    title = "Minimize to System Tray on Close",
+                    subtitle = "Keep playback alive in the Windows tray & show the floating widget when closing",
+                    checked = minimizeToTray,
+                    onCheckedChange = { viewModel.setMinimizeToTray(it) }
                 )
             }
         }

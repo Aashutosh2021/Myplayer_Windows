@@ -62,6 +62,7 @@ import com.example.myplayer.data.local.entity.PlaylistEntity
 import com.example.myplayer.data.local.entity.sourceDisplayLabel
 import com.example.myplayer.data.local.entity.sourceSortPriority
 import com.example.myplayer.playback.AudioQualityInfo
+import com.example.myplayer.playback.BluetoothCodecTelemetry
 import com.example.myplayer.playback.PlaybackSourceContext
 import com.example.myplayer.ui.common.AlbumArtImage
 import com.example.myplayer.ui.myplayer.*
@@ -93,6 +94,12 @@ fun NowPlayingScreen(
     onSeek: (Long) -> Unit,
     onBackClick: () -> Unit,
     sleepTimerRemaining: Long = -1L,
+    sleepTimerPauseWhenSongEnd: Boolean = false,
+    sleepTimerFadeSeconds: Int = 45,
+    sleepTimerStopAfterSong: Boolean = false,
+    onSleepTimerFadeSecondsChange: (Int) -> Unit = {},
+    onSleepTimerStopAfterSongChange: (Boolean) -> Unit = {},
+    onStartEndOfTrackSleepTimer: () -> Unit = {},
     isFavorite: Boolean = false,
     onToggleFavorite: () -> Unit = {},
     onStartSleepTimer: (Int) -> Unit = {},
@@ -110,6 +117,7 @@ fun NowPlayingScreen(
     onRemoveDownloadClick: () -> Unit = {},
     onExportAudioFileClick: (String) -> Unit = {},
     audioQuality: AudioQualityInfo = AudioQualityInfo(),
+    btCodecTelemetry: BluetoothCodecTelemetry = BluetoothCodecTelemetry(),
     automixTelemetry: com.example.myplayer.playback.automix.AutoMixTelemetry = com.example.myplayer.playback.automix.AutoMixTelemetry(),
     lyricsViewModel: LyricsViewModel = hiltViewModel(),
     queue: List<com.example.myplayer.data.local.entity.SongEntity>? = null,
@@ -251,6 +259,12 @@ fun NowPlayingScreen(
     if (showSleepTimer) {
         SleepTimerDialog(
             currentRemaining = sleepTimerRemaining,
+            pauseWhenSongEnd = sleepTimerPauseWhenSongEnd,
+            fadeOutSeconds = sleepTimerFadeSeconds,
+            stopAfterSong = sleepTimerStopAfterSong,
+            onFadeOutSecondsChange = onSleepTimerFadeSecondsChange,
+            onStopAfterSongChange = onSleepTimerStopAfterSongChange,
+            onStartEndOfTrack = { onStartEndOfTrackSleepTimer(); showSleepTimer = false },
             onDismiss = { showSleepTimer = false },
             onStart = { minutes -> onStartSleepTimer(minutes); showSleepTimer = false },
             onCancel = { onCancelSleepTimer(); showSleepTimer = false }
@@ -1362,10 +1376,16 @@ fun NowPlayingScreen(
                                                 onOpenAutoMix = { showAutoMixPopup = true },
                                                 onOpenQualityDetails = { showQualityDetails = true },
                                             ) {
-                                                MyPlayerFormatBadge(
-                                                    formatText = audioQuality.format.ifBlank { "AAC" },
-                                                    sampleRateHz = audioQuality.sampleRateHz
-                                                )
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    MyPlayerFormatBadge(
+                                                        formatText = audioQuality.format.ifBlank { "AAC" },
+                                                        sampleRateHz = audioQuality.sampleRateHz
+                                                    )
+                                                    MyPlayerBluetoothCodecBadge(btCodecTelemetry)
+                                                }
                                             }
                                         }
                                     }
@@ -1711,33 +1731,49 @@ fun AddToPlaylistDialog(
 @Composable
 fun SleepTimerDialog(
     currentRemaining: Long,
+    pauseWhenSongEnd: Boolean = false,
+    fadeOutSeconds: Int = 45,
+    stopAfterSong: Boolean = false,
+    onFadeOutSecondsChange: (Int) -> Unit = {},
+    onStopAfterSongChange: (Boolean) -> Unit = {},
+    onStartEndOfTrack: () -> Unit = {},
     onDismiss: () -> Unit,
     onStart: (Int) -> Unit,
     onCancel: () -> Unit
 ) {
     val options = listOf(5, 10, 15, 30, 45, 60)
-    val isActive = currentRemaining > 0
+    val fadeOptions = listOf(0, 30, 45, 60)
+    val isActive = currentRemaining > 0 || pauseWhenSongEnd
     val isDark = ThemeState.isDarkMode
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = if (isDark) Color(0xFF1E222B) else Color.White,
-        titleContentColor = if (isDark) Color.White else Color(0xFF141821),
-        textContentColor = if (isDark) Color(0xFFD0D4DC) else Color(0xFF5A6577),
+        containerColor = when {
+            ThemeState.isLiquidGlassTheme -> Color(0xD80A140E)
+            isDark -> Color(0xFF1E222B)
+            else -> Color.White
+        },
+        titleContentColor = if (isDark || ThemeState.isLiquidGlassTheme) Color.White else Color(0xFF141821),
+        textContentColor = if (isDark || ThemeState.isLiquidGlassTheme) Color(0xFFD0D4DC) else Color(0xFF5A6577),
         icon = { Icon(Icons.Filled.Timer, null, tint = Color(0xFF4C8DFF)) },
         title = { Text(if (isActive) "Sleep Timer Active" else "Set Sleep Timer") },
         text = {
-            Column {
-                if (isActive) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (pauseWhenSongEnd && currentRemaining <= 0) {
                     Text(
-                        text = "Pausing in ${currentRemaining / 60}m ${currentRemaining % 60}s",
+                        text = "Pausing smoothly when the current song ends",
                         color = Color(0xFF4C8DFF),
                         fontWeight = FontWeight.Bold
                     )
-                    Spacer(Modifier.height(12.dp))
+                } else if (currentRemaining > 0) {
+                    val suffix = if (stopAfterSong) " + end of track" else ""
+                    Text(
+                        text = "Pausing in ${currentRemaining / 60}m ${currentRemaining % 60}s$suffix",
+                        color = Color(0xFF4C8DFF),
+                        fontWeight = FontWeight.Bold
+                    )
                 }
-                Text("Music will pause automatically after the selected time.")
-                Spacer(Modifier.height(16.dp))
+                Text("Select duration or finish cleanly after the current track.")
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     options.chunked(3).forEach { row ->
                         Row(
@@ -1756,6 +1792,44 @@ fun SleepTimerDialog(
                                 }
                             }
                         }
+                    }
+                    OutlinedButton(
+                        onClick = onStartEndOfTrack,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = themeShape(12.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF4C8DFF)),
+                        border = BorderStroke(1.dp, if (isDark) Color(0xFF2C313C) else Color(0xFFD0D7E2))
+                    ) {
+                        Text("Stop After Current Song", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "Finish playing current song",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = stopAfterSong,
+                        onCheckedChange = onStopAfterSongChange
+                    )
+                }
+                Text("Smooth fade-out", style = MaterialTheme.typography.labelMedium)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    fadeOptions.forEach { sec ->
+                        FilterChip(
+                            selected = fadeOutSeconds == sec,
+                            onClick = { onFadeOutSecondsChange(sec) },
+                            label = { Text(if (sec == 0) "Off" else "${sec}s") },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }

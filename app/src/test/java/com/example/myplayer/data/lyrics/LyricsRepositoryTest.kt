@@ -12,12 +12,14 @@ class LyricsRepositoryTest {
 
     private lateinit var fakeDao: FakeCachedLyricsDao
     private lateinit var repository: LyricsRepository
+    private lateinit var mockContext: FakeContext
 
     @Before
     fun setup() {
         fakeDao = FakeCachedLyricsDao()
+        mockContext = FakeContext(java.io.File(System.getProperty("java.io.tmpdir"), "lyrics_test"))
         repository = LyricsRepository(
-            context = android.content.Context.DEFAULT,
+            context = mockContext,
             okHttpClient = OkHttpClient(),
             cachedLyricsDao = fakeDao
         )
@@ -242,6 +244,32 @@ class LyricsRepositoryTest {
         assertNull(fakeDao.getLyricsForSong("to_delete"))
     }
 
+    @Test
+    fun deleteLyrics_withOnlinePrefix_purgesBothPrefixedAndCleanIds() = runBlocking {
+        fakeDao.insertLyrics(
+            CachedLyricsEntity(
+                songId = "online://abcDEF12345",
+                plainLyrics = "Lyrics",
+                syncedLyrics = null,
+                trackName = "Song",
+                artistName = "Artist"
+            )
+        )
+        fakeDao.insertLyrics(
+            CachedLyricsEntity(
+                songId = "abcDEF12345",
+                plainLyrics = "Lyrics",
+                syncedLyrics = null,
+                trackName = "Song",
+                artistName = "Artist"
+            )
+        )
+
+        repository.deleteLyrics("online://abcDEF12345", "Song", "Artist")
+        assertNull(fakeDao.getLyricsForSong("online://abcDEF12345"))
+        assertNull(fakeDao.getLyricsForSong("abcDEF12345"))
+    }
+
     // ==========================================
     // Test Double for Room DAO
     // ==========================================
@@ -253,12 +281,32 @@ class LyricsRepositoryTest {
             return cache[songId]
         }
 
+        override suspend fun getLyricsForSongOrMetadata(
+            songId: String,
+            trackName: String,
+            artistName: String
+        ): CachedLyricsEntity? {
+            return cache[songId] ?: cache.values.firstOrNull {
+                artistName.isNotBlank() &&
+                    it.trackName.trim().equals(trackName.trim(), ignoreCase = true) &&
+                    it.artistName.trim().equals(artistName.trim(), ignoreCase = true)
+            }
+        }
+
         override suspend fun insertLyrics(lyrics: CachedLyricsEntity) {
             cache[lyrics.songId] = lyrics
         }
 
         override suspend fun deleteLyricsForSong(songId: String) {
             cache.remove(songId)
+        }
+
+        override suspend fun deleteLyricsByMetadata(trackName: String, artistName: String) {
+            if (artistName.isBlank()) return
+            cache.entries.removeIf { (_, v) ->
+                v.trackName.trim().equals(trackName.trim(), ignoreCase = true) &&
+                    v.artistName.trim().equals(artistName.trim(), ignoreCase = true)
+            }
         }
 
         override fun getAllCachedLyricsSync(): List<CachedLyricsEntity> {
@@ -268,5 +316,12 @@ class LyricsRepositoryTest {
         override fun insertCachedLyrics(lyrics: List<CachedLyricsEntity>) {
             lyrics.forEach { cache[it.songId] = it }
         }
+    }
+
+    private class FakeContext(private val baseDir: java.io.File) : android.content.ContextWrapper(null) {
+        override val filesDir: java.io.File get() = baseDir
+        override val cacheDir: java.io.File get() = baseDir
+        override val applicationContext: android.content.Context get() = this
+        override fun getExternalFilesDir(type: String?): java.io.File = baseDir
     }
 }

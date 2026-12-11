@@ -213,32 +213,34 @@ class WindowsParityDspTest {
             .putBoolean("fx_eight_d_on", true)
             .commit()
 
-        MyPlayerAudioFxDspBridge.attach(fx = fx, context = ctx)
-        MyPlayerAudioFxDspBridge.loadFineTune(ctx)
-        assertEquals(SpatialOrbitMode.MODE_8D, MyPlayerAudioFxDspBridge.orbitMode)
-        assertTrue(MyPlayerAudioFxDspBridge.eightDEnabled)
+        try {
+            MyPlayerAudioFxDspBridge.attach(fx = fx, context = ctx)
+            MyPlayerAudioFxDspBridge.loadFineTune(ctx)
+            assertEquals(SpatialOrbitMode.MODE_8D, MyPlayerAudioFxDspBridge.orbitMode)
+            assertTrue(MyPlayerAudioFxDspBridge.eightDEnabled)
 
-        MyPlayerAudioFxDspBridge.crossmixStyle = MyPlayerCrossmixStyle.FilterSweep
-        MyPlayerAudioFxDspBridge.saveFineTune(ctx)
-        assertEquals(MyPlayerCrossmixStyle.FilterSweep, MyPlayerAudioFxDspBridge.crossmixStyle)
+            MyPlayerAudioFxDspBridge.crossmixStyle = MyPlayerCrossmixStyle.FilterSweep
+            MyPlayerAudioFxDspBridge.saveFineTune(ctx)
+            assertEquals(MyPlayerCrossmixStyle.FilterSweep, MyPlayerAudioFxDspBridge.crossmixStyle)
 
-        val state = MyPlayerUiStateHolder(ctx)
-        MyPlayerAudioFxDspBridge.eightDEnabled = true
-        MyPlayerAudioFxDspBridge.orbitMode = SpatialOrbitMode.MODE_16D
-        MyPlayerAudioFxDspBridge.saveFxPreset(ctx, "TestPreset")
-        val savedId = MyPlayerAudioFxDspBridge.pickedFxPresetId.value!!
-        MyPlayerAudioFxDspBridge.orbitMode = SpatialOrbitMode.OFF
-        MyPlayerAudioFxDspBridge.eightDEnabled = false
-        MyPlayerAudioFxDspBridge.applyFxPreset(ctx, savedId, state)
-        assertTrue(MyPlayerAudioFxDspBridge.eightDEnabled)
-        assertEquals(SpatialOrbitMode.MODE_8D, MyPlayerAudioFxDspBridge.orbitMode)
-
-        // Reset clean state so global singleton doesn't affect other tests
-        MyPlayerAudioFxDspBridge.eightDEnabled = false
-        MyPlayerAudioFxDspBridge.orbitMode = SpatialOrbitMode.OFF
-        MyPlayerAudioFxDspBridge.crossmixStyle = MyPlayerCrossmixStyle.SilkBlend
-        MyPlayerAudioFxDspBridge.pushFx()
-        prefs.edit().clear().commit()
+            val state = MyPlayerUiStateHolder(ctx)
+            MyPlayerAudioFxDspBridge.eightDEnabled = true
+            MyPlayerAudioFxDspBridge.orbitMode = SpatialOrbitMode.MODE_16D
+            MyPlayerAudioFxDspBridge.saveFxPreset(ctx, "TestPreset")
+            val savedId = MyPlayerAudioFxDspBridge.pickedFxPresetId.value!!
+            MyPlayerAudioFxDspBridge.orbitMode = SpatialOrbitMode.OFF
+            MyPlayerAudioFxDspBridge.eightDEnabled = false
+            MyPlayerAudioFxDspBridge.applyFxPreset(ctx, savedId, state)
+            assertTrue(MyPlayerAudioFxDspBridge.eightDEnabled)
+            assertEquals(SpatialOrbitMode.MODE_16D, MyPlayerAudioFxDspBridge.orbitMode)
+        } finally {
+            // Reset clean state so global singleton doesn't affect other tests
+            MyPlayerAudioFxDspBridge.eightDEnabled = false
+            MyPlayerAudioFxDspBridge.orbitMode = SpatialOrbitMode.OFF
+            MyPlayerAudioFxDspBridge.crossmixStyle = MyPlayerCrossmixStyle.SilkBlend
+            MyPlayerAudioFxDspBridge.pushFx()
+            prefs.edit().clear().commit()
+        }
     }
 
     @Test
@@ -323,9 +325,11 @@ class WindowsParityDspTest {
 
         val sideWithImager = runMode16d(imagerEnabled = true, midWidth = 1f)
         val sideWithoutImager = runMode16d(imagerEnabled = false, midWidth = 1f)
+        val sideWideMid = runMode16d(imagerEnabled = true, midWidth = 1.8f)
         val sideMonoMid = runMode16d(imagerEnabled = true, midWidth = 0f)
-        // With imagerEnabled=false, (midL - midR) * 0.35f yields 0.70x stereo width; imagerEnabled=true preserves 1.0x (~1.42x of 0.70x)
-        assertTrue("Expected imagerEnabled=true ($sideWithImager) to preserve 1.0x stereo width over 0.70x ($sideWithoutImager)", sideWithImager > (sideWithoutImager * 1.35).toInt())
+        // Neutral 1.0x width when imagerEnabled=false matches imagerEnabled=true with midWidth=1.0f; widening boosts side and 0f collapses to mono
+        assertEquals("Expected imagerEnabled=false ($sideWithoutImager) and midWidth=1.0f ($sideWithImager) to preserve 1.0x stereo width", sideWithoutImager, sideWithImager)
+        assertTrue("Expected midWidth=1.8f ($sideWideMid) to widen stereo side over 1.0x ($sideWithImager)", sideWideMid > (sideWithImager * 1.4).toInt())
         assertTrue("Expected midWidth=0 ($sideMonoMid) to collapse mid-band side energy vs ($sideWithImager)", sideMonoMid < sideWithImager / 4)
     }
 

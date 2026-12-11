@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.myplayer.data.local.entity.SongEntity
+import com.example.myplayer.playback.AudioQualityInfo
+import com.example.myplayer.playback.BluetoothCodecTelemetry
 import com.example.myplayer.ui.theme.CharcoalPrimary
 import com.example.myplayer.ui.theme.*
 import com.example.myplayer.ui.theme.PureWhite
@@ -48,6 +50,7 @@ import com.example.myplayer.ui.theme.SlateSecondary
 import com.example.myplayer.ui.theme.SilverMuted
 import com.example.myplayer.ui.myplayer.MyPlayerAnimatedCanvasOverlay
 import com.example.myplayer.ui.myplayer.MyPlayerAtmosphereBlurBox
+import com.example.myplayer.ui.myplayer.MyPlayerBluetoothCodecBadge
 import com.example.myplayer.ui.myplayer.MyPlayerFormatBadge
 import com.example.myplayer.ui.myplayer.rememberMyPlayerUiStateHolder
 import kotlin.math.abs
@@ -94,6 +97,8 @@ fun NowPlayingVisual(
     onBack: () -> Unit = {},
     onOptions: () -> Unit = {},
     onOpenQueue: () -> Unit = {},
+    audioQuality: AudioQualityInfo = AudioQualityInfo(),
+    btCodecTelemetry: BluetoothCodecTelemetry = BluetoothCodecTelemetry(),
     modifier: Modifier = Modifier,
     lyricsContent: @Composable () -> Unit = {}
 ) {
@@ -369,7 +374,16 @@ fun NowPlayingVisual(
                 )
                 if (myplayerState.audioFormatBadge) {
                     Spacer(Modifier.height(6.dp))
-                    MyPlayerFormatBadge(formatText = "HI-RES", sampleRateHz = 48000)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        MyPlayerFormatBadge(
+                            formatText = audioQuality.format.ifBlank { "AAC" },
+                            sampleRateHz = audioQuality.sampleRateHz
+                        )
+                        MyPlayerBluetoothCodecBadge(btCodecTelemetry)
+                    }
                 }
             }
 

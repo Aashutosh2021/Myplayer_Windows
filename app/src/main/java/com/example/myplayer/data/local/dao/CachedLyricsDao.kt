@@ -10,17 +10,16 @@ interface CachedLyricsDao {
 
     /**
      * Matches cached lyrics by exact songId OR by case-insensitive Track Name + Artist Name
-     * so offline/downloaded songs always find their cached lyrics even if songId format differs.
+     * so offline/downloaded songs always find their cached lyrics even if songId format differs!
      */
     @Query("""
         SELECT * FROM cached_lyrics 
         WHERE songId = :songId 
-           OR (LOWER(TRIM(trackName)) = LOWER(TRIM(:trackName)) AND LOWER(TRIM(artistName)) = LOWER(TRIM(:artistName)))
+           OR (:artistName != '' AND LOWER(TRIM(trackName)) = LOWER(TRIM(:trackName)) AND LOWER(TRIM(artistName)) = LOWER(TRIM(:artistName)))
         ORDER BY 
             CASE 
                 WHEN songId = :songId THEN 0 
-                WHEN LOWER(TRIM(artistName)) = LOWER(TRIM(:artistName)) THEN 1 
-                ELSE 2 
+                ELSE 1 
             END
         LIMIT 1
     """)
@@ -28,13 +27,16 @@ interface CachedLyricsDao {
         songId: String,
         trackName: String,
         artistName: String
-    ): CachedLyricsEntity? = getLyricsForSong(songId)
+    ): CachedLyricsEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLyrics(lyrics: CachedLyricsEntity)
 
     @Query("DELETE FROM cached_lyrics WHERE songId = :songId")
     suspend fun deleteLyricsForSong(songId: String)
+
+    @Query("DELETE FROM cached_lyrics WHERE :artistName != '' AND LOWER(TRIM(trackName)) = LOWER(TRIM(:trackName)) AND LOWER(TRIM(artistName)) = LOWER(TRIM(:artistName))")
+    suspend fun deleteLyricsByMetadata(trackName: String, artistName: String)
 
     @Query("SELECT * FROM cached_lyrics")
     fun getAllCachedLyricsSync(): List<CachedLyricsEntity>

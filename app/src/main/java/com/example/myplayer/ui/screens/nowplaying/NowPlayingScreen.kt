@@ -1,5 +1,7 @@
 package com.example.myplayer.ui.screens.nowplaying
 
+import com.example.myplayer.ui.theme.*
+
 import android.content.Context
 import android.os.PowerManager
 import androidx.compose.animation.*
@@ -171,23 +173,60 @@ fun NowPlayingScreen(
         }
     }
 
-    // ── Unified Day Mode / Dark Mode Palette across BOTH split-screen panes ──
-    val isDark = ThemeState.isDarkMode
-    val paneBgColors = if (isDark) {
-        if (myplayerState.amoledBlack) listOf(Color(0xFF05070A), Color.Black, Color.Black)
-        else listOf(Color(0xFF181C26), Color(0xFF11141C), Color(0xFF0A0C10))
-    } else {
-        listOf(Color(0xFFF7F9FC), Color(0xFFEEF2F7), Color(0xFFE5EAF1))
+    // ── Unified Day Mode / Dark Mode / Crimson Neo-Brutalist Palette across BOTH split-screen panes ──
+    val isCrimson = ThemeState.isCrimsonTheme
+    val isDark = ThemeState.isDarkMode && !isCrimson
+    val paneBgColors = when {
+        isCrimson -> listOf(CrimsonDayBg, CrimsonDayBg, CrimsonDayBg)
+        isDark -> if (myplayerState.amoledBlack) listOf(Color(0xFF05070A), Color.Black, Color.Black)
+            else listOf(Color(0xFF181C26), Color(0xFF11141C), Color(0xFF0A0C10))
+        else -> listOf(Color(0xFFF7F9FC), Color(0xFFEEF2F7), Color(0xFFE5EAF1))
     }
-    val textPrimary = if (isDark) Color.White else Color(0xFF141821)
-    val textSecondary = if (isDark) Color(0xFF8E95A1) else Color(0xFF5A6577)
-    val textMuted = if (isDark) Color(0xFFDCE0E8) else Color(0xFF2B3445)
-    val surfaceCard = if (isDark) Color(0xFF1E222B) else Color(0xFFFFFFFF)
-    val surfaceBorder = if (isDark) Color(0xFF2C3240) else Color(0xFFD5DCE6)
-    val dividerColor = if (isDark) Color(0xFF1C2029) else Color(0xFFD8E0EB)
-    val thumbBg = if (isDark) Color(0xFF252932) else Color(0xFFE4E9F0)
-    val accentBlue = if (isDark) Color(0xFF4C8DFF) else Color(0xFF2563EB)
-    val activeRowBg = if (isDark) Color(0x1F4C8DFF) else Color(0x1A2563EB)
+    val textPrimary = when {
+        isCrimson -> CrimsonDayInk
+        isDark -> Color.White
+        else -> Color(0xFF141821)
+    }
+    val textSecondary = when {
+        isCrimson -> CrimsonDayMuted
+        isDark -> Color(0xFF8E95A1)
+        else -> Color(0xFF5A6577)
+    }
+    val textMuted = when {
+        isCrimson -> CrimsonDayInk
+        isDark -> Color(0xFFDCE0E8)
+        else -> Color(0xFF2B3445)
+    }
+    val surfaceCard = when {
+        isCrimson -> CrimsonDaySurface
+        isDark -> Color(0xFF1E222B)
+        else -> Color(0xFFFFFFFF)
+    }
+    val surfaceBorder = when {
+        isCrimson -> CrimsonDayInk
+        isDark -> Color(0xFF2C3240)
+        else -> Color(0xFFD5DCE6)
+    }
+    val dividerColor = when {
+        isCrimson -> CrimsonDayInk
+        isDark -> Color(0xFF1C2029)
+        else -> Color(0xFFD8E0EB)
+    }
+    val thumbBg = when {
+        isCrimson -> CrimsonDaySurfaceHigh
+        isDark -> Color(0xFF252932)
+        else -> Color(0xFFE4E9F0)
+    }
+    val accentBlue = when {
+        isCrimson -> CrimsonHeroRed
+        isDark -> Color(0xFF4C8DFF)
+        else -> Color(0xFF2563EB)
+    }
+    val activeRowBg = when {
+        isCrimson -> CrimsonGold
+        isDark -> Color(0x1F4C8DFF)
+        else -> Color(0x1A2563EB)
+    }
 
     val onToggleMute = {
         if (playerVolume > 0f) {
@@ -428,7 +467,7 @@ fun NowPlayingScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(themeShape(14.dp))
                                     .background(if (isCurrent) Color(0xFF242429) else Color.Transparent)
                                     .clickable {
                                         effectivePlayQueueIndex(index)
@@ -465,7 +504,7 @@ fun NowPlayingScreen(
                                 }
                                 if (isCurrent) {
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = themeShape(10.dp),
                                         color = Color.White
                                     ) {
                                         Text(
@@ -478,7 +517,7 @@ fun NowPlayingScreen(
                                     }
                                 } else if (isUpNext) {
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = themeShape(10.dp),
                                         color = Color(0xFF26262A)
                                     ) {
                                         Text(
@@ -541,9 +580,10 @@ fun NowPlayingScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(18.dp))
+                            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                            .clip(themeShape(18.dp))
                             .background(surfaceCard)
-                            .border(1.dp, surfaceBorder, RoundedCornerShape(18.dp))
+                            .border(if (ThemeState.isCrimsonTheme) 2.dp else 1.dp, surfaceBorder, themeShape(18.dp))
                             .padding(horizontal = 4.dp, vertical = 2.dp)
                     ) {
                         IconButton(
@@ -559,7 +599,7 @@ fun NowPlayingScreen(
                         }
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(themeShape(12.dp))
                                 .clickable { onOpenCustomizeStyles() }
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -623,7 +663,7 @@ fun NowPlayingScreen(
                     Box {
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(themeShape(8.dp))
                                 .clickable { showContextDropdown = true }
                                 .padding(vertical = 4.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -716,7 +756,7 @@ fun NowPlayingScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(themeShape(12.dp))
                                     .clickable { onSideTrackClick(item) }
                                     .background(if (item.isPlaying) activeRowBg else Color.Transparent)
                                     .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -726,7 +766,7 @@ fun NowPlayingScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(42.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(themeShape(10.dp))
                                         .background(thumbBg),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -778,9 +818,9 @@ fun NowPlayingScreen(
                                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Box(modifier = Modifier.size(2.5.dp, 8.dp).background(accentBlue, RoundedCornerShape(1.dp)))
-                                        Box(modifier = Modifier.size(2.5.dp, 12.dp).background(accentBlue, RoundedCornerShape(1.dp)))
-                                        Box(modifier = Modifier.size(2.5.dp, 6.dp).background(accentBlue, RoundedCornerShape(1.dp)))
+                                        Box(modifier = Modifier.size(2.5.dp, 8.dp).background(accentBlue, themeShape(1.dp)))
+                                        Box(modifier = Modifier.size(2.5.dp, 12.dp).background(accentBlue, themeShape(1.dp)))
+                                        Box(modifier = Modifier.size(2.5.dp, 6.dp).background(accentBlue, themeShape(1.dp)))
                                     }
                                 }
 
@@ -857,8 +897,8 @@ fun NowPlayingScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(10.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .border(1.dp, surfaceBorder, RoundedCornerShape(24.dp))
+                            .clip(themeShape(24.dp))
+                            .border(if (ThemeState.isCrimsonTheme) 2.dp else 1.dp, surfaceBorder, themeShape(24.dp))
                     ) {
                         MyPlayerMultiStyleNowPlayingScreen(
                             myplayerState = myplayerState,
@@ -1113,7 +1153,7 @@ fun NowPlayingScreen(
                                     onRetryLyrics = { lyricsViewModel.retryLyrics() },
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .clip(RoundedCornerShape(20.dp))
+                                        .clip(themeShape(20.dp))
                                 )
                             } else {
                                 val maxDial = minOf(maxWidth * 0.78f, maxHeight - 86.dp, 268.dp).coerceAtLeast(156.dp)
@@ -1259,8 +1299,8 @@ fun NowPlayingScreen(
                                                 .size(innerArtSize)
                                                 .rotate(if (isPlaying) artRotation else 0f)
                                                 .shadow(16.dp, CircleShape, spotColor = Color.Black)
-                                                .clip(CircleShape)
-                                                .border(2.dp, surfaceBorder, CircleShape),
+                                                .clip(themeCircleOrSquare())
+                                                .border(2.dp, surfaceBorder, themeCircleOrSquare()),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             AlbumArtImage(
@@ -1268,7 +1308,7 @@ fun NowPlayingScreen(
                                                 title = title,
                                                 artist = artist,
                                                 size = innerArtSize,
-                                                shape = CircleShape,
+                                                shape = themeCircleOrSquare(),
                                                 iconSize = (innerArtSize.value * 0.32f).dp
                                             )
                                         }
@@ -1422,7 +1462,7 @@ fun NowPlayingScreen(
                                     modifier = Modifier
                                         .size(54.dp)
                                         .shadow(10.dp, CircleShape, spotColor = myplayerState.accentOption.color)
-                                        .background(textPrimary, CircleShape)
+                                        .background(textPrimary, themeCircleOrSquare())
                                 ) {
                                     Icon(
                                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -1586,7 +1626,7 @@ fun AddToPlaylistDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(themeShape(8.dp))
                                     .clickable { onSelectPlaylist(playlist.id) }
                                     .padding(vertical = 8.dp, horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -1620,7 +1660,7 @@ fun AddToPlaylistDialog(
                     OutlinedButton(
                         onClick = { isCreatingNew = true },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = themeShape(10.dp),
                         border = BorderStroke(1.dp, if (isDark) Color(0xFF2C313C) else Color(0xFFD0D7E2)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF4C8DFF))
                     ) {
@@ -1651,7 +1691,7 @@ fun AddToPlaylistDialog(
                         },
                         enabled = newPlaylistName.isNotBlank(),
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = themeShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4C8DFF))
                     ) {
                         Text("Create & Add", fontWeight = FontWeight.SemiBold)
@@ -1708,7 +1748,7 @@ fun SleepTimerDialog(
                                 OutlinedButton(
                                     onClick = { onStart(minutes) },
                                     modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = themeShape(12.dp),
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF4C8DFF)),
                                     border = BorderStroke(1.dp, if (isDark) Color(0xFF2C313C) else Color(0xFFD0D7E2))
                                 ) {
@@ -1810,7 +1850,7 @@ fun CustomLyricsDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(220.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = themeShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Color(0xFF4C8DFF),
                         unfocusedBorderColor = if (isDark) Color(0xFF2C313C) else Color(0xFFD0D7E2),
@@ -1867,7 +1907,7 @@ fun CustomLyricsDialog(
                     disabledContainerColor = Color(0xFF2A2E38),
                     disabledContentColor = Color(0xFF656C7A)
                 ),
-                shape = RoundedCornerShape(10.dp)
+                shape = themeShape(10.dp)
             ) {
                 Text("Save Lyrics", fontWeight = FontWeight.Bold)
             }

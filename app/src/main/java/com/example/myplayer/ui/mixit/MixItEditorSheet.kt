@@ -1,4 +1,6 @@
 package com.example.myplayer.ui.mixit
+
+import com.example.myplayer.ui.theme.*
 import com.example.myplayer.ui.theme.themeShape
 import com.example.myplayer.ui.theme.ThemeState
 import com.example.myplayer.ui.theme.CrimsonDayInk
@@ -135,7 +137,7 @@ fun MixItTransitionConnectorRow(
                 Box(
                     Modifier
                         .size(if (isCustom) 7.dp else 5.dp)
-                        .clip(CircleShape)
+                        .clip(themeCircleOrSquare())
                         .background(if (isCustom) MixGold else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f))
                 )
                 Text(
@@ -182,12 +184,12 @@ fun MixItTransitionConnectorRow(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .height(28.dp)
-                .clip(CircleShape)
+                .clip(themeCircleOrSquare())
                 .background(if (isCustom) MixGold.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh)
                 .border(
                     width = 1.dp,
                     color = if (isCustom) MixGold.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant,
-                    shape = CircleShape
+                    shape = themeCircleOrSquare()
                 )
                 .clickable(onClick = onEditClick)
                 .padding(horizontal = 12.dp)

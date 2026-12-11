@@ -40,6 +40,8 @@ import com.example.myplayer.data.local.entity.sourceSortPriority
 import com.example.myplayer.ui.components.ClayIconButton
 import com.example.myplayer.ui.myplayer.*
 import com.example.myplayer.ui.theme.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.RectangleShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -414,7 +416,7 @@ fun SearchHistorySection(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = themeShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.padding(start = 2.dp)
                         ) {
@@ -657,7 +659,7 @@ fun OnlineSongCard(
                     )
                 },
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
+                modifier = Modifier.fillMaxSize().clip(themeShape(12.dp)),
                 contentScale = ContentScale.Crop
             )
             // Play loading overlay
@@ -665,7 +667,7 @@ fun OnlineSongCard(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(themeShape(12.dp))
                         .background(Color.Black.copy(alpha = 0.5f)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -703,7 +705,8 @@ fun OnlineSongCard(
                 }
                 if (isLinkMatch) {
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
+                        border = if (ThemeState.isCrimsonTheme) BorderStroke(2.dp, CrimsonDayInk) else null,
+                        shape = themeShape(4.dp),
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
                         modifier = Modifier.padding(start = 6.dp)
                     ) {

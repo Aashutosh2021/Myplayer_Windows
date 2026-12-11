@@ -175,7 +175,7 @@ fun PlaylistDetailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (ThemeState.isCrimsonTheme) CrimsonDayBg else MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -897,7 +897,7 @@ fun AddSongsSheet(
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp, vertical = 8.dp),
                 singleLine = true,
-                shape = RoundedCornerShape(24.dp),
+                shape = themeShape(24.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = ClayPrimary,
                     unfocusedBorderColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1025,7 +1025,7 @@ fun AddSongsSheet(
                                     is PlayableSong.Online -> song.thumbnailUrl
                                 }
                                 if (!artUri.isNullOrBlank()) {
-                                    AsyncImage(model = artUri, contentDescription = null, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                                    AsyncImage(model = artUri, contentDescription = null, modifier = Modifier.fillMaxSize().clip(themeShape(8.dp)), contentScale = ContentScale.Crop)
                                 } else {
                                     Icon(Icons.Filled.MusicNote, null, tint = TextMuted)
                                 }
@@ -1076,7 +1076,7 @@ fun AddSongsSheet(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.background)
+                            .background(if (ThemeState.isCrimsonTheme) CrimsonDayBg else MaterialTheme.colorScheme.background)
                             .padding(horizontal = 24.dp, vertical = 16.dp)
                     ) {
                         Row(

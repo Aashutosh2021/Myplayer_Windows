@@ -204,7 +204,7 @@ fun HomeScreen(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = themeShape(12.dp)
                 ) {
                     Text("Save", fontWeight = FontWeight.Bold)
                 }
@@ -227,16 +227,27 @@ fun HomeScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (ThemeState.isCrimsonTheme) CrimsonDayBg else MaterialTheme.colorScheme.background)
             .statusBarsPadding(),
         contentPadding = PaddingValues(bottom = bottomPadding + 28.dp)
     ) {
         // ── OpenTune + MyPlayer Merged Greeting & Top Action Bar ─────────────
         item(key = "home_top_header") {
+            val isCrimsonHeader = ThemeState.isCrimsonTheme
+            val headerBandBg = if (isCrimsonHeader) crimsonPosterBlock(0).bg else Color.Transparent
+            val headerInk = if (isCrimsonHeader) contrastInkFor(headerBandBg) else MaterialTheme.colorScheme.onSurface
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .then(
+                        if (isCrimsonHeader) Modifier
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .brutalistShadow(offsetX = 5.dp, offsetY = 5.dp)
+                            .background(headerBandBg)
+                            .border(2.dp, CrimsonDayInk)
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                        else Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -258,13 +269,13 @@ fun HomeScreen(
                     Column {
                         Text(
                             text = greeting,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.primary
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (isCrimsonHeader) headerInk.copy(alpha = 0.88f) else MaterialTheme.colorScheme.primary
                         )
                         Text(
                             text = userName.ifBlank { "MyPlayer" },
                             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = if (isCrimsonHeader) headerInk else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -279,9 +290,9 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(CircleShape)
+                            .clip(themeCircleOrSquare())
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), CircleShape)
+                            .border(BorderStroke(if (ThemeState.isCrimsonTheme) 2.dp else 1.dp, if (ThemeState.isCrimsonTheme) CrimsonDayInk else MaterialTheme.colorScheme.outlineVariant), themeCircleOrSquare())
                             .clickable { ThemeState.toggle() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -296,15 +307,17 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
+                            .then(if (isCrimsonHeader) Modifier.brutalistShadow(offsetX = 3.dp, offsetY = 3.dp) else Modifier)
+                            .clip(themeCircleOrSquare())
+                            .background(if (isCrimsonHeader) CrimsonGold else MaterialTheme.colorScheme.primary)
+                            .then(if (isCrimsonHeader) Modifier.border(2.dp, CrimsonDayInk) else Modifier)
                             .clickable(onClick = onNavigateToSettings),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Settings,
                             contentDescription = "Settings",
-                            tint = MaterialTheme.colorScheme.onPrimary,
+                            tint = if (isCrimsonHeader) CrimsonDayInk else MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -322,9 +335,10 @@ fun HomeScreen(
                 ) {
                     item {
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            modifier = if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 3.dp, offsetY = 3.dp) else Modifier,
+                            shape = themeShape(18.dp),
+                            color = if (ThemeState.isCrimsonTheme) CrimsonGold else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(if (ThemeState.isCrimsonTheme) 2.dp else 1.dp, if (ThemeState.isCrimsonTheme) CrimsonDayInk else MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -374,30 +388,41 @@ fun HomeScreen(
                             containerColor = MaterialTheme.colorScheme.surface,
                             labelColor = MaterialTheme.colorScheme.onSurface
                         ),
-                        border = BorderStroke(1.dp, CardBorderOlive),
-                        shape = RoundedCornerShape(24.dp)
+                        border = BorderStroke(if (ThemeState.isCrimsonTheme) 2.dp else 1.dp, if (ThemeState.isCrimsonTheme) CrimsonDayInk else CardBorderOlive),
+                        shape = themeShape(24.dp)
                     )
                 }
 
                 items(categories) { category ->
                     val isSelected = category == selectedCategory
+                    val isCrimsonPill = ThemeState.isCrimsonTheme
                     val pillBg by animateColorAsState(
-                        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                        targetValue = if (isCrimsonPill) {
+                            if (isSelected) CrimsonHeroRed else CrimsonDaySurface
+                        } else {
+                            if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
+                        },
                         label = "pillBg_$category"
                     )
                     val textTint by animateColorAsState(
-                        targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        targetValue = if (isCrimsonPill) {
+                            contrastInkFor(pillBg)
+                        } else {
+                            if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         label = "textTint_$category"
                     )
 
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(24.dp))
+                            .then(if (isCrimsonPill) Modifier.brutalistShadow(offsetX = 3.dp, offsetY = 3.dp) else Modifier)
+                            .clip(themeShape(24.dp))
                             .background(pillBg)
                             .then(
-                                if (!isSelected) Modifier.border(
+                                if (isCrimsonPill) Modifier.border(BorderStroke(2.dp, CrimsonDayInk), themeShape(24.dp))
+                                else if (!isSelected) Modifier.border(
                                     BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    RoundedCornerShape(24.dp)
+                                    themeShape(24.dp)
                                 ) else Modifier
                             )
                             .clickable { viewModel.selectCategory(category) }
@@ -543,7 +568,7 @@ fun HomeScreen(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = MaterialTheme.colorScheme.onSurface
                         ),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = themeShape(20.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         modifier = Modifier.height(34.dp)
                     ) {
@@ -608,7 +633,7 @@ fun HomeScreen(
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
-                                .clip(CircleShape)
+                                .clip(themeCircleOrSquare())
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
                                 .clickable { viewModel.selectCategory("All") },
                             contentAlignment = Alignment.Center
@@ -638,7 +663,7 @@ fun HomeScreen(
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary
                             ),
-                            shape = RoundedCornerShape(20.dp),
+                            shape = themeShape(20.dp),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                             modifier = Modifier.height(34.dp)
                         ) {
@@ -709,9 +734,10 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 8.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                            .clip(themeShape(16.dp))
                             .background(MaterialTheme.colorScheme.surface)
-                            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(16.dp))
+                            .border(BorderStroke(if (ThemeState.isCrimsonTheme) 2.dp else 1.dp, if (ThemeState.isCrimsonTheme) CrimsonDayInk else MaterialTheme.colorScheme.outlineVariant), themeShape(16.dp))
                             .padding(16.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -861,16 +887,18 @@ private fun RecommendationPlaceholderCard() {
     Box(
         modifier = Modifier
             .width(156.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+            .clip(themeShape(20.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(20.dp))
+            .border(BorderStroke(if (ThemeState.isCrimsonTheme) 2.dp else 1.dp, if (ThemeState.isCrimsonTheme) CrimsonDayInk else MaterialTheme.colorScheme.outlineVariant), themeShape(20.dp))
             .padding(12.dp)
     ) {
         Column {
             Box(
                 modifier = Modifier
                     .size(132.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                    .clip(themeShape(14.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
             )
             Spacer(Modifier.height(8.dp))
@@ -878,7 +906,7 @@ private fun RecommendationPlaceholderCard() {
                 modifier = Modifier
                     .width(90.dp)
                     .height(14.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(themeShape(4.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
             )
             Spacer(Modifier.height(4.dp))
@@ -886,7 +914,7 @@ private fun RecommendationPlaceholderCard() {
                 modifier = Modifier
                     .width(60.dp)
                     .height(10.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(themeShape(4.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
             )
         }
@@ -903,14 +931,15 @@ private fun RecommendedSongCard(
     Box(
         modifier = modifier
             .width(156.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+            .clip(themeShape(20.dp))
             .background(MaterialTheme.colorScheme.surface)
             .border(
                 BorderStroke(
                     1.dp,
                     if (isPlaying) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant
                 ),
-                RoundedCornerShape(20.dp)
+                themeShape(20.dp)
             )
             .bouncyPopClick(onClick = onClick)
             .padding(12.dp)
@@ -919,7 +948,8 @@ private fun RecommendedSongCard(
             Box(
                 modifier = Modifier
                     .size(132.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                    .clip(themeShape(14.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerLow),
                 contentAlignment = Alignment.Center
             ) {
@@ -928,7 +958,7 @@ private fun RecommendedSongCard(
                     title = song.title,
                     artist = song.artist,
                     size = 132.dp,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = themeShape(14.dp),
                     iconSize = 44.dp
                 )
 
@@ -938,7 +968,7 @@ private fun RecommendedSongCard(
                             .align(Alignment.BottomEnd)
                             .padding(8.dp)
                             .size(28.dp)
-                            .clip(CircleShape)
+                            .clip(themeCircleOrSquare())
                             .background(MaterialTheme.colorScheme.primary),
                         contentAlignment = Alignment.Center
                     ) {
@@ -985,7 +1015,8 @@ private fun DarkRecommendationListItem(
             .fillMaxWidth()
             .slidePopIn(index)
             .padding(horizontal = 20.dp, vertical = 3.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+            .clip(themeShape(16.dp))
             .background(if (isPlaying) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
             .bouncyPopClick(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1051,14 +1082,15 @@ private fun PopularSongCard(
     Box(
         modifier = modifier
             .width(156.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+            .clip(themeShape(20.dp))
             .background(MaterialTheme.colorScheme.surface)
             .border(
                 BorderStroke(
                     1.dp,
                     if (isPlaying) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant
                 ),
-                RoundedCornerShape(20.dp)
+                themeShape(20.dp)
             )
             .bouncyPopClick(onClick = onClick)
             .padding(12.dp)
@@ -1067,7 +1099,8 @@ private fun PopularSongCard(
             Box(
                 modifier = Modifier
                     .size(132.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                    .clip(themeShape(14.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerLow),
                 contentAlignment = Alignment.Center
             ) {
@@ -1076,7 +1109,7 @@ private fun PopularSongCard(
                     title = song.title,
                     artist = song.artist,
                     size = 132.dp,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = themeShape(14.dp),
                     iconSize = 44.dp
                 )
 
@@ -1086,7 +1119,7 @@ private fun PopularSongCard(
                             .align(Alignment.BottomEnd)
                             .padding(8.dp)
                             .size(28.dp)
-                            .clip(CircleShape)
+                            .clip(themeCircleOrSquare())
                             .background(MaterialTheme.colorScheme.primary),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1129,9 +1162,9 @@ private fun DarkEmptyState() {
         Box(
             modifier = Modifier
                 .size(80.dp)
-                .clip(CircleShape)
+                .clip(themeCircleOrSquare())
                 .background(MaterialTheme.colorScheme.surface)
-                .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), CircleShape),
+                .border(BorderStroke(if (ThemeState.isCrimsonTheme) 2.dp else 1.dp, if (ThemeState.isCrimsonTheme) CrimsonDayInk else MaterialTheme.colorScheme.outlineVariant), themeCircleOrSquare()),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1204,9 +1237,13 @@ private fun JumpBackInCard(
         Box(
             modifier = Modifier
                 .size(144.dp)
-                .shadow(10.dp, RoundedCornerShape(16.dp), spotColor = Color(0x20171C26))
-                .clip(RoundedCornerShape(16.dp))
-                .background(SurfaceContainerHigh),
+                .then(
+                    if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 5.dp, offsetY = 5.dp)
+                    else Modifier.shadow(10.dp, themeShape(16.dp), spotColor = Color(0x20171C26))
+                )
+                .clip(themeShape(16.dp))
+                .background(if (ThemeState.isCrimsonTheme) CrimsonDaySurface else SurfaceContainerHigh)
+                .then(if (ThemeState.isCrimsonTheme) Modifier.border(2.dp, CrimsonDayInk) else Modifier),
             contentAlignment = Alignment.Center
         ) {
             AlbumArtImage(
@@ -1214,7 +1251,7 @@ private fun JumpBackInCard(
                 title = song.title,
                 artist = song.artist,
                 size = 144.dp,
-                shape = RoundedCornerShape(16.dp),
+                shape = themeShape(16.dp),
                 iconSize = 52.dp
             )
 
@@ -1222,7 +1259,7 @@ private fun JumpBackInCard(
                 modifier = Modifier
                     .size(40.dp)
                     .shadow(6.dp, CircleShape, spotColor = Color(0x33000000))
-                    .clip(CircleShape)
+                    .clip(themeCircleOrSquare())
                     .background(MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center
             ) {
@@ -1238,7 +1275,7 @@ private fun JumpBackInCard(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(8.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(themeShape(12.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f))
                     .padding(horizontal = 7.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1247,7 +1284,7 @@ private fun JumpBackInCard(
                 Box(
                     modifier = Modifier
                         .size(6.dp)
-                        .clip(CircleShape)
+                        .clip(themeCircleOrSquare())
                         .background(Color(0xFF34D399))
                 )
                 Text(
@@ -1292,8 +1329,17 @@ private fun StitchTrackRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (isPlaying) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+            .then(if (ThemeState.isCrimsonTheme && isPlaying) Modifier.brutalistShadow(offsetX = 3.dp, offsetY = 3.dp) else Modifier)
+            .clip(themeShape(14.dp))
+            .background(
+                if (ThemeState.isCrimsonTheme) {
+                    if (isPlaying) CrimsonGold else CrimsonDaySurface
+                } else {
+                    if (isPlaying) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent
+                }
+            )
+            .then(if (ThemeState.isCrimsonTheme) Modifier.border(2.dp, CrimsonDayInk) else Modifier)
             .bouncyPopClick(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1301,7 +1347,7 @@ private fun StitchTrackRow(
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(themeShape(10.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerLow),
             contentAlignment = Alignment.Center
         ) {
@@ -1310,7 +1356,7 @@ private fun StitchTrackRow(
                 title = title,
                 artist = artist,
                 size = 48.dp,
-                shape = RoundedCornerShape(10.dp),
+                shape = themeShape(10.dp),
                 iconSize = 22.dp
             )
 
@@ -1344,7 +1390,7 @@ private fun StitchTrackRow(
                     Box(
                         modifier = Modifier
                             .size(6.dp)
-                            .clip(CircleShape)
+                            .clip(themeCircleOrSquare())
                             .background(MaterialTheme.colorScheme.primary)
                     )
                 }

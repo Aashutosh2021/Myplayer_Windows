@@ -63,7 +63,7 @@ fun ClayButton(
         modifier = modifier
             .claySurface(
                 borderRadius = cornerRadius,
-                backgroundColor = ClayPrimary,
+                backgroundColor = if (ThemeState.isCrimsonTheme) CrimsonHeroRed else ClayPrimary,
                 innerLightColor = Color.White.copy(alpha = 0.5f),
                 innerDarkColor = Color.Black.copy(alpha = 0.2f),
                 interactionSource = interactionSource
@@ -79,7 +79,7 @@ fun ClayButton(
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
-            color = OnPrimary
+            color = if (ThemeState.isCrimsonTheme) contrastInkFor(CrimsonHeroRed) else OnPrimary
         )
     }
 }
@@ -142,7 +142,7 @@ fun PremiumSectionHeader(
             Text(
                 text = actionLabel,
                 style = MaterialTheme.typography.labelMedium,
-                color = ClayPrimary,
+                color = if (ThemeState.isCrimsonTheme) CrimsonHeroRed else ClayPrimary,
                 modifier = Modifier.clickable(onClick = onAction)
             )
         }
@@ -171,7 +171,7 @@ fun ClayProgressBar(
                 .fillMaxWidth(safeProgress)
                 .claySurface(
                     borderRadius = height / 2,
-                    backgroundColor = ClayPrimary,
+                    backgroundColor = if (ThemeState.isCrimsonTheme) CrimsonHeroRed else ClayPrimary,
                     innerLightColor = Color.White.copy(alpha = 0.4f),
                     innerDarkColor = Color.Black.copy(alpha = 0.2f),
                     outerOffsetY = 2.dp,

@@ -116,7 +116,7 @@ private fun QueuePreviewItem(
             AlbumArtImage(
                 uri = song.thumbnailUrl,
                 size = 40.dp,
-                shape = RoundedCornerShape(10.dp),
+                shape = themeShape(10.dp),
                 iconSize = 20.dp
             )
         }

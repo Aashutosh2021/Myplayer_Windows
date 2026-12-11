@@ -1,5 +1,7 @@
 package com.example.myplayer.ui.myplayer
 
+import com.example.myplayer.ui.theme.*
+
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -604,8 +606,8 @@ fun MyPlayerRemoteNotificationPopupDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .wrapContentHeight()
-                .shadow(24.dp, RoundedCornerShape(28.dp)),
-            shape = RoundedCornerShape(28.dp),
+                .shadow(24.dp, themeShape(28.dp)),
+            shape = themeShape(28.dp),
             color = MyPlayerBlack,
             border = BorderStroke(
                 width = 1.6.dp,
@@ -628,7 +630,7 @@ fun MyPlayerRemoteNotificationPopupDialog(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Surface(
-                    shape = RoundedCornerShape(99.dp),
+                    shape = themeShape(99.dp),
                     color = MyPlayerAccentGreen.copy(alpha = 0.18f),
                     border = BorderStroke(1.dp, MyPlayerAccentGreen.copy(alpha = 0.55f))
                 ) {
@@ -688,7 +690,7 @@ fun MyPlayerRemoteNotificationPopupDialog(
                             }
                         }
                     },
-                    shape = RoundedCornerShape(24.dp),
+                    shape = themeShape(24.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MyPlayerAccentGreen,
                         contentColor = Color.Black
@@ -735,7 +737,7 @@ fun MyPlayerRemoteNotificationsCenterScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (ThemeState.isCrimsonTheme) CrimsonDayBg else MaterialTheme.colorScheme.background)
             .padding(top = 16.dp),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -743,7 +745,7 @@ fun MyPlayerRemoteNotificationsCenterScreen(
         item {
             IconButton(
                 onClick = onBack,
-                modifier = Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                modifier = Modifier.size(42.dp).clip(themeCircleOrSquare()).background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = MaterialTheme.colorScheme.onSurface)
             }
@@ -775,9 +777,9 @@ fun MyPlayerRemoteNotificationsCenterScreen(
 
         item {
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = themeShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(if (ThemeState.isCrimsonTheme) 2.dp else 1.dp, if (ThemeState.isCrimsonTheme) CrimsonDayInk else MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -812,7 +814,7 @@ fun MyPlayerRemoteNotificationsCenterScreen(
                         onClick = {
                             MyPlayerRemoteNotificationManager.checkNowFromUi(context)
                         },
-                        shape = RoundedCornerShape(20.dp),
+                        shape = themeShape(20.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MyPlayerAccentGreen,
                             contentColor = Color.Black
@@ -839,9 +841,9 @@ fun MyPlayerRemoteNotificationsCenterScreen(
         if (history.isEmpty()) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = themeShape(22.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(if (ThemeState.isCrimsonTheme) 2.dp else 1.dp, if (ThemeState.isCrimsonTheme) CrimsonDayInk else MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -872,9 +874,9 @@ fun MyPlayerRemoteNotificationsCenterScreen(
                     SimpleDateFormat("MMM dd, hh:mm a", Locale.getDefault()).format(Date(item.createdAtMs))
                 }
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = themeShape(22.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(if (ThemeState.isCrimsonTheme) 2.dp else 1.dp, if (ThemeState.isCrimsonTheme) CrimsonDayInk else MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
@@ -888,7 +890,7 @@ fun MyPlayerRemoteNotificationsCenterScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(99.dp),
+                                shape = themeShape(99.dp),
                                 color = MyPlayerAccentGreen.copy(alpha = 0.16f)
                             ) {
                                 Text(

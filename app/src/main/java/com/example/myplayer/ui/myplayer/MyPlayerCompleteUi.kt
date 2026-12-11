@@ -1782,11 +1782,15 @@ fun MyPlayerProfileIdCard(
 
 
 
-            .shadow(16.dp, RoundedCornerShape(22.dp))
+            .shadow(16.dp, themeShape(22.dp))
 
 
 
-            .clip(RoundedCornerShape(22.dp))
+            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+
+
+
+            .clip(themeShape(22.dp))
 
 
 
@@ -1794,7 +1798,7 @@ fun MyPlayerProfileIdCard(
 
 
 
-            .border(1.dp, Color.White.copy(alpha = if (metallicLight) 0.6f else 0.12f), RoundedCornerShape(22.dp))
+            .border(1.dp, Color.White.copy(alpha = if (metallicLight) 0.6f else 0.12f), themeShape(22.dp))
 
 
 
@@ -1898,7 +1902,7 @@ fun MyPlayerProfileIdCard(
 
 
 
-                            .clip(CircleShape)
+                            .clip(themeCircleOrSquare())
 
 
 
@@ -2934,7 +2938,7 @@ fun MyPlayerOnboardingFlow(
 
 
 
-                                    .clip(CircleShape)
+                                    .clip(themeCircleOrSquare())
 
 
 
@@ -3115,7 +3119,7 @@ fun MyPlayerOnboardingFlow(
 
 
 
-                                    .clip(CircleShape)
+                                    .clip(themeCircleOrSquare())
 
 
 
@@ -3203,7 +3207,7 @@ fun MyPlayerOnboardingFlow(
 
 
 
-                                shape = RoundedCornerShape(18.dp),
+                                shape = themeShape(18.dp),
 
 
 
@@ -3495,7 +3499,7 @@ fun MyPlayerOnboardingFlow(
 
 
 
-                                .clip(CircleShape)
+                                .clip(themeCircleOrSquare())
 
 
 
@@ -3599,7 +3603,7 @@ fun MyPlayerOnboardingFlow(
 
 
 
-                            shape = RoundedCornerShape(24.dp),
+                            shape = themeShape(24.dp),
 
 
 
@@ -3735,7 +3739,7 @@ fun MyPlayerOnboardingFlow(
 
 
 
-                                            .clip(CircleShape)
+                                            .clip(themeCircleOrSquare())
 
 
 
@@ -3819,7 +3823,7 @@ fun MyPlayerOnboardingFlow(
 
 
 
-                                                shape = CircleShape
+                                                shape = themeCircleOrSquare()
 
 
 
@@ -4151,7 +4155,7 @@ fun MyPlayerOnboardingFlow(
 
 
 
-                                        .clip(CircleShape)
+                                        .clip(themeCircleOrSquare())
 
 
 
@@ -4243,7 +4247,7 @@ fun MyPlayerOnboardingFlow(
 
 
 
-                                    shape = RoundedCornerShape(24.dp),
+                                    shape = themeShape(24.dp),
 
 
 
@@ -4391,7 +4395,7 @@ fun MyPlayerOnboardingFlow(
 
 
 
-                                    shape = RoundedCornerShape(24.dp),
+                                    shape = themeShape(24.dp),
 
 
 
@@ -5063,7 +5067,7 @@ fun MyPlayerInteractiveFeatureTour(
 
 
 
-                                shape = RoundedCornerShape(22.dp),
+                                shape = themeShape(22.dp),
 
 
 
@@ -5163,7 +5167,7 @@ fun MyPlayerInteractiveFeatureTour(
 
 
 
-                            shape = RoundedCornerShape(24.dp),
+                            shape = themeShape(24.dp),
 
 
 
@@ -5435,7 +5439,7 @@ fun MyPlayerInteractiveFeatureTour(
 
 
 
-                                    shape = RoundedCornerShape(26.dp),
+                                    shape = themeShape(26.dp),
 
 
 
@@ -5563,7 +5567,7 @@ fun MyPlayerInteractiveFeatureTour(
 
 
 
-                                shape = RoundedCornerShape(26.dp),
+                                shape = themeShape(26.dp),
 
 
 
@@ -5727,7 +5731,7 @@ fun MyPlayerInteractiveFeatureTour(
 
 
 
-                                shape = RoundedCornerShape(26.dp),
+                                shape = themeShape(26.dp),
 
 
 
@@ -5827,7 +5831,7 @@ fun MyPlayerInteractiveFeatureTour(
 
 
 
-                                    shape = RoundedCornerShape(26.dp),
+                                    shape = themeShape(26.dp),
 
 
 
@@ -6060,7 +6064,7 @@ fun MyPlayerInteractiveFeatureTour(
                         }
 
                         Surface(
-                            shape = RoundedCornerShape(24.dp),
+                            shape = themeShape(24.dp),
                             color = MyPlayerSurface,
                             border = BorderStroke(1.5.dp, MyPlayerAccentPurple),
                             modifier = Modifier
@@ -6074,7 +6078,7 @@ fun MyPlayerInteractiveFeatureTour(
                                 Box(
                                     modifier = Modifier
                                         .size(46.dp)
-                                        .clip(CircleShape)
+                                        .clip(themeCircleOrSquare())
                                         .background(MyPlayerAccentPurple.copy(alpha = 0.2f)),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -6100,7 +6104,7 @@ fun MyPlayerInteractiveFeatureTour(
                                     )
                                 }
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = themeShape(12.dp),
                                     color = MyPlayerAccentPurple
                                 ) {
                                     Text(
@@ -6122,7 +6126,7 @@ fun MyPlayerInteractiveFeatureTour(
 
 
 
-                            shape = RoundedCornerShape(24.dp),
+                            shape = themeShape(24.dp),
 
 
 
@@ -6254,7 +6258,7 @@ fun MyPlayerInteractiveFeatureTour(
 
 
 
-                            shape = RoundedCornerShape(24.dp),
+                            shape = themeShape(24.dp),
 
 
 
@@ -6366,7 +6370,7 @@ fun MyPlayerInteractiveFeatureTour(
 
 
 
-                            shape = RoundedCornerShape(28.dp),
+                            shape = themeShape(28.dp),
 
 
 
@@ -6602,7 +6606,7 @@ private fun MyPlayerTourCoachmarkHeader(
 
 
 
-                                .clip(RoundedCornerShape(3.dp))
+                                .clip(themeShape(3.dp))
 
 
 
@@ -6762,7 +6766,7 @@ private fun MyPlayerTourCoachmarkHeader(
 
 
 
-                    shape = RoundedCornerShape(20.dp),
+                    shape = themeShape(20.dp),
 
 
 
@@ -6954,7 +6958,7 @@ private fun MyPlayerTourSpotlightBox(
 
 
 
-            shape = RoundedCornerShape(16.dp),
+            shape = themeShape(16.dp),
 
 
 
@@ -7038,7 +7042,7 @@ private fun MyPlayerTourSpotlightBox(
 
 
 
-                .clip(RoundedCornerShape(24.dp))
+                .clip(themeShape(24.dp))
 
 
 
@@ -7054,7 +7058,7 @@ private fun MyPlayerTourSpotlightBox(
 
 
 
-                    shape = RoundedCornerShape(24.dp)
+                    shape = themeShape(24.dp)
 
 
 
@@ -7250,7 +7254,7 @@ private fun MyPlayerTourSettingsRootPreview(
 
 
 
-                        shape = RoundedCornerShape(22.dp),
+                        shape = themeShape(22.dp),
 
 
 
@@ -7286,7 +7290,7 @@ private fun MyPlayerTourSettingsRootPreview(
 
 
 
-                                modifier = Modifier.size(44.dp).clip(CircleShape).background(MyPlayerAccentGreen.copy(alpha = 0.2f)),
+                                modifier = Modifier.size(44.dp).clip(themeCircleOrSquare()).background(MyPlayerAccentGreen.copy(alpha = 0.2f)),
 
 
 
@@ -7370,7 +7374,7 @@ private fun MyPlayerTourSettingsRootPreview(
 
 
 
-                    shape = RoundedCornerShape(22.dp),
+                    shape = themeShape(22.dp),
 
 
 
@@ -7418,7 +7422,7 @@ private fun MyPlayerTourSettingsRootPreview(
 
 
 
-                            modifier = Modifier.size(42.dp).clip(CircleShape).background(MyPlayerSurfaceHigh),
+                            modifier = Modifier.size(42.dp).clip(themeCircleOrSquare()).background(MyPlayerSurfaceHigh),
 
 
 
@@ -7686,7 +7690,7 @@ private fun MyPlayerConfettiCardScreen(
 
 
 
-                        .clip(CircleShape)
+                        .clip(themeCircleOrSquare())
 
 
 
@@ -7954,7 +7958,11 @@ fun CrossfadeWaveformGraphic(
 
 
 
-            .clip(RoundedCornerShape(16.dp))
+            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+
+
+
+            .clip(themeShape(16.dp))
 
 
 
@@ -7962,7 +7970,7 @@ fun CrossfadeWaveformGraphic(
 
 
 
-            .border(1.dp, MyPlayerCardBorder, RoundedCornerShape(16.dp))
+            .border(1.dp, MyPlayerCardBorder, themeShape(16.dp))
 
 
 
@@ -9442,7 +9450,7 @@ fun MyPlayerMultiStyleNowPlayingScreen(
                         title = title,
                         artist = artist,
                         size = 500.dp,
-                        shape = RoundedCornerShape(0.dp),
+                        shape = themeShape(0.dp),
                         iconSize = 96.dp
                     )
                     Box(
@@ -9480,7 +9488,7 @@ fun MyPlayerMultiStyleNowPlayingScreen(
                             modifier = Modifier
                                 .width(44.dp)
                                 .height(4.dp)
-                                .clip(CircleShape)
+                                .clip(themeCircleOrSquare())
                                 .background(onBg.copy(alpha = 0.45f))
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -9613,7 +9621,7 @@ fun MyPlayerMultiStyleNowPlayingScreen(
                         Spacer(Modifier.height(10.dp))
 
                         Surface(
-                            shape = RoundedCornerShape(24.dp),
+                            shape = themeShape(24.dp),
                             color = onBg.copy(alpha = 0.10f),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -9774,8 +9782,8 @@ fun MyPlayerMultiStyleNowPlayingScreen(
                                     modifier = Modifier
                                         .size(labelArtSize)
                                         .rotate(effectiveAngle)
-                                        .clip(CircleShape)
-                                        .border(3.5.dp, Color(0xFF1C1C22), CircleShape),
+                                        .clip(themeCircleOrSquare())
+                                        .border(3.5.dp, Color(0xFF1C1C22), themeCircleOrSquare()),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     AlbumArtImage(
@@ -9783,16 +9791,16 @@ fun MyPlayerMultiStyleNowPlayingScreen(
                                         title = title,
                                         artist = artist,
                                         size = labelArtSize,
-                                        shape = CircleShape,
+                                        shape = themeCircleOrSquare(),
                                         iconSize = (labelArtSize.value * 0.28f).dp
                                     )
                                     // Center Spindle Hole
                                     Box(
                                         modifier = Modifier
                                             .size(spindleSize)
-                                            .clip(CircleShape)
-                                            .background(Color(0xFF0B0B0E))
-                                            .border(1.8.dp, Color.White.copy(alpha = 0.30f), CircleShape)
+                                            .clip(themeCircleOrSquare())
+                                            .background(if (ThemeState.isCrimsonTheme) CrimsonDaySurface else Color(0xFF0B0B0E))
+                                            .border(1.8.dp, Color.White.copy(alpha = 0.30f), themeCircleOrSquare())
                                     )
                                 }
                             }
@@ -9955,7 +9963,7 @@ fun MyPlayerMultiStyleNowPlayingScreen(
 
                         // Bottom Lyrics Pill — shows live synced lyric line & opens Lyrics Sheet on tap
                         Surface(
-                            shape = RoundedCornerShape(22.dp),
+                            shape = themeShape(22.dp),
                             color = onBg.copy(alpha = 0.08f),
                             border = BorderStroke(1.dp, onBg.copy(alpha = 0.12f)),
                             modifier = Modifier
@@ -10013,7 +10021,7 @@ fun MyPlayerMultiStyleNowPlayingScreen(
                         title = title,
                         artist = artist,
                         size = 520.dp,
-                        shape = RoundedCornerShape(0.dp),
+                        shape = themeShape(0.dp),
                         iconSize = 96.dp
                     )
                     Box(
@@ -10188,7 +10196,7 @@ fun MyPlayerMultiStyleNowPlayingScreen(
                                 title = title,
                                 artist = artist,
                                 size = 48.dp,
-                                shape = RoundedCornerShape(10.dp),
+                                shape = themeShape(10.dp),
                                 iconSize = 24.dp
                             )
                             Column {
@@ -10497,7 +10505,7 @@ fun MyPlayerPlayerStylesPickerScreen(
 
 
 
-                    .clip(CircleShape)
+                    .clip(themeCircleOrSquare())
 
 
 
@@ -10593,7 +10601,7 @@ fun MyPlayerPlayerStylesPickerScreen(
 
 
 
-                shape = RoundedCornerShape(32.dp),
+                shape = themeShape(32.dp),
 
 
 
@@ -10621,7 +10629,7 @@ fun MyPlayerPlayerStylesPickerScreen(
 
 
 
-                    .clip(RoundedCornerShape(32.dp))
+                    .clip(themeShape(32.dp))
 
 
 
@@ -10761,7 +10769,7 @@ fun MyPlayerPlayerStylesPickerScreen(
 
 
 
-                        .clip(CircleShape)
+                        .clip(themeCircleOrSquare())
 
 
 
@@ -11925,7 +11933,11 @@ fun MyPlayerMoodGenreCard(
 
 
 
-            .clip(RoundedCornerShape(18.dp))
+            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+
+
+
+            .clip(themeShape(18.dp))
 
 
 
@@ -12049,7 +12061,7 @@ fun MyPlayerMoodGenreCard(
 
 
 
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(themeShape(10.dp))
 
 
 
@@ -12057,7 +12069,7 @@ fun MyPlayerMoodGenreCard(
 
 
 
-                    .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.16f), themeShape(10.dp))
 
 
 
@@ -12089,7 +12101,7 @@ fun MyPlayerMoodGenreCard(
 
 
 
-                        shape = RoundedCornerShape(10.dp),
+                        shape = themeShape(10.dp),
 
 
 
@@ -12149,7 +12161,7 @@ fun MyPlayerMoodGenreCard(
 
 
 
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(themeShape(10.dp))
 
 
 
@@ -12157,7 +12169,7 @@ fun MyPlayerMoodGenreCard(
 
 
 
-                    .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.22f), themeShape(10.dp))
 
 
 
@@ -12189,7 +12201,7 @@ fun MyPlayerMoodGenreCard(
 
 
 
-                        shape = RoundedCornerShape(10.dp),
+                        shape = themeShape(10.dp),
 
 
 
@@ -12325,7 +12337,7 @@ fun MyPlayerEqualizerScreen(
 
 
 
-                shape = RoundedCornerShape(20.dp),
+                shape = themeShape(20.dp),
 
 
 
@@ -12409,7 +12421,7 @@ fun MyPlayerEqualizerScreen(
 
 
 
-            shape = RoundedCornerShape(24.dp),
+            shape = themeShape(24.dp),
 
 
 
@@ -12465,7 +12477,7 @@ fun MyPlayerEqualizerScreen(
 
 
 
-                            .clip(CircleShape)
+                            .clip(themeCircleOrSquare())
 
 
 
@@ -12573,7 +12585,7 @@ fun MyPlayerEqualizerScreen(
 
 
 
-            shape = RoundedCornerShape(26.dp),
+            shape = themeShape(26.dp),
 
 
 
@@ -12613,7 +12625,11 @@ fun MyPlayerEqualizerScreen(
 
 
 
-                            .clip(RoundedCornerShape(22.dp))
+                            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+
+
+
+                            .clip(themeShape(22.dp))
 
 
 
@@ -12829,7 +12845,7 @@ fun MyPlayerEqualizerScreen(
 
 
 
-                        shape = RoundedCornerShape(20.dp),
+                        shape = themeShape(20.dp),
 
 
 
@@ -12945,7 +12961,7 @@ fun MyPlayerEqualizerScreen(
 
 
 
-                    shape = RoundedCornerShape(24.dp),
+                    shape = themeShape(24.dp),
 
 
 
@@ -13141,7 +13157,7 @@ fun MyPlayerEqualizerScreen(
 
 
 
-                    shape = RoundedCornerShape(24.dp),
+                    shape = themeShape(24.dp),
 
 
 
@@ -13253,7 +13269,7 @@ fun MyPlayerEqualizerScreen(
 
 
 
-                    shape = RoundedCornerShape(24.dp),
+                    shape = themeShape(24.dp),
 
 
 
@@ -13506,7 +13522,7 @@ fun MyPlayerEqualizerScreen(
 
 
 
-                    shape = RoundedCornerShape(24.dp),
+                    shape = themeShape(24.dp),
 
 
 
@@ -13586,7 +13602,7 @@ fun MyPlayerEqualizerScreen(
 
 
 
-                            shape = RoundedCornerShape(16.dp),
+                            shape = themeShape(16.dp),
 
 
 
@@ -14590,7 +14606,7 @@ fun MyPlayerPrimaryPillButton(
 
 
 
-        shape = RoundedCornerShape(28.dp),
+        shape = themeShape(28.dp),
 
 
 
@@ -14678,7 +14694,7 @@ fun MyPlayerSecondaryPillButton(
 
 
 
-        shape = RoundedCornerShape(28.dp),
+        shape = themeShape(28.dp),
 
 
 
@@ -14735,7 +14751,7 @@ fun MyPlayerFormatBadge(formatText: String, sampleRateHz: Int? = null) {
         " • $khzStr"
     } else ""
     Surface(
-        shape = RoundedCornerShape(6.dp),
+        shape = themeShape(6.dp),
         color = if (isDark) MyPlayerAccentGreen.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.10f),
         border = BorderStroke(0.8.dp, MyPlayerAccentGreen.copy(alpha = 0.45f))
     ) {
@@ -14799,7 +14815,7 @@ fun MyPlayerCircleIconButton(
 
 
 
-            .clip(CircleShape)
+            .clip(themeCircleOrSquare())
 
 
 
@@ -14887,7 +14903,11 @@ fun MyPlayerPillControlButton(
 
 
 
-            .clip(RoundedCornerShape(22.dp))
+            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+
+
+
+            .clip(themeShape(22.dp))
 
 
 
@@ -14907,7 +14927,7 @@ fun MyPlayerPillControlButton(
 
 
 
-                RoundedCornerShape(22.dp)
+                themeShape(22.dp)
 
 
 
@@ -15055,7 +15075,7 @@ fun MyPlayerProfileSheetDialog(
 
 
 
-            shape = RoundedCornerShape(28.dp),
+            shape = themeShape(28.dp),
 
 
 
@@ -15211,7 +15231,7 @@ fun MyPlayerProfileSheetDialog(
 
 
 
-                            shape = RoundedCornerShape(14.dp)
+                            shape = themeShape(14.dp)
 
 
 
@@ -15311,7 +15331,7 @@ fun MyPlayerProfileSheetDialog(
 
 
 
-                    shape = RoundedCornerShape(22.dp),
+                    shape = themeShape(22.dp),
 
 
 
@@ -15427,7 +15447,7 @@ fun MyPlayerProfileSheetDialog(
 
 
 
-                    shape = RoundedCornerShape(22.dp),
+                    shape = themeShape(22.dp),
 
 
 
@@ -15491,7 +15511,7 @@ fun MyPlayerProfileSheetDialog(
 
 
 
-                            shape = RoundedCornerShape(18.dp),
+                            shape = themeShape(18.dp),
 
 
 
@@ -15611,7 +15631,7 @@ fun MyPlayerProfileSheetDialog(
 
 
 
-                    shape = RoundedCornerShape(20.dp),
+                    shape = themeShape(20.dp),
 
 
 
@@ -15863,7 +15883,7 @@ fun MyPlayerHeroNowPlayingBanner(
 
 
 
-                shape = RoundedCornerShape(0.dp),
+                shape = themeShape(0.dp),
 
 
 
@@ -15995,7 +16015,7 @@ fun MyPlayerHeroNowPlayingBanner(
 
 
 
-                    shape = RoundedCornerShape(20.dp),
+                    shape = themeShape(20.dp),
 
 
 
@@ -16239,7 +16259,7 @@ fun MyPlayerLibraryHeaderAndTabs(
 
 
 
-            shape = RoundedCornerShape(24.dp),
+            shape = themeShape(24.dp),
 
 
 
@@ -16315,7 +16335,7 @@ fun MyPlayerLibraryHeaderAndTabs(
 
 
 
-                    shape = RoundedCornerShape(20.dp),
+                    shape = themeShape(20.dp),
 
 
 
@@ -16395,7 +16415,7 @@ fun MyPlayerLibraryHeaderAndTabs(
 
 
 
-                shape = RoundedCornerShape(24.dp),
+                shape = themeShape(24.dp),
 
 
 
@@ -16467,7 +16487,11 @@ fun MyPlayerLibraryHeaderAndTabs(
 
 
 
-                                    .clip(RoundedCornerShape(18.dp))
+                                    .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+
+
+
+                                    .clip(themeShape(18.dp))
 
 
 
@@ -16651,7 +16675,7 @@ private fun MyPlayerPlatformStatCard(name: String, count: Int, dotColor: Color, 
 
 
 
-        shape = RoundedCornerShape(20.dp),
+        shape = themeShape(20.dp),
 
 
 
@@ -16679,7 +16703,7 @@ private fun MyPlayerPlatformStatCard(name: String, count: Int, dotColor: Color, 
 
 
 
-                Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(dotColor))
+                Box(modifier = Modifier.size(12.dp).clip(themeCircleOrSquare()).background(dotColor))
 
 
 
@@ -17015,7 +17039,7 @@ fun MyPlayerSettingsHubScreen(
                             Box(
                                 modifier = Modifier
                                     .size(42.dp)
-                                    .clip(CircleShape)
+                                    .clip(themeCircleOrSquare())
                                     .background(Color.White.copy(alpha = 0.12f))
                                     .clickable { subScreen = "notifications" },
                                 contentAlignment = Alignment.Center
@@ -17027,7 +17051,7 @@ fun MyPlayerSettingsHubScreen(
                                             .align(Alignment.TopEnd)
                                             .padding(top = 9.dp, end = 9.dp)
                                             .size(8.dp)
-                                            .clip(CircleShape)
+                                            .clip(themeCircleOrSquare())
                                             .background(MyPlayerAccentGreen)
                                     )
                                 }
@@ -17074,7 +17098,7 @@ fun MyPlayerSettingsHubScreen(
 
 
 
-                        shape = RoundedCornerShape(24.dp),
+                        shape = themeShape(24.dp),
 
 
 
@@ -17138,7 +17162,7 @@ fun MyPlayerSettingsHubScreen(
 
 
 
-                        shape = RoundedCornerShape(22.dp),
+                        shape = themeShape(22.dp),
 
 
 
@@ -17206,7 +17230,7 @@ fun MyPlayerSettingsHubScreen(
 
 
 
-                                    .clip(CircleShape)
+                                    .clip(themeCircleOrSquare())
 
 
 
@@ -17336,7 +17360,7 @@ fun MyPlayerSettingsHubScreen(
 
 
 
-                        shape = RoundedCornerShape(22.dp),
+                        shape = themeShape(22.dp),
 
 
 
@@ -17384,7 +17408,7 @@ fun MyPlayerSettingsHubScreen(
 
 
 
-                                modifier = Modifier.size(42.dp).clip(CircleShape).background(MyPlayerSurfaceHigh),
+                                modifier = Modifier.size(42.dp).clip(themeCircleOrSquare()).background(MyPlayerSurfaceHigh),
 
 
 
@@ -17583,7 +17607,7 @@ fun MyPlayerAppearanceSettingsScreen(
         item {
             IconButton(
                 onClick = onBack,
-                modifier = Modifier.size(42.dp).clip(CircleShape).background(MyPlayerSurface)
+                modifier = Modifier.size(42.dp).clip(themeCircleOrSquare()).background(MyPlayerSurface)
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = MyPlayerTextPrimary)
             }
@@ -17603,7 +17627,7 @@ fun MyPlayerAppearanceSettingsScreen(
                 (myplayerState.blurStrengthPx / 50f).coerceIn(0f, 1f)
             } else 0f
             Surface(
-                shape = RoundedCornerShape(26.dp),
+                shape = themeShape(26.dp),
                 color = MyPlayerSurface,
                 border = BorderStroke(1.dp, MyPlayerAccentGreen.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
@@ -17612,7 +17636,7 @@ fun MyPlayerAppearanceSettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(188.dp)
-                        .clip(RoundedCornerShape(26.dp))
+                        .clip(themeShape(26.dp))
                         .background(
                             Brush.linearGradient(
                                 colors = listOf(
@@ -17682,7 +17706,8 @@ fun MyPlayerAppearanceSettingsScreen(
                                     modifier = Modifier
                                         .fillMaxWidth(0.85f)
                                         .height(44.dp)
-                                        .clip(RoundedCornerShape(22.dp))
+                                        .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                                        .clip(themeShape(22.dp))
                                         .background(
                                             Brush.horizontalGradient(
                                                 colors = listOf(
@@ -17771,7 +17796,7 @@ fun MyPlayerAppearanceSettingsScreen(
             Text("Player appearance", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MyPlayerTextSecondary)
             Spacer(Modifier.height(6.dp))
             Surface(
-                shape = RoundedCornerShape(22.dp),
+                shape = themeShape(22.dp),
                 color = MyPlayerSurface,
                 border = BorderStroke(1.dp, MyPlayerCardBorder),
                 modifier = Modifier
@@ -17785,7 +17810,7 @@ fun MyPlayerAppearanceSettingsScreen(
                     Box(
                         modifier = Modifier
                             .size(42.dp)
-                            .clip(CircleShape)
+                            .clip(themeCircleOrSquare())
                             .background(MyPlayerAccentGreen.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -17808,7 +17833,7 @@ fun MyPlayerAppearanceSettingsScreen(
         // 2. Player & Lyrics Visual Toggles
         item {
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = themeShape(24.dp),
                 color = MyPlayerSurface,
                 border = BorderStroke(1.dp, MyPlayerCardBorder),
                 modifier = Modifier.fillMaxWidth()
@@ -17868,7 +17893,7 @@ fun MyPlayerAppearanceSettingsScreen(
             Text("Theme & Accent Palette", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MyPlayerTextSecondary)
             Spacer(Modifier.height(6.dp))
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = themeShape(24.dp),
                 color = MyPlayerSurface,
                 border = BorderStroke(1.dp, MyPlayerCardBorder),
                 modifier = Modifier.fillMaxWidth()
@@ -17897,7 +17922,7 @@ fun MyPlayerAppearanceSettingsScreen(
                             items(MyPlayerAccentOption.entries) { option ->
                                 val selected = myplayerState.accentOption == option
                                 Surface(
-                                    shape = RoundedCornerShape(20.dp),
+                                    shape = themeShape(20.dp),
                                     color = if (selected) option.color.copy(alpha = 0.22f) else MyPlayerSurfaceHigh,
                                     border = BorderStroke(
                                         width = if (selected) 1.5.dp else 1.dp,
@@ -17916,7 +17941,7 @@ fun MyPlayerAppearanceSettingsScreen(
                                         Box(
                                             modifier = Modifier
                                                 .size(14.dp)
-                                                .clip(CircleShape)
+                                                .clip(themeCircleOrSquare())
                                                 .background(option.color)
                                         )
                                         Text(
@@ -17939,7 +17964,7 @@ fun MyPlayerAppearanceSettingsScreen(
             Text("Global Appearance", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MyPlayerTextSecondary)
             Spacer(Modifier.height(6.dp))
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = themeShape(24.dp),
                 color = MyPlayerSurface,
                 border = BorderStroke(1.dp, MyPlayerCardBorder),
                 modifier = Modifier.fillMaxWidth()
@@ -18767,6 +18792,10 @@ fun MyPlayerAudioFxScreen(
 
 
                             .height(118.dp)
+
+
+
+                            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
 
 
 
@@ -19808,6 +19837,10 @@ fun MyPlayerAudioFxScreen(
 
 
 
+                            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+
+
+
                             .clip(themeShape(18.dp))
 
 
@@ -20318,11 +20351,15 @@ fun MyPlayerAudioFxScreen(
 
 
 
+                            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+
+
+
                             .clip(themeShape(20.dp))
 
 
 
-                            .background(Color(0xFF0A0A0D))
+                            .background(if (ThemeState.isCrimsonTheme) CrimsonDaySurface else Color(0xFF0A0A0D))
 
 
 
@@ -20459,6 +20496,10 @@ fun MyPlayerAudioFxScreen(
 
 
                                         .weight(1f)
+
+
+
+                                        .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
 
 
 
@@ -20913,11 +20954,15 @@ fun MyPlayerAudioFxScreen(
 
 
 
+                            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+
+
+
                             .clip(themeShape(20.dp))
 
 
 
-                            .background(Color(0xFF0A0A0D))
+                            .background(if (ThemeState.isCrimsonTheme) CrimsonDaySurface else Color(0xFF0A0A0D))
 
 
 

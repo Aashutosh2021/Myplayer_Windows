@@ -1,5 +1,19 @@
 package com.example.myplayer.ui.screens.trending
 
+import com.example.myplayer.ui.theme.*
+
+import androidx.compose.ui.graphics.RectangleShape
+import com.example.myplayer.ui.theme.CrimsonDayBg
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDayMuted
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.CrimsonDaySurfaceHigh
+import com.example.myplayer.ui.theme.CrimsonGold
+import com.example.myplayer.ui.theme.CrimsonHeroRed
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.brutalistShadow
+import com.example.myplayer.ui.theme.themeCircleOrSquare
+import com.example.myplayer.ui.theme.themeShape
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -84,7 +98,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -206,10 +220,12 @@ fun OpenTuneGenreMoodDetailScreen(
             actions = {
                 Surface(
                     onClick = { loadShelves(forceRefresh = true) },
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
-                    modifier = Modifier.size(46.dp)
+                    shape = themeCircleOrSquare(),
+                    color = if (false) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = if (false) null else BorderStroke(if (ThemeState.isCrimsonTheme) 2.dp else 0.75.dp, if (ThemeState.isCrimsonTheme) CrimsonDayInk else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
+                    modifier = Modifier
+                        .size(46.dp)
+                        
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -336,11 +352,13 @@ fun OpenTuneGlassBackButton(
 ) {
     Surface(
         onClick = onClick,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+        shape = themeCircleOrSquare(),
+        color = if (false) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
-        modifier = modifier.size(size)
+        border = if (false) null else BorderStroke(if (ThemeState.isCrimsonTheme) 2.dp else 0.75.dp, if (ThemeState.isCrimsonTheme) CrimsonDayInk else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
+        modifier = modifier
+            .size(size)
+            
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -415,7 +433,7 @@ fun OpenTuneShelfItemCard(
     modifier: Modifier = Modifier,
     width: Dp = 156.dp
 ) {
-    val cardShape = RoundedCornerShape(14.dp)
+    val cardShape = themeShape(14.dp)
     Column(
         modifier = modifier
             .width(width)
@@ -460,7 +478,7 @@ fun OpenTuneShelfItemCard(
                     Box(
                         modifier = Modifier
                             .size(15.dp)
-                            .clip(RoundedCornerShape(3.dp))
+                            .clip(themeShape(3.dp))
                             .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -575,7 +593,7 @@ fun OpenTunePlaylistCollectionSubscreen(
                         .padding(top = 68.dp, start = 24.dp, end = 24.dp, bottom = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    val coverShape = RoundedCornerShape(20.dp)
+                    val coverShape = themeShape(20.dp)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(0.66f)
@@ -654,10 +672,12 @@ fun OpenTunePlaylistCollectionSubscreen(
                                 }
                             },
                             enabled = songs.isNotEmpty(),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-                            modifier = Modifier.size(56.dp)
+                            shape = themeCircleOrSquare(),
+                            color = if (false) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = if (false) null else BorderStroke(if (ThemeState.isCrimsonTheme) 2.dp else 0.75.dp, if (ThemeState.isCrimsonTheme) CrimsonDayInk else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+                            modifier = Modifier
+                                .size(56.dp)
+                                
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -679,11 +699,12 @@ fun OpenTunePlaylistCollectionSubscreen(
                             enabled = songs.isNotEmpty(),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(56.dp),
-                            shape = RoundedCornerShape(28.dp),
+                                .height(56.dp)
+                                ,
+                            shape = themeShape(28.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.onSurface,
-                                contentColor = MaterialTheme.colorScheme.surface
+                                containerColor = if (false) Color.Transparent else MaterialTheme.colorScheme.onSurface,
+                                contentColor = if (false) Color.White else MaterialTheme.colorScheme.surface
                             )
                         ) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null)
@@ -699,10 +720,12 @@ fun OpenTunePlaylistCollectionSubscreen(
                                 searchOpen = !searchOpen
                                 if (!searchOpen) searchQuery = ""
                             },
-                            shape = CircleShape,
-                            color = if (searchOpen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-                            modifier = Modifier.size(56.dp)
+                            shape = themeCircleOrSquare(),
+                            color = if (false) Color.Transparent else if (searchOpen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = if (false) null else BorderStroke(if (ThemeState.isCrimsonTheme) 2.dp else 0.75.dp, if (ThemeState.isCrimsonTheme) CrimsonDayInk else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+                            modifier = Modifier
+                                .size(56.dp)
+                                
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -721,8 +744,9 @@ fun OpenTunePlaylistCollectionSubscreen(
                                 .fillMaxWidth()
                                 .padding(top = 14.dp)
                                 .height(52.dp)
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                
+                                .clip(themeShape(20.dp))
+                                .background(if (false) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -791,10 +815,17 @@ fun OpenTunePlaylistCollectionSubscreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(
+                                if (false) {
+                                    Modifier
+                                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                                        
+                                } else Modifier
+                            )
                             .clickable {
                                 onPlaySongs(displayedSongs, index)
                             }
-                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                            .padding(horizontal = if (false) 12.dp else 16.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
@@ -804,7 +835,7 @@ fun OpenTunePlaylistCollectionSubscreen(
                                 title = song.title,
                                 artist = song.artist,
                                 size = 52.dp,
-                                shape = RoundedCornerShape(10.dp)
+                                shape = themeShape(10.dp)
                             )
                         }
 
@@ -857,9 +888,15 @@ fun OpenTunePlaylistCollectionSubscreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    if (scrolledPastHeader) MaterialTheme.colorScheme.background.copy(alpha = 0.94f)
-                    else Color.Transparent
+                .then(
+                    if (scrolledPastHeader && false) {
+                        Modifier
+                    } else {
+                        Modifier.background(
+                            if (scrolledPastHeader) MaterialTheme.colorScheme.background.copy(alpha = 0.94f)
+                            else Color.Transparent
+                        )
+                    }
                 )
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -887,10 +924,12 @@ fun OpenTunePlaylistCollectionSubscreen(
             Box {
                 Surface(
                     onClick = { sortMenuOpen = true },
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
-                    modifier = Modifier.size(48.dp)
+                    shape = themeCircleOrSquare(),
+                    color = if (false) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                    border = if (false) null else BorderStroke(if (ThemeState.isCrimsonTheme) 2.dp else 0.75.dp, if (ThemeState.isCrimsonTheme) CrimsonDayInk else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
+                    modifier = Modifier
+                        .size(48.dp)
+                        
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -904,7 +943,9 @@ fun OpenTunePlaylistCollectionSubscreen(
                 DropdownMenu(
                     expanded = sortMenuOpen,
                     onDismissRequest = { sortMenuOpen = false },
-                    shape = RoundedCornerShape(20.dp)
+                    shape = themeShape(20.dp),
+                    containerColor = if (false) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier
                 ) {
                     val options = listOf(
                         0 to "Default order",
@@ -934,16 +975,15 @@ fun OpenTunePlaylistCollectionSubscreen(
 /**
  * OpenTune's synchronized skeleton shimmer block (`Placeholder` in `Components.kt`).
  */
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun OpenTuneShimmerPlaceholder(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(10.dp)
+    shape: Shape = themeShape(10.dp)
 ) {
     val base = MaterialTheme.colorScheme.surfaceContainerHighest
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val sheen = Color.White.copy(alpha = if (dark) 0.08f else 0.55f)
-    val screenPx = LocalWindowInfo.current.containerSize.width.toFloat().coerceAtLeast(800f)
+    val screenPx = with(LocalDensity.current) { 960.dp.toPx() }
     var left by remember { mutableFloatStateOf(0f) }
     val transition = rememberInfiniteTransition(label = "opentune_skeleton")
     val tick = transition.animateFloat(
@@ -990,7 +1030,7 @@ fun OpenTuneShelfPlaceholder() {
                 .padding(start = 16.dp)
                 .width(160.dp)
                 .height(22.dp),
-            shape = RoundedCornerShape(8.dp)
+            shape = themeShape(8.dp)
         )
         Row(
             modifier = Modifier.padding(start = 16.dp, top = 12.dp),
@@ -1000,14 +1040,14 @@ fun OpenTuneShelfPlaceholder() {
                 Column {
                     OpenTuneShimmerPlaceholder(
                         modifier = Modifier.size(144.dp),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = themeShape(14.dp)
                     )
                     OpenTuneShimmerPlaceholder(
                         modifier = Modifier
                             .padding(top = 8.dp)
                             .width(110.dp)
                             .height(14.dp),
-                        shape = RoundedCornerShape(6.dp)
+                        shape = themeShape(6.dp)
                     )
                 }
             }
@@ -1025,21 +1065,21 @@ fun OpenTuneSongRowPlaceholder() {
     ) {
         OpenTuneShimmerPlaceholder(
             modifier = Modifier.size(52.dp),
-            shape = RoundedCornerShape(10.dp)
+            shape = themeShape(10.dp)
         )
         Column(Modifier.padding(start = 14.dp)) {
             OpenTuneShimmerPlaceholder(
                 modifier = Modifier
                     .width(180.dp)
                     .height(14.dp),
-                shape = RoundedCornerShape(6.dp)
+                shape = themeShape(6.dp)
             )
             OpenTuneShimmerPlaceholder(
                 modifier = Modifier
                     .padding(top = 6.dp)
                     .width(110.dp)
                     .height(12.dp),
-                shape = RoundedCornerShape(6.dp)
+                shape = themeShape(6.dp)
             )
         }
     }
@@ -1054,15 +1094,18 @@ private fun OpenTuneErrorState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(32.dp),
+            .padding(24.dp)
+            
+            .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Box(
             modifier = Modifier
                 .size(72.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.secondaryContainer),
+                
+                .clip(themeCircleOrSquare())
+                .background(if (false) Color.Transparent else MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center
         ) {
             Icon(

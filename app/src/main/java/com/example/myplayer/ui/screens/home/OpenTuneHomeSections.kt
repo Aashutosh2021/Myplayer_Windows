@@ -1,5 +1,7 @@
 package com.example.myplayer.ui.screens.home
 
+import com.example.myplayer.ui.theme.*
+
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -157,7 +159,7 @@ private fun CollageCover2x2(
                             title = song?.title,
                             artist = song?.artist,
                             size = tileSize,
-                            shape = RoundedCornerShape(0.dp),
+                            shape = themeShape(0.dp),
                             modifier = Modifier.weight(1f).fillMaxHeight()
                         )
                     }
@@ -188,7 +190,7 @@ fun OpenTuneSpeedDialSection(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(CircleShape)
+                    .clip(themeCircleOrSquare())
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {
@@ -277,7 +279,7 @@ fun OpenTuneSpeedDialSection(
                                 Modifier
                                     .padding(horizontal = 3.dp)
                                     .size(if (active) 7.dp else 6.dp)
-                                    .clip(CircleShape)
+                                    .clip(themeCircleOrSquare())
                                     .background(
                                         MaterialTheme.colorScheme.onSurface.copy(alpha = if (active) 0.9f else 0.28f)
                                     )
@@ -298,7 +300,8 @@ private fun SpeedDialSquareTile(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+            .clip(themeShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .bouncyPopClick(onClick = item.onPlay)
     ) {
@@ -307,7 +310,7 @@ private fun SpeedDialSquareTile(
             title = item.title,
             artist = item.subtitle,
             size = tileSize,
-            shape = RoundedCornerShape(14.dp),
+            shape = themeShape(14.dp),
             iconSize = 32.dp,
             modifier = Modifier.fillMaxSize()
         )
@@ -385,7 +388,8 @@ fun OpenTuneSpeedDialFullDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                                    .clip(themeShape(16.dp))
                                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             ) {
                                 AlbumArtImage(
@@ -393,7 +397,7 @@ fun OpenTuneSpeedDialFullDialog(
                                     title = item.title,
                                     artist = item.subtitle,
                                     size = 128.dp,
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = themeShape(16.dp),
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -456,14 +460,15 @@ fun OpenTuneDaylistHeroCard(
 
     val covers = songs.take(4)
     Surface(
-        shape = RoundedCornerShape(26.dp),
+        border = if (ThemeState.isCrimsonTheme) BorderStroke(2.dp, CrimsonDayInk) else null,
+        shape = themeShape(26.dp),
         color = Color.Transparent,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(26.dp))
+            .clip(themeShape(26.dp))
             .background(Brush.linearGradient(gradientColors))
-            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)), RoundedCornerShape(26.dp))
+            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)), themeShape(26.dp))
             .bouncyPopClick(onClick = onPlayMix)
     ) {
         Row(
@@ -521,8 +526,8 @@ fun OpenTuneDaylistHeroCard(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .shadow(6.dp, CircleShape)
-                    .clip(CircleShape)
+                    .shadow(6.dp, themeCircleOrSquare())
+                    .clip(themeCircleOrSquare())
                     .background(Color.White),
                 contentAlignment = Alignment.Center
             ) {
@@ -570,7 +575,7 @@ fun OpenTuneQuickPicksSection(
                     onClick = onOpenRecents,
                     modifier = Modifier
                         .size(38.dp)
-                        .clip(CircleShape)
+                        .clip(themeCircleOrSquare())
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 ) {
                     Icon(
@@ -582,7 +587,7 @@ fun OpenTuneQuickPicksSection(
                 }
                 FilledTonalButton(
                     onClick = onPlayAll,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = themeShape(20.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     modifier = Modifier.height(36.dp)
                 ) {
@@ -613,7 +618,8 @@ fun OpenTuneQuickPicksSection(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(64.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                                .clip(themeShape(14.dp))
                                 .background(
                                     if (isPlaying) MaterialTheme.colorScheme.surfaceContainerHigh
                                     else Color.Transparent
@@ -627,7 +633,7 @@ fun OpenTuneQuickPicksSection(
                                 title = song.title,
                                 artist = song.artist,
                                 size = 48.dp,
-                                shape = RoundedCornerShape(10.dp),
+                                shape = themeShape(10.dp),
                                 iconSize = 22.dp
                             )
                             Spacer(Modifier.width(12.dp))
@@ -762,7 +768,8 @@ fun OpenTuneMadeForYouMixesShelf(
                     Box(
                         modifier = Modifier
                             .size(164.dp)
-                            .clip(RoundedCornerShape(22.dp))
+                            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                            .clip(themeShape(22.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     ) {
                         CollageCover2x2(
@@ -791,7 +798,7 @@ fun OpenTuneMadeForYouMixesShelf(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .padding(10.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(themeShape(8.dp))
                                 .background(mix.accentColor.copy(alpha = 0.9f))
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                         )
@@ -801,7 +808,7 @@ fun OpenTuneMadeForYouMixesShelf(
                                 .align(Alignment.BottomEnd)
                                 .padding(10.dp)
                                 .size(36.dp)
-                                .clip(CircleShape)
+                                .clip(themeCircleOrSquare())
                                 .background(Color.White),
                             contentAlignment = Alignment.Center
                         ) {
@@ -900,7 +907,7 @@ fun OpenTuneRecentsBottomSheet(
                                 title = song.title,
                                 artist = song.artist,
                                 size = 132.dp,
-                                shape = RoundedCornerShape(16.dp)
+                                shape = themeShape(16.dp)
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
@@ -931,7 +938,7 @@ fun OpenTuneRecentsBottomSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(themeShape(14.dp))
                                 .clickable {
                                     onPlaySongAt(index)
                                     onDismiss()
@@ -944,7 +951,7 @@ fun OpenTuneRecentsBottomSheet(
                                 title = song.title,
                                 artist = song.artist,
                                 size = 46.dp,
-                                shape = RoundedCornerShape(10.dp)
+                                shape = themeShape(10.dp)
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {

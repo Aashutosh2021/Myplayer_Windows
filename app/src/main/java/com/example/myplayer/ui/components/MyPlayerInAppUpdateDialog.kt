@@ -1,5 +1,7 @@
 package com.example.myplayer.ui.components
 
+import com.example.myplayer.ui.theme.*
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -275,7 +277,7 @@ fun MyPlayerInAppUpdateDialog(
                             Spacer(Modifier.height(8.dp))
                             LinearProgressIndicator(
                                 progress = { animProgress },
-                                modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                                modifier = Modifier.fillMaxWidth().height(4.dp).clip(themeCircleOrSquare()),
                                 color = accentPrimary,
                                 trackColor = cardBorder
                             )

@@ -43,6 +43,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
+import androidx.compose.ui.graphics.RectangleShape
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.CrimsonHeroRed
+import com.example.myplayer.ui.theme.CrimsonMiniPlayerBg
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.contrastInkFor
 import com.example.myplayer.di.AppContainer
 import com.example.myplayer.playback.MusicController
 import com.example.myplayer.ui.common.AlbumArtImage
@@ -124,7 +131,10 @@ fun FloatingMiniPlayerWindow(
             }
         }
 
-        val pillShape = RoundedCornerShape(22.dp)
+        val isCrimson = ThemeState.isCrimsonTheme
+        val pillShape = if (isCrimson) RectangleShape else RoundedCornerShape(22.dp)
+        val crimsonBg = CrimsonMiniPlayerBg
+        val crimsonInk = contrastInkFor(crimsonBg)
         val infiniteTransition = rememberInfiniteTransition(label = "miniPulse")
         val pulseAlpha by infiniteTransition.animateFloat(
             initialValue = 0.45f,
@@ -142,16 +152,19 @@ fun FloatingMiniPlayerWindow(
                 .padding(horizontal = 6.dp, vertical = 4.dp)
                 .shadow(elevation = 14.dp, shape = pillShape, spotColor = Color.Black)
                 .clip(pillShape)
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            Color(0xF2121318),
-                            Color(0xF2181A22),
-                            Color(0xF2121318)
+                .then(
+                    if (isCrimson) Modifier.background(crimsonBg, pillShape)
+                    else Modifier.background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color(0xF2121318),
+                                Color(0xF2181A22),
+                                Color(0xF2121318)
+                            )
                         )
                     )
                 )
-                .border(1.dp, Color.White.copy(alpha = 0.14f), pillShape)
+                .border(if (isCrimson) 2.dp else 1.dp, if (isCrimson) CrimsonDayInk else Color.White.copy(alpha = 0.14f), pillShape)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
@@ -213,7 +226,7 @@ fun FloatingMiniPlayerWindow(
                     ) {
                         Text(
                             text = displayTitle,
-                            color = Color.White,
+                            color = if (isCrimson) crimsonInk else Color.White,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -222,7 +235,7 @@ fun FloatingMiniPlayerWindow(
                         Spacer(Modifier.height(1.dp))
                         Text(
                             text = displayArtist,
-                            color = Color(0xFFA1A6B2),
+                            color = if (isCrimson) crimsonInk.copy(alpha = 0.78f) else Color(0xFFA1A6B2),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Normal,
                             maxLines = 1,
@@ -252,7 +265,8 @@ fun FloatingMiniPlayerWindow(
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(CircleShape)
-                                .background(if (playHovered) Color(0xFFE5E7EB) else Color.White)
+                                .background(if (isCrimson) CrimsonHeroRed else if (playHovered) Color(0xFFE5E7EB) else Color.White)
+                                .then(if (isCrimson) Modifier.border(2.dp, CrimsonDayInk, CircleShape) else Modifier)
                                 .pointerHoverIcon(PointerIcon.Hand)
                                 .clickable(
                                     interactionSource = playInteraction,
@@ -264,7 +278,7 @@ fun FloatingMiniPlayerWindow(
                             Icon(
                                 imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                                 contentDescription = if (isPlaying) "Pause" else "Play",
-                                tint = Color(0xFF111318),
+                                tint = if (isCrimson) contrastInkFor(CrimsonHeroRed) else Color(0xFF111318),
                                 modifier = Modifier.size(19.dp)
                             )
                         }

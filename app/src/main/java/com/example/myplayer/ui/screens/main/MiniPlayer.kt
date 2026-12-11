@@ -1,5 +1,7 @@
 package com.example.myplayer.ui.screens.main
 
+import com.example.myplayer.ui.theme.*
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -145,7 +147,7 @@ fun MiniPlayer(
             val isCrimson = ThemeState.isCrimsonTheme
             val crimsonMiniBg = ThemeState.crimsonPalette.miniPlayerBg
             val crimsonMiniInk = contrastInkFor(crimsonMiniBg)
-            val cardShape = if (isCrimson) RectangleShape else RoundedCornerShape(16.dp)
+            val cardShape = if (isCrimson) RectangleShape else themeShape(16.dp)
             val cardInteraction = remember { MutableInteractionSource() }
             val isCardHovered by cardInteraction.collectIsHoveredAsState()
 
@@ -335,7 +337,7 @@ fun MiniPlayer(
                         Box(
                             modifier = Modifier
                                 .size(24.dp)
-                                .clip(CircleShape)
+                                .clip(themeCircleOrSquare())
                                 .background(if (isFavHovered) Color.White.copy(alpha = 0.16f) else Color.Transparent)
                                 .pointerHoverIcon(PointerIcon.Hand)
                                 .clickable(
@@ -359,7 +361,7 @@ fun MiniPlayer(
                         Box(
                             modifier = Modifier
                                 .size(26.dp)
-                                .clip(CircleShape)
+                                .clip(themeCircleOrSquare())
                                 .background(if (isPrevHovered) Color.White.copy(alpha = 0.18f) else Color.Transparent)
                                 .pointerHoverIcon(PointerIcon.Hand)
                                 .clickable(
@@ -383,8 +385,8 @@ fun MiniPlayer(
                         Box(
                             modifier = Modifier
                                 .size(26.dp)
-                                .shadow(3.dp, CircleShape)
-                                .clip(CircleShape)
+                                .shadow(3.dp, themeCircleOrSquare())
+                                .clip(themeCircleOrSquare())
                                 .background(if (isPlayHovered) Color(0xFFF3E8FF) else Color.White)
                                 .pointerHoverIcon(PointerIcon.Hand)
                                 .clickable(
@@ -408,7 +410,7 @@ fun MiniPlayer(
                         Box(
                             modifier = Modifier
                                 .size(26.dp)
-                                .clip(CircleShape)
+                                .clip(themeCircleOrSquare())
                                 .background(if (isNextHovered) Color.White.copy(alpha = 0.18f) else Color.Transparent)
                                 .pointerHoverIcon(PointerIcon.Hand)
                                 .clickable(
@@ -437,7 +439,7 @@ fun MiniPlayer(
                         Box(
                             modifier = Modifier
                                 .size(24.dp)
-                                .clip(CircleShape)
+                                .clip(themeCircleOrSquare())
                                 .background(if (isRepeatHovered) Color.White.copy(alpha = 0.16f) else Color.Transparent)
                                 .pointerHoverIcon(PointerIcon.Hand)
                                 .clickable(
@@ -464,10 +466,10 @@ fun MiniPlayer(
                     .align(Alignment.TopStart)
                     .padding(start = 10.dp)
                     .size(width = 58.dp, height = 41.dp)
-                    .shadow(elevation = 6.dp, shape = RoundedCornerShape(11.dp))
-                    .clip(RoundedCornerShape(11.dp))
+                    .shadow(elevation = 6.dp, shape = themeShape(11.dp))
+                    .clip(themeShape(11.dp))
                     .background(Color(0xFF28123D))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(11.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), themeShape(11.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -480,7 +482,7 @@ fun MiniPlayer(
                     title = song.title,
                     artist = song.artist,
                     size = 58.dp,
-                    shape = RoundedCornerShape(11.dp),
+                    shape = themeShape(11.dp),
                     iconSize = 17.dp
                 )
             }

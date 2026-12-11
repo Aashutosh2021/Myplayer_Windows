@@ -20,7 +20,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
@@ -63,13 +66,38 @@ fun LyricsTab(
     onRetryLyrics: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val isDark = ThemeState.isDarkMode
-    val textColor = if (isDark) Color.White else CharcoalPrimary
-    val textMuted = if (isDark) Color.White.copy(alpha = 0.7f) else SlateSecondary
-    val iconBg = if (isDark) Color.White.copy(alpha = 0.08f) else CharcoalPrimary.copy(alpha = 0.06f)
-    val iconTint = if (isDark) Color.White.copy(alpha = 0.6f) else CharcoalPrimary.copy(alpha = 0.6f)
-    val btnBg = if (isDark) Color.White.copy(alpha = 0.15f) else CharcoalPrimary
-    val btnText = if (isDark) Color.White else PureWhite
+    val isCrimson = ThemeState.isCrimsonTheme
+    val isDark = ThemeState.effectiveDarkMode
+    val textColor = when {
+        isCrimson -> CrimsonDayInk
+        isDark -> Color.White
+        else -> CharcoalPrimary
+    }
+    val textMuted = when {
+        isCrimson -> CrimsonDayMuted
+        isDark -> Color.White.copy(alpha = 0.7f)
+        else -> SlateSecondary
+    }
+    val iconBg = when {
+        isCrimson -> CrimsonGold
+        isDark -> Color.White.copy(alpha = 0.08f)
+        else -> CharcoalPrimary.copy(alpha = 0.06f)
+    }
+    val iconTint = when {
+        isCrimson -> CrimsonDayInk
+        isDark -> Color.White.copy(alpha = 0.6f)
+        else -> CharcoalPrimary.copy(alpha = 0.6f)
+    }
+    val btnBg = when {
+        isCrimson -> CrimsonHeroRed
+        isDark -> Color.White.copy(alpha = 0.15f)
+        else -> CharcoalPrimary
+    }
+    val btnText = when {
+        isCrimson -> contrastInkFor(CrimsonHeroRed)
+        isDark -> Color.White
+        else -> PureWhite
+    }
 
     Box(
         modifier = modifier
@@ -222,8 +250,9 @@ private fun SyncedLyricsView(
     positionMs: State<Long>,
     onSeek: (Long) -> Unit
 ) {
-    val isDark = ThemeState.isDarkMode
-    val baseColor = if (isDark) Color.White else CharcoalPrimary
+    val isCrimson = ThemeState.isCrimsonTheme
+    val isDark = ThemeState.effectiveDarkMode
+    val baseColor = if (isCrimson) CrimsonDayInk else if (isDark) Color.White else CharcoalPrimary
     val myplayerState = rememberMyPlayerUiStateHolder()
 
     val infinite = rememberInfiniteTransition(label = "lyricsShaderAnim")
@@ -299,26 +328,32 @@ private fun SyncedLyricsView(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
                     .then(
-                        if (isActive && myplayerState.highQualityBloom) {
-                            Modifier.background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        MyPlayerAccentGreen.copy(alpha = 0.18f),
-                                        MyPlayerAccentPurple.copy(alpha = 0.16f),
-                                        Color.Transparent
+                        when {
+                            isCrimson && isActive -> Modifier
+                                .brutalistShadow(offsetX = 4.dp, offsetY = 4.dp, shadowColor = CrimsonDayInk, enabled = true)
+                                .background(CrimsonGold, RectangleShape)
+                                .border(BorderStroke(2.dp, CrimsonDayInk), RectangleShape)
+                            !isCrimson && isActive && myplayerState.highQualityBloom -> Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            MyPlayerAccentGreen.copy(alpha = 0.18f),
+                                            MyPlayerAccentPurple.copy(alpha = 0.16f),
+                                            Color.Transparent
+                                        )
                                     )
                                 )
-                            )
-                        } else Modifier
+                            else -> Modifier.clip(themeShape(14.dp))
+                        }
                     )
                     .clickable { onSeek(timestampMs) }
-                    .padding(vertical = 6.dp, horizontal = 10.dp),
+                    .padding(vertical = if (isCrimson && isActive) 10.dp else 6.dp, horizontal = 14.dp),
                 contentAlignment = Alignment.Center
             ) {
-                val activeShadow = if (isActive && myplayerState.highQualityBloom) {
+                val activeShadow = if (!isCrimson && isActive && myplayerState.highQualityBloom) {
                     Shadow(
                         color = MyPlayerAccentGreen.copy(alpha = 0.72f),
                         offset = Offset.Zero,
@@ -326,7 +361,14 @@ private fun SyncedLyricsView(
                     )
                 } else null
 
-                val textStyle = if (isActive && myplayerState.lyricsShader) {
+                val textStyle = if (isCrimson && isActive) {
+                    MaterialTheme.typography.bodyLarge.copy(
+                        color = contrastInkFor(CrimsonGold),
+                        fontSize = 23.sp,
+                        lineHeight = 31.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                } else if (!isCrimson && isActive && myplayerState.lyricsShader) {
                     MaterialTheme.typography.bodyLarge.copy(
                         brush = Brush.linearGradient(
                             colors = listOf(
@@ -369,8 +411,9 @@ private fun SyncedLyricsView(
 
 @Composable
 private fun PlainLyricsView(text: String) {
-    val isDark = ThemeState.isDarkMode
-    val textColor = if (isDark) Color.White else CharcoalPrimary
+    val isCrimson = ThemeState.isCrimsonTheme
+    val isDark = ThemeState.effectiveDarkMode
+    val textColor = if (isCrimson) CrimsonDayInk else if (isDark) Color.White else CharcoalPrimary
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -397,8 +440,9 @@ private fun LyricsScriptPicker(modifier: Modifier = Modifier, viewModel: LyricsV
     if (!canConvert) return
     val mode by viewModel.scriptMode.collectAsStateWithLifecycle()
     val converting by viewModel.converting.collectAsStateWithLifecycle()
-    val isDark = ThemeState.isDarkMode
-    val fg = if (isDark) Color.White else CharcoalPrimary
+    val isCrimson = ThemeState.isCrimsonTheme
+    val isDark = ThemeState.effectiveDarkMode
+    val fg = if (isCrimson) CrimsonDayInk else if (isDark) Color.White else CharcoalPrimary
 
     Row(
         modifier = modifier.horizontalScroll(rememberScrollState()),

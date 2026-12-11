@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.myplayer.data.local.entity.SongEntity
 import com.example.myplayer.ui.theme.CharcoalPrimary
-import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.*
 import com.example.myplayer.ui.theme.PureWhite
 import com.example.myplayer.ui.theme.SlateSecondary
 import com.example.myplayer.ui.theme.SilverMuted
@@ -97,6 +97,32 @@ fun NowPlayingVisual(
     modifier: Modifier = Modifier,
     lyricsContent: @Composable () -> Unit = {}
 ) {
+    if (ThemeState.isCrimsonTheme) {
+        CrimsonBrutalistNowPlaying(
+            title = title,
+            artist = artist,
+            artUri = artUri,
+            durationMs = durationMs,
+            positionMs = positionMs,
+            isPlaying = isPlaying,
+            isFavorite = isFavorite,
+            isShuffleEnabled = isShuffleEnabled,
+            repeatMode = repeatMode,
+            onPlayPause = onPlayPause,
+            onPrevious = onPrevious,
+            onNext = onNext,
+            onSeek = onSeek,
+            onFavorite = onFavorite,
+            onShuffle = onShuffle,
+            onRepeat = onRepeat,
+            onBack = onBack,
+            onOptions = onOptions,
+            onOpenQueue = onOpenQueue,
+            modifier = modifier
+        )
+        return
+    }
+
     val hasValidDuration = durationMs > 0L
     var isDraggingProgress by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
@@ -878,4 +904,398 @@ private fun formatTime(milliseconds: Long): String {
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
     return "%d:%02d".format(minutes, seconds)
+}
+
+@Composable
+private fun CrimsonBrutalistNowPlaying(
+    title: String?,
+    artist: String?,
+    artUri: String?,
+    durationMs: Long,
+    positionMs: Long,
+    isPlaying: Boolean,
+    isFavorite: Boolean,
+    isShuffleEnabled: Boolean,
+    repeatMode: Int,
+    onPlayPause: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onFavorite: () -> Unit,
+    onShuffle: () -> Unit,
+    onRepeat: () -> Unit,
+    onBack: () -> Unit,
+    onOptions: () -> Unit,
+    onOpenQueue: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val hasValidDuration = durationMs > 0L
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubFraction by remember { mutableFloatStateOf(0f) }
+    val rawProgress = if (hasValidDuration) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+    val displayFraction = if (isScrubbing) scrubFraction else rawProgress
+    val displayPosMs = if (isScrubbing && hasValidDuration) (scrubFraction * durationMs).toLong() else positionMs
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val resolvedArtModel = remember(artUri, title, artist, context) {
+        val cleanArt = artUri?.trim().orEmpty()
+        when {
+            cleanArt.startsWith("/") -> android.net.Uri.fromFile(java.io.File(cleanArt))
+            cleanArt.startsWith("file://") || cleanArt.startsWith("content://") -> android.net.Uri.parse(cleanArt)
+            else -> {
+                val ytId = Regex("/vi/([a-zA-Z0-9_-]{11})/").find(cleanArt)?.groupValues?.getOrNull(1)
+                val localArtFile = ytId?.let { java.io.File(java.io.File(context.filesDir, "artwork"), "$it.jpg") }
+                if (localArtFile != null && localArtFile.exists() && localArtFile.length() > 512L) {
+                    android.net.Uri.fromFile(localArtFile)
+                } else if (!title.isNullOrBlank() || !artist.isNullOrBlank()) {
+                    com.example.myplayer.data.artwork.model.ArtworkModel(
+                        title = title,
+                        artist = artist,
+                        localUri = cleanArt.ifBlank { null }
+                    )
+                } else {
+                    cleanArt.ifBlank { null }
+                }
+            }
+        }
+    }
+
+    val artSize = 256.dp
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(CrimsonDayBg)
+    ) {
+        // ── 1. TOP BAND: Bold Crimson Red Poster Stage ───────────────────────
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .crimsonPosterBand(0, topBorder = false, bottomBorder = true)
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Top Action Row: Back | NOW PLAYING badge | Queue & Options
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .brutalistShadow(offsetX = 3.dp, offsetY = 3.dp, shadowColor = CrimsonDayInk, enabled = true)
+                        .background(PureWhite, RectangleShape)
+                        .border(BorderStroke(2.dp, CrimsonDayInk), RectangleShape)
+                        .bouncyPopClick(onClick = onBack),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = "Back",
+                        tint = CrimsonDayInk,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .brutalistShadow(offsetX = 3.dp, offsetY = 3.dp, shadowColor = CrimsonDayInk, enabled = true)
+                        .background(CrimsonGold, RectangleShape)
+                        .border(BorderStroke(2.dp, CrimsonDayInk), RectangleShape)
+                        .bouncyPopClick(onClick = onOptions)
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    val qualityLabel = "NOW PLAYING"
+                    Text(
+                        text = qualityLabel,
+                        color = CrimsonDayInk,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.sp
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .brutalistShadow(offsetX = 3.dp, offsetY = 3.dp, shadowColor = CrimsonDayInk, enabled = true)
+                            .background(PureWhite, RectangleShape)
+                            .border(BorderStroke(2.dp, CrimsonDayInk), RectangleShape)
+                            .bouncyPopClick(onClick = onOpenQueue),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                            contentDescription = "Queue",
+                            tint = CrimsonDayInk,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .brutalistShadow(offsetX = 3.dp, offsetY = 3.dp, shadowColor = CrimsonDayInk, enabled = true)
+                            .background(PureWhite, RectangleShape)
+                            .border(BorderStroke(2.dp, CrimsonDayInk), RectangleShape)
+                            .bouncyPopClick(onClick = onOptions),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreHoriz,
+                            contentDescription = "Options",
+                            tint = CrimsonDayInk,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+
+            // Centerpiece Sharp 0.dp Square Album Art with Thick Black Frame & 6.dp Hard Black Offset Shadow
+            Box(
+                modifier = Modifier
+                    .size(artSize)
+                    .brutalistShadow(offsetX = 6.dp, offsetY = 6.dp, shadowColor = CrimsonDayInk, enabled = true)
+                    .background(CrimsonGold, RectangleShape)
+                    .border(BorderStroke(3.dp, CrimsonDayInk), RectangleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (resolvedArtModel != null) {
+                    val stableKey = remember(artUri, title, artist) {
+                        artUri?.takeIf { it.isNotBlank() } ?: "${artist.orEmpty()}_${title.orEmpty()}"
+                    }
+                    val imgReq = remember(context, resolvedArtModel, stableKey) {
+                        coil.request.ImageRequest.Builder(context)
+                            .data(resolvedArtModel)
+                            .diskCacheKey(stableKey)
+                            .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
+                            .diskCachePolicy(coil.request.CachePolicy.ENABLED)
+                            .crossfade(true)
+                            .build()
+                    }
+                    AsyncImage(
+                        model = imgReq,
+                        contentDescription = title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Filled.MusicNote,
+                        contentDescription = null,
+                        tint = CrimsonDayInk,
+                        modifier = Modifier.size(84.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(4.dp))
+        }
+
+        // ── 2. MIDDLE BAND: Sunburst Gold Title, Artist & Favorite ───────────
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .crimsonPosterBand(3, topBorder = false, bottomBorder = true)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    text = title?.ifBlank { "No song playing" } ?: "No song playing",
+                    color = CrimsonDayInk,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = artist?.ifBlank { "Unknown Artist" } ?: "Unknown Artist",
+                    color = CrimsonDayMuted,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .brutalistShadow(offsetX = 3.dp, offsetY = 3.dp, shadowColor = CrimsonDayInk, enabled = true)
+                    .background(if (isFavorite) CrimsonHeroRed else PureWhite, RectangleShape)
+                    .border(BorderStroke(2.dp, CrimsonDayInk), RectangleShape)
+                    .bouncyPopClick(onClick = onFavorite),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    contentDescription = "Favorite",
+                    tint = if (isFavorite) PureWhite else CrimsonDayInk,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+
+        // ── 3. BOTTOM BAND: Warm Paper Cream Scrubber & Sharp Square Controls ─
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(CrimsonDayBg)
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+        ) {
+            Slider(
+                value = displayFraction,
+                onValueChange = {
+                    isScrubbing = true
+                    scrubFraction = it
+                },
+                onValueChangeFinished = {
+                    if (hasValidDuration) {
+                        onSeek((scrubFraction * durationMs).toLong())
+                    }
+                    isScrubbing = false
+                },
+                colors = SliderDefaults.colors(
+                    thumbColor = CrimsonDayInk,
+                    activeTrackColor = CrimsonHeroRed,
+                    inactiveTrackColor = CrimsonDayInk.copy(alpha = 0.22f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(28.dp)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = formatTime(displayPosMs),
+                    color = CrimsonDayInk,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = if (hasValidDuration) formatTime(durationMs) else "--:--",
+                    color = CrimsonDayMuted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // Sharp 0.dp Square Transport Row: [Shuffle] [Prev] [PLAY/PAUSE] [Next] [Repeat]
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Shuffle
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .brutalistShadow(offsetX = 3.dp, offsetY = 3.dp, shadowColor = CrimsonDayInk, enabled = true)
+                        .background(if (isShuffleEnabled) CrimsonRoyalBlue else PureWhite, RectangleShape)
+                        .border(BorderStroke(2.dp, CrimsonDayInk), RectangleShape)
+                        .bouncyPopClick(onClick = onShuffle),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Shuffle,
+                        contentDescription = "Shuffle",
+                        tint = if (isShuffleEnabled) PureWhite else CrimsonDayInk,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                // Skip Previous
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .brutalistShadow(offsetX = 3.dp, offsetY = 3.dp, shadowColor = CrimsonDayInk, enabled = true)
+                        .background(PureWhite, RectangleShape)
+                        .border(BorderStroke(2.dp, CrimsonDayInk), RectangleShape)
+                        .bouncyPopClick(onClick = onPrevious),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SkipPrevious,
+                        contentDescription = "Previous",
+                        tint = CrimsonDayInk,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+
+                // Hero Sharp Square Play/Pause Button
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .brutalistShadow(offsetX = 5.dp, offsetY = 5.dp, shadowColor = CrimsonDayInk, enabled = true)
+                        .background(CrimsonHeroRed, RectangleShape)
+                        .border(BorderStroke(2.5.dp, CrimsonDayInk), RectangleShape)
+                        .bouncyPopClick(onClick = onPlayPause),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        tint = PureWhite,
+                        modifier = Modifier.size(38.dp)
+                    )
+                }
+
+                // Skip Next
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .brutalistShadow(offsetX = 3.dp, offsetY = 3.dp, shadowColor = CrimsonDayInk, enabled = true)
+                        .background(PureWhite, RectangleShape)
+                        .border(BorderStroke(2.dp, CrimsonDayInk), RectangleShape)
+                        .bouncyPopClick(onClick = onNext),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SkipNext,
+                        contentDescription = "Next",
+                        tint = CrimsonDayInk,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+
+                // Repeat
+                val repeatIcon = if (repeatMode == 1) Icons.Filled.RepeatOne else Icons.Filled.Repeat
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .brutalistShadow(offsetX = 3.dp, offsetY = 3.dp, shadowColor = CrimsonDayInk, enabled = true)
+                        .background(if (repeatMode > 0) CrimsonEmerald else PureWhite, RectangleShape)
+                        .border(BorderStroke(2.dp, CrimsonDayInk), RectangleShape)
+                        .bouncyPopClick(onClick = onRepeat),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = repeatIcon,
+                        contentDescription = "Repeat",
+                        tint = if (repeatMode > 0) PureWhite else CrimsonDayInk,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            // Clean clearance for persistent NowPlayingBottomDockBar
+            Spacer(
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .height(80.dp)
+            )
+        }
+    }
 }

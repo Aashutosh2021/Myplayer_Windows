@@ -93,6 +93,7 @@ import com.example.myplayer.ui.theme.NeonLimePrimary
 import com.example.myplayer.ui.theme.ThemeState
 import com.example.myplayer.ui.theme.bouncyPopClick
 import com.example.myplayer.ui.theme.slidePopIn
+import com.example.myplayer.ui.theme.themeShape
 
 private sealed interface ExploreBoardTile {
     val key: String
@@ -419,7 +420,7 @@ fun TrendingScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = themeShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.clickable { viewModel.openTasteSelector() }
@@ -480,7 +481,7 @@ fun TrendingScreen(
                 Box(
                     modifier = Modifier
                         .height(36.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(themeShape(18.dp))
                         .background(bg)
                         .clickable {
                             selectedArtistFilter = null
@@ -535,7 +536,7 @@ fun TrendingScreen(
                                     modifier = Modifier
                                         .size(92.dp)
                                         .shadow(8.dp, RoundedCornerShape(20.dp), spotColor = Color(0x22000000))
-                                        .clip(RoundedCornerShape(20.dp))
+                                        .clip(themeShape(20.dp))
                                         .background(Color(0xFF262C38)),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -544,7 +545,7 @@ fun TrendingScreen(
                                         title = firstTrack?.title ?: "Trending",
                                         artist = firstTrack?.artist ?: "Hotlist",
                                         size = 92.dp,
-                                        shape = RoundedCornerShape(20.dp),
+                                        shape = themeShape(20.dp),
                                         iconSize = 36.dp
                                     )
                                 }
@@ -589,7 +590,7 @@ fun TrendingScreen(
                                         onNavigateToNowPlaying()
                                     },
                                     modifier = Modifier.weight(1f).height(48.dp),
-                                    shape = RoundedCornerShape(24.dp),
+                                    shape = themeShape(24.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.primary,
                                         contentColor = MaterialTheme.colorScheme.onPrimary
@@ -607,7 +608,7 @@ fun TrendingScreen(
                                         onNavigateToNowPlaying()
                                     },
                                     modifier = Modifier.weight(1f).height(48.dp),
-                                    shape = RoundedCornerShape(24.dp),
+                                    shape = themeShape(24.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.surfaceVariant,
                                         contentColor = MaterialTheme.colorScheme.onSurface
@@ -649,7 +650,7 @@ fun TrendingScreen(
                                     title = song.title,
                                     artist = song.artist,
                                     size = 46.dp,
-                                    shape = RoundedCornerShape(10.dp)
+                                    shape = themeShape(10.dp)
                                 )
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
@@ -738,7 +739,7 @@ fun TrendingScreen(
                                     Row(
                                         modifier = Modifier
                                             .height(44.dp)
-                                            .clip(RoundedCornerShape(22.dp))
+                                            .clip(themeShape(22.dp))
                                             .background(
                                                 if (isPicked) MaterialTheme.colorScheme.primary
                                                 else MaterialTheme.colorScheme.surfaceContainerHigh
@@ -841,7 +842,7 @@ private fun ExploreFeatureActionCard(
     onClick: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = themeShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
         modifier = modifier.bouncyPopClick(onClick = onClick)
@@ -853,7 +854,7 @@ private fun ExploreFeatureActionCard(
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(themeShape(12.dp))
                     .background(accent.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -944,7 +945,7 @@ private fun OpenTuneMoodTile(
         modifier = Modifier
             .fillMaxWidth()
             .height(height)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(themeShape(22.dp))
             .background(Brush.linearGradient(listOf(moodColor, moodAccent)))
             .bouncyPopClick(onClick = onClick)
     ) {
@@ -968,7 +969,7 @@ private fun OpenTuneMoodTile(
                 title = title,
                 artist = subtitle,
                 size = height,
-                shape = RoundedCornerShape(0.dp),
+                shape = themeShape(0.dp),
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -1026,7 +1027,7 @@ private fun OpenTuneBoardTrackCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(aspectRatio)
-                .clip(RoundedCornerShape(22.dp))
+                .clip(themeShape(22.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         ) {
             AlbumArtImage(
@@ -1034,7 +1035,7 @@ private fun OpenTuneBoardTrackCard(
                 title = song.title,
                 artist = song.artist,
                 size = 180.dp,
-                shape = RoundedCornerShape(22.dp),
+                shape = themeShape(22.dp),
                 modifier = Modifier.fillMaxSize()
             )
             Text(
@@ -1045,7 +1046,7 @@ private fun OpenTuneBoardTrackCard(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(10.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(themeShape(10.dp))
                     .background(Color.Black.copy(alpha = 0.55f))
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             )

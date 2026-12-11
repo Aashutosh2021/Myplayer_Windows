@@ -107,23 +107,35 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.RectangleShape
 import com.example.myplayer.myplayerfx.audio.MyPlayerAudioTap
+import com.example.myplayer.ui.theme.CrimsonDayBg
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDayMuted
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.CrimsonDaySurfaceHigh
+import com.example.myplayer.ui.theme.CrimsonDaySurfaceLow
+import com.example.myplayer.ui.theme.CrimsonGold
+import com.example.myplayer.ui.theme.CrimsonHeroRed
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.brutalistShadow
+import com.example.myplayer.ui.theme.themeShape
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 object LabColors {
-    val Card = Color(0xFF1C1C1E)
-    val Stage = Color(0xFF0E0E10)
-    val StageLine = Color(0xFF2E2E32)
-    val Row = Color(0xFF26262A)
-    val RowSelected = Color(0xFF34343A)
-    val Chip = Color(0xFF232327)
-    val Primary = Color.White
-    val Secondary = Color(0xFF9A9AA0)
-    val Faint = Color(0xFF5C5C63)
-    val Ink = Color(0xFF8A8A92)
+    val Card: Color get() = if (ThemeState.isCrimsonTheme) CrimsonDaySurface else Color(0xFF1C1C1E)
+    val Stage: Color get() = if (ThemeState.isCrimsonTheme) CrimsonDaySurfaceLow else Color(0xFF0E0E10)
+    val StageLine: Color get() = if (ThemeState.isCrimsonTheme) CrimsonDayInk else Color(0xFF2E2E32)
+    val Row: Color get() = if (ThemeState.isCrimsonTheme) CrimsonDaySurfaceHigh else Color(0xFF26262A)
+    val RowSelected: Color get() = if (ThemeState.isCrimsonTheme) CrimsonGold else Color(0xFF34343A)
+    val Chip: Color get() = if (ThemeState.isCrimsonTheme) CrimsonDaySurface else Color(0xFF232327)
+    val Primary: Color get() = if (ThemeState.isCrimsonTheme) CrimsonDayInk else Color.White
+    val Secondary: Color get() = if (ThemeState.isCrimsonTheme) CrimsonDayMuted else Color(0xFF9A9AA0)
+    val Faint: Color get() = if (ThemeState.isCrimsonTheme) CrimsonDayMuted.copy(alpha = 0.65f) else Color(0xFF5C5C63)
+    val Ink: Color get() = if (ThemeState.isCrimsonTheme) CrimsonDayInk else Color(0xFF8A8A92)
 
     /** the equalizer's node colours, soft enough to sit on MyPlayer's greys and apart enough to tell */
     val Nodes = listOf(
@@ -141,11 +153,14 @@ fun LabCard(
     padding: Dp = 14.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val isCrimson = ThemeState.isCrimsonTheme
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
+            .brutalistShadow(offsetX = 4.dp, offsetY = 4.dp)
+            .clip(themeShape(26.dp))
             .background(LabColors.Card)
+            .then(if (isCrimson) Modifier.border(2.dp, CrimsonDayInk, RectangleShape) else Modifier)
             .padding(padding),
         content = content,
     )
@@ -158,13 +173,14 @@ fun LabStage(
     height: Dp = 132.dp,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val stageShape = themeShape(18.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(stageShape)
             .background(LabColors.Stage)
-            .border(1.dp, LabColors.StageLine, RoundedCornerShape(18.dp))
+            .border(if (ThemeState.isCrimsonTheme) 2.dp else 1.dp, LabColors.StageLine, stageShape)
             .damageBoundary(),
     ) {
         content()
@@ -920,7 +936,7 @@ private fun LabSelectRow(label: String, picked: Boolean, onClick: () -> Unit) {
 
 private const val LabSelectUnrollMs = 240
 private val LabSelectRowHeight = 44.dp
-private val LabSelectShape = RoundedCornerShape(16.dp)
-private val LabSelectColor = Color(0xFF141416)
-private val LabSelectEdge = Color(0xFF2A2A2F)
-private val LabSelectEdgeOpen = Color(0xFF3C3C42)
+private val LabSelectShape get() = themeShape(16.dp)
+private val LabSelectColor: Color get() = if (ThemeState.isCrimsonTheme) CrimsonDaySurface else Color(0xFF141416)
+private val LabSelectEdge: Color get() = if (ThemeState.isCrimsonTheme) CrimsonDayInk else Color(0xFF2A2A2F)
+private val LabSelectEdgeOpen: Color get() = if (ThemeState.isCrimsonTheme) CrimsonHeroRed else Color(0xFF3C3C42)

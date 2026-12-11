@@ -18,9 +18,9 @@ fun RecommendationReasonChip(reason: String) {
     Text(
         text = reason,
         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-        color = ClayPrimary,
+        color = if (ThemeState.isCrimsonTheme) CrimsonDayInk else ClayPrimary,
         modifier = Modifier
-            .claySurface(borderRadius = 12.dp, backgroundColor = MaterialTheme.colorScheme.surface)
+            .claySurface(borderRadius = 12.dp, backgroundColor = if (ThemeState.isCrimsonTheme) CrimsonGold else MaterialTheme.colorScheme.surface)
             .padding(horizontal = 8.dp, vertical = 4.dp)
     )
 }

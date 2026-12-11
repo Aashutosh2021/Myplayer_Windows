@@ -1,5 +1,7 @@
 package com.example.myplayer.ui.screens.settings
 
+import com.example.myplayer.ui.theme.*
+
 
 
 import android.content.ClipData
@@ -464,7 +466,7 @@ fun SettingsScreen(
                             localMusicFolderLauncher.launch(null)
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = themeShape(12.dp)
                     ) {
                         Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -482,7 +484,7 @@ fun SettingsScreen(
                             showManualFolderDialog = false
                         }
                     },
-                    shape = RoundedCornerShape(12.dp)
+                    shape = themeShape(12.dp)
                 ) {
                     Text("Save & Scan Path", fontWeight = FontWeight.Bold)
                 }
@@ -576,7 +578,7 @@ fun SettingsScreen(
             containerColor = MaterialTheme.colorScheme.surface,
             titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            shape = RoundedCornerShape(24.dp),
+            shape = themeShape(24.dp),
             icon = {
                 Icon(
                     Icons.Filled.LocalCafe,
@@ -600,7 +602,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = themeShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -676,7 +678,7 @@ fun SettingsScreen(
 
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
 
-            shape = RoundedCornerShape(24.dp),
+            shape = themeShape(24.dp),
 
             icon = { Icon(Icons.Filled.Person, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) },
 
@@ -716,7 +718,7 @@ fun SettingsScreen(
 
                         placeholder = { Text("Your Name", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)) },
 
-                        shape = RoundedCornerShape(12.dp)
+                        shape = themeShape(12.dp)
 
                     )
 
@@ -752,7 +754,7 @@ fun SettingsScreen(
 
                     ),
 
-                    shape = RoundedCornerShape(12.dp)
+                    shape = themeShape(12.dp)
 
                 ) {
 
@@ -806,7 +808,7 @@ fun SettingsScreen(
 
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
 
-            shape = RoundedCornerShape(24.dp),
+            shape = themeShape(24.dp),
 
             title = {
 
@@ -880,7 +882,7 @@ fun SettingsScreen(
 
                 textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
 
-                shape = RoundedCornerShape(24.dp),
+                shape = themeShape(24.dp),
 
                 title = { Text("Checking for Updates", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
 
@@ -928,7 +930,7 @@ fun SettingsScreen(
 
                 textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
 
-                shape = RoundedCornerShape(24.dp),
+                shape = themeShape(24.dp),
 
                 title = { Text("Up to Date", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
 
@@ -976,7 +978,7 @@ fun SettingsScreen(
 
                 textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
 
-                shape = RoundedCornerShape(24.dp),
+                shape = themeShape(24.dp),
 
                 icon = {
 
@@ -1034,7 +1036,7 @@ fun SettingsScreen(
 
                 textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
 
-                shape = RoundedCornerShape(24.dp),
+                shape = themeShape(24.dp),
 
                 title = { Text("Update Check", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
 
@@ -1082,7 +1084,7 @@ fun SettingsScreen(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (ThemeState.isCrimsonTheme) CrimsonDayBg else MaterialTheme.colorScheme.background)
             .statusBarsPadding(),
         contentPadding = PaddingValues(bottom = bottomPadding + 32.dp)
     ) {
@@ -1109,7 +1111,7 @@ fun SettingsScreen(
 
                         .size(42.dp)
 
-                        .clip(CircleShape)
+                        .clip(themeCircleOrSquare())
 
                         .background(MaterialTheme.colorScheme.surface)
 
@@ -1182,7 +1184,7 @@ fun SettingsScreen(
                 Box(
                     modifier = Modifier
                         .size(42.dp)
-                        .clip(CircleShape)
+                        .clip(themeCircleOrSquare())
                         .background(MaterialTheme.colorScheme.surface)
                         .clickable(onClick = onNavigateToRemoteNotifications),
                     contentAlignment = Alignment.Center
@@ -1199,7 +1201,7 @@ fun SettingsScreen(
                                 .align(Alignment.TopEnd)
                                 .padding(top = 9.dp, end = 9.dp)
                                 .size(8.dp)
-                                .clip(CircleShape)
+                                .clip(themeCircleOrSquare())
                                 .background(com.example.myplayer.ui.myplayer.MyPlayerAccentGreen)
                         )
                     }
@@ -1211,7 +1213,7 @@ fun SettingsScreen(
 
                 Card(
 
-                    shape = RoundedCornerShape(20.dp),
+                    shape = themeShape(20.dp),
 
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
 
@@ -1907,7 +1909,7 @@ fun SettingsScreen(
         if (isDonateHighlighted) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = themeShape(20.dp),
                     color = com.example.myplayer.ui.theme.NeonLimePrimary.copy(alpha = 0.16f),
                     border = BorderStroke(1.5.dp, com.example.myplayer.ui.theme.NeonLimePrimary),
                     modifier = Modifier
@@ -1946,7 +1948,7 @@ fun SettingsScreen(
                                 containerColor = com.example.myplayer.ui.theme.NeonLimePrimary,
                                 contentColor = Color.Black
                             ),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = themeShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                         ) {
                             Text("Got It 👍", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
@@ -2138,7 +2140,7 @@ private fun MyPlayerSettingsCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isCrimson = ThemeState.isCrimsonTheme
-    val resolvedShape = if (isCrimson) RectangleShape else RoundedCornerShape(24.dp)
+    val resolvedShape = if (isCrimson) RectangleShape else themeShape(24.dp)
     val resolvedBorder = border ?: if (isCrimson) BorderStroke(2.dp, CrimsonDayInk) else null
     Surface(
         shape = resolvedShape,
@@ -2194,7 +2196,7 @@ private fun MyPlayerSettingsToggleRow(
 
                 .size(40.dp)
 
-                .clip(RoundedCornerShape(12.dp))
+                .clip(themeShape(12.dp))
 
                 .background(MaterialTheme.colorScheme.surfaceVariant),
 
@@ -2304,7 +2306,7 @@ private fun MyPlayerSettingsNavigationRow(
 
                 .size(40.dp)
 
-                .clip(RoundedCornerShape(12.dp))
+                .clip(themeShape(12.dp))
 
                 .background(MaterialTheme.colorScheme.surfaceVariant),
 
@@ -2396,7 +2398,7 @@ private fun MyPlayerSettingsInfoRow(
 
                 .size(40.dp)
 
-                .clip(RoundedCornerShape(12.dp))
+                .clip(themeShape(12.dp))
 
                 .background(MaterialTheme.colorScheme.surfaceVariant),
 
@@ -2585,7 +2587,7 @@ private fun SongHistoryDialog(
             modifier = Modifier
                 .widthIn(min = 480.dp, max = 680.dp)
                 .fillMaxHeight(0.84f),
-            shape = RoundedCornerShape(24.dp),
+            shape = themeShape(24.dp),
             color = MaterialTheme.colorScheme.background
         ) {
             Column(
@@ -2623,7 +2625,7 @@ private fun SongHistoryDialog(
                                     color = MaterialTheme.colorScheme.onBackground
                                 )
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = themeShape(12.dp),
                                     color = MaterialTheme.colorScheme.surfaceVariant
                                 ) {
                                     Text(
@@ -2704,7 +2706,8 @@ private fun SongHistoryDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                                    .clip(themeShape(16.dp))
                                     .background(MaterialTheme.colorScheme.surfaceContainer)
                                     .clickable { onPlaySong(song) }
                                     .padding(10.dp),
@@ -2713,7 +2716,7 @@ private fun SongHistoryDialog(
                                 Box(
                                     modifier = Modifier
                                         .size(48.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(themeShape(10.dp))
                                         .background(MaterialTheme.colorScheme.surfaceVariant),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -2751,7 +2754,7 @@ private fun SongHistoryDialog(
                                     ) {
                                         if (!song.isOnline) {
                                             Surface(
-                                                shape = RoundedCornerShape(4.dp),
+                                                shape = themeShape(4.dp),
                                                 color = (if (ThemeState.isDarkMode) Color(0xFF66BB6A) else Color(0xFF2E7D32)).copy(alpha = 0.15f)
                                             ) {
                                                 Row(
@@ -2775,7 +2778,7 @@ private fun SongHistoryDialog(
                                             }
                                         } else {
                                             Surface(
-                                                shape = RoundedCornerShape(4.dp),
+                                                shape = themeShape(4.dp),
                                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                                             ) {
                                                 Row(

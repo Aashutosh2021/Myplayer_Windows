@@ -46,6 +46,8 @@ import com.example.myplayer.ui.screens.nowplaying.NowPlayingScreen
 import com.example.myplayer.ui.screens.search.SearchScreen
 import com.example.myplayer.ui.screens.settings.SettingsScreen
 import com.example.myplayer.ui.theme.CloudBlueBackground
+import com.example.myplayer.ui.theme.CrimsonDayBg
+import com.example.myplayer.ui.theme.ThemeState
 
 @Stable
 class DesktopShortcutState {
@@ -260,7 +262,8 @@ fun MainScreen(
         )
     }
 
-    Row(modifier = Modifier.fillMaxSize()) {
+    val mainCanvasBg = if (ThemeState.isCrimsonTheme) CrimsonDayBg else CloudBlueBackground
+    Row(modifier = Modifier.fillMaxSize().background(mainCanvasBg)) {
         FloatingNavBar(
             currentRoute = currentRoute,
             onNavigate = { route ->
@@ -292,7 +295,7 @@ fun MainScreen(
 
         Scaffold(
             modifier = Modifier.weight(1f).fillMaxHeight(),
-            containerColor = CloudBlueBackground,
+            containerColor = mainCanvasBg,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 Box(

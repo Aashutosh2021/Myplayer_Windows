@@ -1,5 +1,22 @@
 package com.example.myplayer.ui.myplayer
 
+import com.example.myplayer.ui.theme.*
+
+
+import androidx.compose.ui.graphics.RectangleShape
+import com.example.myplayer.ui.theme.CrimsonDayBg
+import com.example.myplayer.ui.theme.CrimsonDayInk
+import com.example.myplayer.ui.theme.CrimsonDayMuted
+import com.example.myplayer.ui.theme.CrimsonDaySurface
+import com.example.myplayer.ui.theme.CrimsonDaySurfaceHigh
+import com.example.myplayer.ui.theme.CrimsonDaySurfaceLow
+import com.example.myplayer.ui.theme.CrimsonGold
+import com.example.myplayer.ui.theme.CrimsonHeroRed
+import com.example.myplayer.ui.theme.CrimsonRoyalBlue
+import com.example.myplayer.ui.theme.ThemeState
+import com.example.myplayer.ui.theme.brutalistShadow
+import com.example.myplayer.ui.theme.themeCircleOrSquare
+import com.example.myplayer.ui.theme.themeShape
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -69,8 +86,8 @@ enum class MyPlayerVibeCategory(
         label = "Gym / Beast Mode",
         emoji = "💪🔥",
         badgeText = "BEAST & HUSTLE MODE",
-        accentColor = Color(0xFF38E54D),
-        secondaryColor = Color(0xFF00BFA5),
+        accentColor = Color(0xFFFF6D00),
+        secondaryColor = Color(0xFFF59E0B),
         primaryButtonText = "Aaj Toofani Karenge! 💪",
         switchButtonText = "Next Banger 🔥"
     ),
@@ -308,10 +325,16 @@ fun MyPlayerVibeCheckPopupDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .wrapContentHeight()
-                .shadow(24.dp, RoundedCornerShape(30.dp)),
-            shape = RoundedCornerShape(30.dp),
-            color = Color(0xFF121217),
-            border = BorderStroke(
+                .then(
+                    if (false) {
+                        Modifier
+                    } else {
+                        Modifier.shadow(24.dp, themeShape(30.dp))
+                    }
+                ),
+            shape = themeShape(30.dp),
+            color = if (false) Color.Transparent else Color(0xFF121217),
+            border = if (false) null else BorderStroke(
                 width = 1.8.dp,
                 brush = Brush.linearGradient(
                     colors = listOf(event.category.accentColor, event.category.secondaryColor)
@@ -322,18 +345,26 @@ fun MyPlayerVibeCheckPopupDialog(
                 modifier = Modifier
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                event.category.accentColor.copy(alpha = 0.22f),
-                                Color(0xFF121217),
-                                Color(0xFF0C0C10)
-                            )
+                            colors = if (false) {
+                                listOf(
+                                    event.category.accentColor.copy(alpha = 0.22f),
+                                    Color.Transparent,
+                                    Color.Transparent
+                                )
+                            } else {
+                                listOf(
+                                    event.category.accentColor.copy(alpha = 0.22f),
+                                    Color(0xFF121217),
+                                    Color(0xFF0C0C10)
+                                )
+                            }
                         )
                     )
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = themeShape(20.dp),
                     color = event.category.accentColor.copy(alpha = 0.20f),
                     border = BorderStroke(1.dp, event.category.accentColor.copy(alpha = 0.60f))
                 ) {
@@ -352,7 +383,7 @@ fun MyPlayerVibeCheckPopupDialog(
                     modifier = Modifier
                         .size(84.dp)
                         .scale(emojiScale)
-                        .clip(CircleShape)
+                        .clip(themeCircleOrSquare())
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
@@ -392,7 +423,7 @@ fun MyPlayerVibeCheckPopupDialog(
 
                 Button(
                     onClick = onDismiss,
-                    shape = RoundedCornerShape(24.dp),
+                    shape = themeShape(24.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = event.category.accentColor,
                         contentColor = Color.White
@@ -415,7 +446,7 @@ fun MyPlayerVibeCheckPopupDialog(
                         onDismiss()
                         onSwitchVibeClick()
                     },
-                    shape = RoundedCornerShape(24.dp),
+                    shape = themeShape(24.dp),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                     modifier = Modifier
@@ -438,10 +469,12 @@ fun MyPlayerFunnyVibeCheckSettingsCard(
     myplayerState: MyPlayerUiStateHolder
 ) {
     Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MyPlayerSurface,
-        border = BorderStroke(1.dp, MyPlayerAccentPurple.copy(alpha = 0.55f)),
-        modifier = Modifier.fillMaxWidth()
+        shape = themeShape(28.dp),
+        color = if (false) Color.Transparent else MyPlayerSurface,
+        border = if (false) null else BorderStroke(1.dp, MyPlayerAccentPurple.copy(alpha = 0.55f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
             Row(
@@ -451,7 +484,7 @@ fun MyPlayerFunnyVibeCheckSettingsCard(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(CircleShape)
+                        .clip(themeCircleOrSquare())
                         .background(MyPlayerAccentPurple.copy(alpha = 0.22f)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -499,7 +532,7 @@ fun MyPlayerFunnyVibeCheckSettingsCard(
                         ).forEach { (mins, label) ->
                             val selected = myplayerState.vibePopupIntervalMin == mins
                             Surface(
-                                shape = RoundedCornerShape(20.dp),
+                                shape = themeShape(20.dp),
                                 color = if (selected) Color.White else MyPlayerSurfaceHigh,
                                 modifier = Modifier
                                     .weight(1f)
@@ -529,7 +562,7 @@ fun MyPlayerFunnyVibeCheckSettingsCard(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(MyPlayerVibeCategory.entries) { cat ->
                             Surface(
-                                shape = RoundedCornerShape(18.dp),
+                                shape = themeShape(18.dp),
                                 color = cat.accentColor.copy(alpha = 0.20f),
                                 border = BorderStroke(1.dp, cat.accentColor.copy(alpha = 0.65f)),
                                 modifier = Modifier.clickable {
@@ -565,7 +598,7 @@ fun MyPlayerPlaybackAndMoodSettingsScreen(
         item {
             IconButton(
                 onClick = onBack,
-                modifier = Modifier.size(42.dp).clip(CircleShape).background(MyPlayerSurface)
+                modifier = Modifier.size(42.dp).clip(themeCircleOrSquare()).background(MyPlayerSurface)
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
             }

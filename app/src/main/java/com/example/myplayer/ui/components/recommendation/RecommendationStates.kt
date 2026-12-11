@@ -34,7 +34,7 @@ fun RecommendationEmptyState(
                 .clayConcave(borderRadius = 40.dp, backgroundColor = MaterialTheme.colorScheme.surface),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Filled.LibraryMusic, null, tint = TextMuted, modifier = Modifier.size(36.dp))
+            Icon(Icons.Filled.LibraryMusic, null, tint = if (ThemeState.isCrimsonTheme) CrimsonDayInk else TextMuted, modifier = Modifier.size(36.dp))
         }
         Spacer(Modifier.height(16.dp))
         Text(

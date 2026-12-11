@@ -136,7 +136,7 @@ fun FloatingNavBar(
                 animationSpec = tween(140),
                 label = "navBg_${item.route}"
             )
-            val itemShape = if (isCrimson) RectangleShape else RoundedCornerShape(12.dp)
+            val itemShape = if (isCrimson) RectangleShape else themeShape(12.dp)
 
             Row(
                 modifier = Modifier
@@ -186,7 +186,7 @@ fun FloatingNavBar(
             ThemeState.effectiveDarkMode -> Color(0xFF1F2532)
             else -> SoftGraySurface
         }
-        val themeBtnShape = if (isCrimson) RectangleShape else RoundedCornerShape(12.dp)
+        val themeBtnShape = if (isCrimson) RectangleShape else themeShape(12.dp)
         val themeBtnInk = if (isCrimson) contrastInkFor(themeBaseBg) else CharcoalPrimary
         Row(
             modifier = Modifier

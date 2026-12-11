@@ -64,7 +64,7 @@ fun SearchScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (ThemeState.isCrimsonTheme) CrimsonDayBg else MaterialTheme.colorScheme.background)
             .statusBarsPadding()
     ) {
         // ── Header ────────────────────────────────────────────────────────────
@@ -194,7 +194,7 @@ fun SearchScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 10.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(themeShape(16.dp))
                         .clickable {
                             clipboardLink?.let { link ->
                                 onlineViewModel.onQueryChange(link)
@@ -202,7 +202,7 @@ fun SearchScreen(
                             }
                             clipboardLink = null
                         },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = themeShape(16.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
                 ) {

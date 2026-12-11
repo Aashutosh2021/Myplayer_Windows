@@ -334,8 +334,9 @@ fun LibraryScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(themeShape(12.dp))
                                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .then(if (ThemeState.isCrimsonTheme) Modifier.border(2.dp, CrimsonDayInk) else Modifier)
                                     .pointerHoverIcon(PointerIcon.Hand)
                                     .clickable {
                                         viewModel.addSongToPlaylist(playlist.id, song)
@@ -389,7 +390,7 @@ fun LibraryScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(if (ThemeState.isCrimsonTheme) CrimsonDayBg else MaterialTheme.colorScheme.background)
                 .statusBarsPadding()
         ) {
             Row(
@@ -421,7 +422,7 @@ fun LibraryScreen(
                         OutlinedButton(
                             onClick = { localFolderLauncher.launch(null) },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = themeShape(12.dp),
                             modifier = Modifier.height(34.dp)
                         ) {
                             Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -431,7 +432,7 @@ fun LibraryScreen(
                         OutlinedButton(
                             onClick = { viewModel.rescanLocalSongs() },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = themeShape(12.dp),
                             modifier = Modifier.height(34.dp)
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -519,7 +520,7 @@ fun LibraryScreen(
         contentPadding = PaddingValues(bottom = bottomPadding + 28.dp),
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (ThemeState.isCrimsonTheme) CrimsonDayBg else MaterialTheme.colorScheme.background)
             .statusBarsPadding()
     ) {
         // ── OpenTune Library PageHeader ─────────────────────────────────────
@@ -541,9 +542,9 @@ fun LibraryScreen(
                 Row(
                     modifier = Modifier
                         .height(50.dp)
-                        .clip(CircleShape)
+                        .clip(themeCircleOrSquare())
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), CircleShape)
+                        .border(if (ThemeState.isCrimsonTheme) 2.dp else 1.dp, if (ThemeState.isCrimsonTheme) CrimsonDayInk else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), themeCircleOrSquare())
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -668,7 +669,7 @@ fun LibraryScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(themeShape(20.dp))
                         .pointerHoverIcon(PointerIcon.Hand)
                         .bouncyPopClick { showCreatePlaylistDialog = true }
                         .padding(horizontal = 4.dp, vertical = 10.dp),
@@ -677,7 +678,7 @@ fun LibraryScreen(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(CircleShape)
+                            .clip(themeCircleOrSquare())
                             .background(Color(0xFF1DB954)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -837,7 +838,7 @@ fun LibraryScreen(
                         Box(
                             modifier = Modifier
                                 .size(24.dp)
-                                .clip(CircleShape)
+                                .clip(themeCircleOrSquare())
                                 .background(Color(0xFFFF0033)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -895,7 +896,7 @@ fun LibraryScreen(
                             Box(
                                 modifier = Modifier
                                     .size(60.dp)
-                                    .clip(CircleShape)
+                                    .clip(themeCircleOrSquare())
                                     .background(Color(0xFFFF0033)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -920,7 +921,8 @@ fun LibraryScreen(
                             Box(
                                 modifier = Modifier
                                     .size(56.dp)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                                    .clip(themeShape(16.dp))
                                     .background(Color(0x26FF0033)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -954,7 +956,7 @@ fun LibraryScreen(
                         Box(
                             modifier = Modifier
                                 .size(24.dp)
-                                .clip(CircleShape)
+                                .clip(themeCircleOrSquare())
                                 .background(Color(0xFF1DB954)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -1012,7 +1014,7 @@ fun LibraryScreen(
                             Box(
                                 modifier = Modifier
                                     .size(60.dp)
-                                    .clip(CircleShape)
+                                    .clip(themeCircleOrSquare())
                                     .background(Color(0xFF1DB954)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -1037,7 +1039,8 @@ fun LibraryScreen(
                             Box(
                                 modifier = Modifier
                                     .size(56.dp)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                                    .clip(themeShape(16.dp))
                                     .background(Color(0x261DB954)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -1164,7 +1167,7 @@ private fun OpenTuneLibraryExperienceCards(
                     modifier = Modifier
                         .width(cardWidth)
                         .height(198.dp)
-                        .clip(RoundedCornerShape(28.dp))
+                        .clip(themeShape(28.dp))
                         .background(Brush.linearGradient(listOf(face.top, face.bottom)))
                         .pointerHoverIcon(PointerIcon.Hand)
                         .bouncyPopClick(onClick = onClick)
@@ -1264,8 +1267,10 @@ private fun OpenTuneLibraryShortcut(
     Row(
         modifier = modifier
             .height(72.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+            .clip(themeShape(20.dp))
             .background(cardColor)
+                .then(if (ThemeState.isCrimsonTheme) Modifier.border(2.dp, CrimsonDayInk) else Modifier)
             .pointerHoverIcon(PointerIcon.Hand)
             .bouncyPopClick(onClick = onClick)
             .padding(horizontal = 14.dp),
@@ -1274,7 +1279,7 @@ private fun OpenTuneLibraryShortcut(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(13.dp))
+                .clip(themeShape(13.dp))
                 .background(badgeColor),
             contentAlignment = Alignment.Center
         ) {
@@ -1317,7 +1322,7 @@ private fun OpenTunePlaylistTile(
     Column(
         modifier = Modifier
             .width(164.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(themeShape(20.dp))
             .pointerHoverIcon(PointerIcon.Hand)
             .bouncyPopClick(onClick = onClick)
             .padding(4.dp)
@@ -1326,7 +1331,7 @@ private fun OpenTunePlaylistTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(20.dp))
+                .clip(themeShape(20.dp))
                 .then(
                     if (background != null) Modifier.background(background)
                     else Modifier.background(cardColor)
@@ -1441,12 +1446,12 @@ private fun OpenTuneReplayDialog(
 
                 item {
                     Surface(
-                        shape = RoundedCornerShape(28.dp),
+                        shape = themeShape(28.dp),
                         color = Color.Transparent,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 10.dp)
-                            .clip(RoundedCornerShape(28.dp))
+                            .clip(themeShape(28.dp))
                             .background(
                                 Brush.linearGradient(
                                     listOf(Color(0xFF5E1C5C), Color(0xFF2E1030), Color(0xFF15558A))
@@ -1502,7 +1507,7 @@ private fun OpenTuneReplayDialog(
                                         title = artist,
                                         artist = artist,
                                         size = 76.dp,
-                                        shape = CircleShape
+                                        shape = themeCircleOrSquare()
                                     )
                                     Spacer(Modifier.height(6.dp))
                                     Text(
@@ -1546,8 +1551,10 @@ private fun OpenTuneReplayDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 4.dp)
-                                .clip(RoundedCornerShape(16.dp))
+                                .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                                .clip(themeShape(16.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainer)
+                .then(if (ThemeState.isCrimsonTheme) Modifier.border(2.dp, CrimsonDayInk) else Modifier)
                                 .pointerHoverIcon(PointerIcon.Hand)
                                 .clickable {
                                     onPlaySong(song)
@@ -1568,7 +1575,7 @@ private fun OpenTuneReplayDialog(
                                 title = song.title,
                                 artist = song.artist,
                                 size = 46.dp,
-                                shape = RoundedCornerShape(10.dp)
+                                shape = themeShape(10.dp)
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
@@ -1639,7 +1646,7 @@ fun HybridSongsTab(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
                             onClick = onSelectLocalFolder,
-                            shape = RoundedCornerShape(12.dp)
+                            shape = themeShape(12.dp)
                         ) {
                             Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -1647,7 +1654,7 @@ fun HybridSongsTab(
                         }
                         OutlinedButton(
                             onClick = onScanDeviceAudio,
-                            shape = RoundedCornerShape(12.dp)
+                            shape = themeShape(12.dp)
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -1678,8 +1685,9 @@ fun HybridSongsTab(
                 Box(
                     modifier = Modifier
                         .size(112.dp)
-                        .shadow(12.dp, RoundedCornerShape(22.dp), spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
-                        .clip(RoundedCornerShape(22.dp))
+                        .shadow(12.dp, themeShape(22.dp), spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+                        .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                        .clip(themeShape(22.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     AlbumArtImage(
@@ -1687,7 +1695,7 @@ fun HybridSongsTab(
                         title = heroSong.title,
                         artist = heroSong.artist,
                         size = 112.dp,
-                        shape = RoundedCornerShape(22.dp),
+                        shape = themeShape(22.dp),
                         iconSize = 40.dp
                     )
                 }
@@ -1733,7 +1741,7 @@ fun HybridSongsTab(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = themeShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
@@ -1753,7 +1761,7 @@ fun HybridSongsTab(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = themeShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant,
                         contentColor = MaterialTheme.colorScheme.onSurface
@@ -1800,7 +1808,7 @@ fun HybridSongItem(
         modifier = Modifier
             .fillMaxWidth()
             .slidePopIn(index)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(themeShape(16.dp))
             .pointerHoverIcon(PointerIcon.Hand)
             .bouncyPopClick(onClick = onPlaySong)
             .padding(vertical = 12.dp, horizontal = 8.dp),
@@ -1980,9 +1988,11 @@ fun PlaylistsTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .slidePopIn(0)
-                        .shadow(4.dp, RoundedCornerShape(16.dp), spotColor = Color(0x10171C26))
-                        .clip(RoundedCornerShape(16.dp))
+                        .shadow(4.dp, themeShape(16.dp), spotColor = Color(0x10171C26))
+                        .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                        .clip(themeShape(16.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .then(if (ThemeState.isCrimsonTheme) Modifier.border(2.dp, CrimsonDayInk) else Modifier)
                         .pointerHoverIcon(PointerIcon.Hand)
                         .bouncyPopClick(onClick = onPlayFavoriteSongs)
                         .padding(14.dp),
@@ -1997,8 +2007,9 @@ fun PlaylistsTab(
                         Box(
                             modifier = Modifier
                                 .size(56.dp)
-                                .shadow(8.dp, RoundedCornerShape(16.dp), spotColor = Color(0x33171C26))
-                                .clip(RoundedCornerShape(16.dp))
+                                .shadow(8.dp, themeShape(16.dp), spotColor = Color(0x33171C26))
+                                .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                                .clip(themeShape(16.dp))
                                 .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.primaryContainer))),
                             contentAlignment = Alignment.Center
                         ) {
@@ -2037,7 +2048,7 @@ fun PlaylistsTab(
                         modifier = Modifier
                             .size(42.dp)
                             .shadow(2.dp, CircleShape, spotColor = Color(0x14000000))
-                            .clip(CircleShape)
+                            .clip(themeCircleOrSquare())
                             .background(MaterialTheme.colorScheme.surfaceContainerLowest),
                         contentAlignment = Alignment.Center
                     ) {
@@ -2076,7 +2087,7 @@ fun PlaylistsTab(
                         Box(
                             modifier = Modifier
                                 .size(80.dp)
-                                .clip(CircleShape)
+                                .clip(themeCircleOrSquare())
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                             contentAlignment = Alignment.Center
                         ) {
@@ -2179,9 +2190,11 @@ fun PlaylistsTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .slidePopIn(index + 1)
-                            .shadow(2.dp, RoundedCornerShape(16.dp), spotColor = Color(0x0A000000))
-                            .clip(RoundedCornerShape(16.dp))
+                            .shadow(2.dp, themeShape(16.dp), spotColor = Color(0x0A000000))
+                            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                            .clip(themeShape(16.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .then(if (ThemeState.isCrimsonTheme) Modifier.border(2.dp, CrimsonDayInk) else Modifier)
                             .pointerHoverIcon(PointerIcon.Hand)
                             .bouncyPopClick { onPlaylistClick(playlist.id) }
                             .padding(12.dp),
@@ -2211,8 +2224,8 @@ fun PlaylistsTab(
                         Box(
                             modifier = Modifier
                                 .size(56.dp)
-                                .shadow(3.dp, RoundedCornerShape(12.dp), spotColor = Color(0x14171C26))
-                                .clip(RoundedCornerShape(12.dp))
+                                .shadow(3.dp, themeShape(12.dp), spotColor = Color(0x14171C26))
+                                .clip(themeShape(12.dp))
                                 .background(iconBgColor),
                             contentAlignment = Alignment.Center
                         ) {
@@ -2256,7 +2269,7 @@ fun PlaylistsTab(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(themeShape(12.dp))
                                     .clickable { onTogglePlaylistDownload(playlist.id) }
                                     .padding(horizontal = 8.dp, vertical = 6.dp)
                             ) {

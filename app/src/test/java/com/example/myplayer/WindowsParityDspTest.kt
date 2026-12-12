@@ -213,6 +213,8 @@ class WindowsParityDspTest {
             .putBoolean("fx_eight_d_on", true)
             .commit()
 
+        MyPlayerAudioFxDspBridge.orbitMode = SpatialOrbitMode.OFF
+        MyPlayerAudioFxDspBridge.eightDEnabled = false
         try {
             MyPlayerAudioFxDspBridge.attach(fx = fx, context = ctx)
             MyPlayerAudioFxDspBridge.loadFineTune(ctx)

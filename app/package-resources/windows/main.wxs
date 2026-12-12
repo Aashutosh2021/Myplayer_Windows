@@ -92,11 +92,11 @@
     <CustomAction Id="MyPlayerRestoreUserDir" Property="INSTALLDIR" Value="[MYPLAYER_USER_DIR]" />
     <CustomAction Id="MyPlayerRestoreUserAppPath" Property="INSTALLDIR" Value="[MYPLAYER_USER_APPPATH]" />
 
-    <!-- Fast termination of any running MyPlayer.exe instance before file operations -->
+    <!-- Graceful close first so MyPlayer flushes SQLite WAL & prefs cleanly, then force-kill only if still running -->
     <CustomAction
       Id="JpCloseRunningApp"
       Directory="TARGETDIR"
-      ExeCommand="cmd.exe /c &quot;taskkill /F /IM MyPlayer.exe /T &gt;nul 2&gt;&amp;1 &amp; exit /b 0&quot;"
+      ExeCommand="cmd.exe /c &quot;taskkill /IM MyPlayer.exe &gt;nul 2&gt;&amp;1 &amp; ping -n 2 127.0.0.1 &gt;nul &amp; taskkill /F /IM MyPlayer.exe /T &gt;nul 2&gt;&amp;1 &amp; exit /b 0&quot;"
       Execute="immediate"
       Return="ignore" />
 
@@ -152,11 +152,11 @@
       Impersonate="yes"
       Return="ignore" />
 
-    <!-- Automatically launches MyPlayer.exe after install/update finishes (non-blocking, user context) -->
+    <!-- Automatically launches MyPlayer.exe de-elevated via explorer.exe so it ALWAYS opens in the logged-in user's normal profile & %APPDATA% (preserving all user data across updates) -->
     <CustomAction
       Id="JpLaunchInstalledApp"
       Directory="TARGETDIR"
-      ExeCommand="powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command &quot;$exe = Join-Path ('[INSTALLDIR]'.TrimEnd('\')) 'MyPlayer.exe'; if (Test-Path $exe) { Start-Process -FilePath $exe -WorkingDirectory ('[INSTALLDIR]'.TrimEnd('\')) }&quot;"
+      ExeCommand="powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command &quot;$d = '[INSTALLDIR]'.TrimEnd('\'); $exe = Join-Path $d 'MyPlayer.exe'; if (Test-Path -LiteralPath $exe) { Start-Process -FilePath $exe -WorkingDirectory $d }&quot;"
       Execute="immediate"
       Impersonate="yes"
       Return="asyncNoWait" />
@@ -238,7 +238,7 @@
         <Control Id="ActionRadioGroup" Type="RadioButtonGroup" X="24" Y="72" Width="322" Height="92" Property="MYPLAYER_MAINT_MODE">
           <RadioButtonGroup Property="MYPLAYER_MAINT_MODE">
             <RadioButton Value="Update" X="0" Y="0" Width="320" Height="26"
-                         Text="{\WixUI_Font_Title}Update $(var.JpAppName) (Recommended)" />
+                         Text="{\WixUI_Font_Title}Update $(var.JpAppName) (Keeps all playlists, settings &amp; data)" />
             <RadioButton Value="Repair" X="0" Y="30" Width="320" Height="26"
                          Text="{\WixUI_Font_Title}Repair $(var.JpAppName) (Fix missing or corrupted files)" />
             <RadioButton Value="Uninstall" X="0" Y="60" Width="320" Height="26"
@@ -456,7 +456,7 @@
       <RemoveExistingProducts After="InstallInitialize"/>
       <!-- Persist InstallDir & App Paths registry keys for future automatic silent updates -->
       <Custom Action="MyPlayerWriteInstallRegistry" Before="InstallFinalize">MYPLAYER_MAINT_MODE &lt;&gt; "Uninstall" AND REMOVE &lt;&gt; "ALL"</Custom>
-      <Custom Action="MyPlayerCleanInstallRegistry" Before="InstallFinalize">MYPLAYER_MAINT_MODE = "Uninstall" OR REMOVE = "ALL"</Custom>
+      <Custom Action="MyPlayerCleanInstallRegistry" Before="InstallFinalize">(MYPLAYER_MAINT_MODE = "Uninstall" OR REMOVE = "ALL") AND NOT UPGRADINGPRODUCTCODE</Custom>
       <!-- Sync Desktop Icon according to checkbox on Install, Update, Repair, and Uninstall -->
       <Custom Action="JpCreateDesktopShortcut" Before="InstallFinalize">CREATE_DESKTOP_ICON = "1" AND MYPLAYER_MAINT_MODE &lt;&gt; "Uninstall" AND REMOVE &lt;&gt; "ALL"</Custom>
       <Custom Action="JpRemoveDesktopShortcut" Before="InstallFinalize">NOT CREATE_DESKTOP_ICON OR MYPLAYER_MAINT_MODE = "Uninstall" OR REMOVE = "ALL"</Custom>

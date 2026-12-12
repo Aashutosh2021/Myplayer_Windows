@@ -14,14 +14,7 @@ import java.sql.ResultSet
 class DesktopAppDatabase : AppDatabase() {
 
     private val dbFile: File by lazy {
-        val appData = System.getenv("APPDATA")
-        val baseDir = if (!appData.isNullOrBlank()) {
-            File(appData, "MyPlayer")
-        } else {
-            File(System.getProperty("user.home"), ".myplayer")
-        }
-        baseDir.mkdirs()
-        File(baseDir, "myplayer.db")
+        android.content.DesktopDataPaths.databaseFile
     }
 
     private val connection: Connection by lazy {
@@ -62,6 +55,8 @@ class DesktopAppDatabase : AppDatabase() {
     private fun initTables(conn: Connection) {
         conn.createStatement().use { stmt ->
             stmt.execute("PRAGMA journal_mode = WAL;")
+            stmt.execute("PRAGMA synchronous = FULL;")
+            stmt.execute("PRAGMA wal_autocheckpoint = 100;")
             stmt.execute("PRAGMA busy_timeout = 5000;")
             stmt.execute("""
                 CREATE TABLE IF NOT EXISTS songs (

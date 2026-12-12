@@ -29,31 +29,72 @@ interface SharedPreferences {
 }
 
 class DesktopSharedPreferences(private val name: String) : SharedPreferences {
-    private val dir = File(System.getProperty("user.home"), ".myplayer/prefs").apply { mkdirs() }
+    private val dir = DesktopDataPaths.prefsDir
     private val file = File(dir, "$name.properties")
+    private val backupFile = File(dir, "$name.properties.bak")
     private val data = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val writeLock = Any()
+
+    companion object {
+        // Critical user-state keys mirrored to HKCU Java Preferences so an installer
+        // update or crash can NEVER reset onboarding, user identity, or tour state.
+        private val CRITICAL_MIRROR_KEYS = setOf(
+            "onboarding_done",
+            "feature_tour_done",
+            "taste_onboarding_done",
+            "username",
+            "profile_id",
+            "joined_date",
+            "dual_ui_tour_done"
+        )
+    }
 
     init {
-        if (file.exists()) {
-            try {
-                file.bufferedReader(Charsets.UTF_8).use { reader ->
-                    val props = java.util.Properties()
-                    props.load(reader)
-                    props.forEach { (k, v) -> data[k.toString()] = v.toString() }
-                }
-            } catch (_: Exception) {}
-        } else {
-            try {
-                val legacy = Preferences.userRoot().node("myplayer/$name")
-                val keys = legacy.keys()
-                if (keys != null && keys.isNotEmpty()) {
-                    for (k in keys) {
-                        val v = legacy.get(k, null)
-                        if (v != null) data[k] = v
-                    }
+        val loadedPrimary = loadFromFile(file)
+        if (!loadedPrimary) {
+            val loadedBackup = loadFromFile(backupFile)
+            if (loadedBackup) {
+                persist()
+            } else {
+                // Fallback to legacy ~/.myplayer/prefs if present
+                val legacyFile = DesktopDataPaths.legacyDotRoot?.let { File(it, "prefs/$name.properties") }
+                if (legacyFile != null && loadFromFile(legacyFile)) {
                     persist()
                 }
-            } catch (_: Exception) {}
+            }
+        }
+        // Merge any missing critical keys from HKCU registry mirror (never overwrites existing file values)
+        try {
+            val regNode = Preferences.userRoot().node("myplayer/$name")
+            val keys = regNode.keys()
+            if (keys != null && keys.isNotEmpty()) {
+                var recoveredAny = false
+                for (k in keys) {
+                    if (!data.containsKey(k)) {
+                        val v = regNode.get(k, null)
+                        if (v != null) {
+                            data[k] = v
+                            recoveredAny = true
+                        }
+                    }
+                }
+                if (recoveredAny) persist()
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun loadFromFile(target: File): Boolean {
+        if (!target.exists() || target.length() <= 0L) return false
+        return try {
+            val props = java.util.Properties()
+            target.bufferedReader(Charsets.UTF_8).use { reader ->
+                props.load(reader)
+            }
+            if (props.isEmpty) return false
+            props.forEach { (k, v) -> data[k.toString()] = v.toString() }
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -77,8 +118,6 @@ class DesktopSharedPreferences(private val name: String) : SharedPreferences {
 
     override fun edit(): SharedPreferences.Editor = EditorImpl(this)
 
-    private val writeLock = Any()
-
     private fun persist() {
         synchronized(writeLock) {
             try {
@@ -86,12 +125,49 @@ class DesktopSharedPreferences(private val name: String) : SharedPreferences {
                 val props = java.util.Properties()
                 data.forEach { (k, v) -> props[k] = v }
                 val tmp = File(dir, "$name.properties.tmp")
-                tmp.bufferedWriter(Charsets.UTF_8).use { writer ->
+                java.io.FileOutputStream(tmp).use { fos ->
+                    val writer = java.io.OutputStreamWriter(fos, Charsets.UTF_8).buffered()
                     props.store(writer, null)
+                    writer.flush()
+                    runCatching { fos.fd.sync() }
                 }
-                if (!tmp.renameTo(file)) {
-                    tmp.copyTo(file, overwrite = true)
-                    tmp.delete()
+                // Keep a rolling .bak of the last known-good file before atomic replacement
+                if (file.exists() && file.length() > 0L) {
+                    runCatching {
+                        java.nio.file.Files.copy(
+                            file.toPath(),
+                            backupFile.toPath(),
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                        )
+                    }
+                }
+                // Atomic replace on Windows (File.renameTo fails on Windows when target exists!)
+                try {
+                    java.nio.file.Files.move(
+                        tmp.toPath(),
+                        file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                    )
+                } catch (_: Exception) {
+                    java.nio.file.Files.move(
+                        tmp.toPath(),
+                        file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                    )
+                }
+                // Mirror critical onboarding/profile flags to HKCU Java Preferences
+                runCatching {
+                    val regNode = Preferences.userRoot().node("myplayer/$name")
+                    var touched = false
+                    for (k in CRITICAL_MIRROR_KEYS) {
+                        val v = data[k]
+                        if (v != null) {
+                            regNode.put(k, v)
+                            touched = true
+                        }
+                    }
+                    if (touched) regNode.flush()
                 }
             } catch (_: Exception) {}
         }
@@ -202,22 +278,12 @@ open class Context {
     open val contentResolver: ContentResolver = ContentResolver()
     open val resources: Any get() = this
 
-    open val filesDir: File by lazy {
-        val dir = File(System.getProperty("user.home"), ".myplayer/files")
-        dir.mkdirs()
-        dir
-    }
+    open val filesDir: File by lazy { DesktopDataPaths.filesDir }
 
-    open val cacheDir: File by lazy {
-        val dir = File(System.getProperty("user.home"), ".myplayer/cache")
-        dir.mkdirs()
-        dir
-    }
+    open val cacheDir: File by lazy { DesktopDataPaths.cacheDir }
 
     open fun getExternalFilesDir(type: String?): File {
-        val dir = File(System.getProperty("user.home"), ".myplayer/files/${type ?: ""}")
-        dir.mkdirs()
-        return dir
+        return DesktopDataPaths.externalFilesDir(type)
     }
 
     open fun getSharedPreferences(name: String, mode: Int): SharedPreferences {

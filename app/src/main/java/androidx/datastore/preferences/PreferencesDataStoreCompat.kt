@@ -17,8 +17,7 @@ fun preferencesDataStore(name: String): ReadOnlyProperty<Context, DataStore<Pref
             return instance ?: synchronized(this) {
                 instance ?: PreferenceDataStoreFactory.createWithPath(
                     produceFile = {
-                        val dir = File(System.getProperty("user.home"), ".myplayer/datastore")
-                        dir.mkdirs()
+                        val dir = android.content.DesktopDataPaths.datastoreDir
                         File(dir, "$name.preferences_pb").absolutePath.toPath()
                     }
                 ).also { instance = it }

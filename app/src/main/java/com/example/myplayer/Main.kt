@@ -85,6 +85,11 @@ fun main(args: Array<String> = emptyArray()) {
 
     // Start initializing AppContainer on a high-priority bootstrap thread concurrently
     // while Compose/Skiko initializes the native OS window so the window opens immediately.
+    // Ensure SQLite WAL checkpoint & clean resource flush whenever Windows/installer sends WM_CLOSE
+    Runtime.getRuntime().addShutdownHook(Thread({
+        runCatching { AppContainer.cleanup() }
+    }, "MyPlayer-ShutdownFlush"))
+
     val bootstrapThread = Thread({
         runCatching { AppContainer.initialize() }
     }, "MyPlayer-FastBootstrap").apply {

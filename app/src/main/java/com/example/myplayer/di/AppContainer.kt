@@ -61,6 +61,7 @@ object AppContainer {
 
         val appContext = Context()
         register(Context::class.java, appContext)
+        com.example.myplayer.telemetry.MyPlayerTelemetry.init(appContext)
 
         val db = DesktopAppDatabase()
         register(AppDatabase::class.java, db)

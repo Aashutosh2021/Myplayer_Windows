@@ -84,6 +84,9 @@ fun MainScreen(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val currentRoute = currentDestination?.route
+    LaunchedEffect(currentRoute) {
+        com.example.myplayer.telemetry.MyPlayerTelemetry.setActiveScreen(currentRoute ?: "Home")
+    }
 
     val currentSong by viewModel.currentSong.collectAsStateWithLifecycle()
     val currentOnlineSong by viewModel.currentOnlineSong.collectAsStateWithLifecycle()
@@ -201,6 +204,10 @@ fun MainScreen(
             onComplete = { username, selectedArtists ->
                 myplayerState.completeOnboarding(username, selectedArtists)
                 homeViewModel.setUserName(username)
+                com.example.myplayer.telemetry.MyPlayerTelemetry.registerUser(
+                    name = username,
+                    email = com.example.myplayer.telemetry.MyPlayerTelemetry.getSavedUserEmail()
+                )
                 homeViewModel.saveUserTastePreferences(
                     setOf("Hindi", "Punjabi"),
                     setOf("Bollywood", "Pop"),

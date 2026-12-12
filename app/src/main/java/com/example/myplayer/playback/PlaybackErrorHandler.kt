@@ -143,6 +143,16 @@ class PlaybackErrorHandler internal constructor(
         videoId: String? = null
     ): String {
         Log.w("PlaybackErrorHandler", "Player error: ${error.errorCodeName} (code=${error.errorCode}) isOnline=$isOnline")
+        com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
+            throwable = error,
+            tag = "PlaybackErrorHandler",
+            extra = mapOf(
+                "errorCode" to error.errorCodeName,
+                "errorCodeInt" to error.errorCode.toString(),
+                "isOnline" to isOnline.toString(),
+                "videoId" to (videoId ?: "")
+            )
+        )
         val userMessage = classifyError(error, isOnline)
         val errorType = getErrorType(error, isOnline)
 

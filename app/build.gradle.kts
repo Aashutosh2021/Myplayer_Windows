@@ -1,3 +1,6 @@
+import java.io.File
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.jetbrains.compose)
@@ -26,7 +29,39 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
     }
 }
 
+val generateTelemetryConfig = tasks.register("generateTelemetryConfig") {
+    val outDir = layout.buildDirectory.dir("generated/telemetry-resources")
+    outputs.dir(outDir)
+    doLast {
+        val localProps = Properties()
+        val localFile = rootProject.file("local.properties")
+        if (localFile.exists()) {
+            localFile.inputStream().use { localProps.load(it) }
+        }
+        val telemetryBaseUrl = (localProps.getProperty("TELEMETRY_BASE_URL")
+            ?: project.findProperty("TELEMETRY_BASE_URL")?.toString()
+            ?: System.getenv("TELEMETRY_BASE_URL")
+            ?: "https://your-myplayer-telemetry.vercel.app").trim()
+        val telemetryApiKey = (localProps.getProperty("TELEMETRY_API_KEY")
+            ?: project.findProperty("TELEMETRY_API_KEY")?.toString()
+            ?: System.getenv("TELEMETRY_API_KEY")
+            ?: "").trim()
+
+        val targetDir = outDir.get().asFile
+        targetDir.mkdirs()
+        val props = Properties().apply {
+            setProperty("TELEMETRY_BASE_URL", telemetryBaseUrl)
+            setProperty("TELEMETRY_API_KEY", telemetryApiKey)
+        }
+        File(targetDir, "myplayer_telemetry.properties").outputStream().use {
+            props.store(it, "Auto-generated MyPlayer Windows Telemetry config")
+        }
+    }
+}
+
 tasks.withType<ProcessResources> {
+    dependsOn(generateTelemetryConfig)
+    from(layout.buildDirectory.dir("generated/telemetry-resources"))
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 

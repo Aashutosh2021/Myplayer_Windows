@@ -150,6 +150,9 @@ fun SettingsScreen(
     var manualFolderPathInput by remember { mutableStateOf(java.io.File(System.getProperty("user.home") ?: ".", "Music").absolutePath) }
 
     val userName by viewModel.userName.collectAsStateWithLifecycle()
+    val userEmail by com.example.myplayer.telemetry.MyPlayerTelemetry.userEmail.collectAsStateWithLifecycle()
+    var showEmailDialog by remember { mutableStateOf(false) }
+    var editEmailInput by remember { mutableStateOf("") }
     val playedHistory by viewModel.playedHistory.collectAsStateWithLifecycle()
 
 
@@ -770,6 +773,56 @@ fun SettingsScreen(
         )
     }
 
+    if (showEmailDialog) {
+        val isEmailValid = com.example.myplayer.telemetry.MyPlayerTelemetry.isValidEmail(editEmailInput)
+        AlertDialog(
+            onDismissRequest = { showEmailDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("Account Email", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Used to associate crash & diagnostic telemetry logs with your account.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = editEmailInput,
+                        onValueChange = { editEmailInput = it },
+                        singleLine = true,
+                        isError = editEmailInput.isNotBlank() && !isEmailValid,
+                        placeholder = { Text("you@example.com") },
+                        shape = themeShape(12.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = isEmailValid,
+                    onClick = {
+                        com.example.myplayer.telemetry.MyPlayerTelemetry.registerUser(
+                            name = userName,
+                            email = editEmailInput.trim()
+                        )
+                        showEmailDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    shape = themeShape(12.dp)
+                ) {
+                    Text("Save", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEmailDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     if (showNameDialog) {
 
         AlertDialog(
@@ -843,6 +896,11 @@ fun SettingsScreen(
                             viewModel.setUserName(trimmed)
 
                             myplayerState?.completeOnboarding(trimmed, myplayerState.pickedArtists)
+
+                            com.example.myplayer.telemetry.MyPlayerTelemetry.registerUser(
+                                name = trimmed,
+                                email = userEmail
+                            )
 
                         }
 
@@ -1455,6 +1513,21 @@ fun SettingsScreen(
 
                     }
 
+                )
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+
+                MyPlayerSettingsNavigationRow(
+                    icon = Icons.Filled.Email,
+                    title = "Account Email",
+                    subtitle = userEmail?.takeIf { it.isNotBlank() } ?: "Tap to add email for telemetry & sync",
+                    onClick = {
+                        editEmailInput = userEmail.orEmpty()
+                        showEmailDialog = true
+                    }
                 )
 
             }

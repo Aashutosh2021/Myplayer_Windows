@@ -188,6 +188,8 @@ interface Player {
     fun addMediaItem(item: MediaItem) {}
     fun addMediaItem(index: Int, item: MediaItem) {}
     fun removeMediaItem(index: Int) {}
+    fun removeMediaItems(fromIndex: Int, toIndex: Int) {}
+    fun moveMediaItem(currentIndex: Int, newIndex: Int) {}
     fun clearMediaItems() {}
     fun setPlaybackSpeed(speed: Float) {}
     fun addListener(listener: Listener) {}

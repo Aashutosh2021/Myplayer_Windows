@@ -1,5 +1,8 @@
 package com.example.myplayer.stems.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,6 +25,8 @@ import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -101,6 +106,7 @@ fun StemStudioScreen(
     var pickedUri by remember { mutableStateOf<String?>(null) }
     var pendingDeleteTrack by remember { mutableStateOf<SeparatedStemTrack?>(null) }
     var showClearAllDialog by remember { mutableStateOf(false) }
+    var savedSongsExpanded by remember { mutableStateOf(false) }
 
     val activeTrackId = pickedTrackId ?: currentTrackId.orEmpty()
     val activeTitle = pickedTitle ?: currentTrackTitle?.takeIf { it.isNotBlank() } ?: "No song selected"
@@ -298,8 +304,9 @@ fun StemStudioScreen(
                     }
                 }
 
-                // Saved Separated Tracks List (1-click reload + individual delete)
+                // Dedicated Saved Separated Songs Collapsible Dropdown (1-click instant load + individual delete)
                 if (savedTracks.isNotEmpty()) {
+                    val selectedSavedTrack = savedTracks.firstOrNull { it.trackId == activeTrackId }
                     Surface(
                         shape = themeShape(20.dp),
                         color = MyPlayerSurface,
@@ -309,97 +316,133 @@ fun StemStudioScreen(
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Column {
-                                Text(
-                                    text = if (isCrimson) "SAVED SEPARATED TRACKS (${savedTracks.size})" else "Saved Separated Tracks (${savedTracks.size})",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = MyPlayerTextPrimary
-                                )
-                                Text(
-                                    text = "Click any song to load 4 stems instantly \u2022 Delete individually",
-                                    fontSize = 11.sp,
-                                    color = MyPlayerTextSecondary
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .pointerHoverIcon(PointerIcon.Hand)
+                                    .clickable { savedSongsExpanded = !savedSongsExpanded }
+                                    .padding(14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (isCrimson) "SAVED SEPARATED SONGS (${savedTracks.size})" else "Saved Separated Songs (${savedTracks.size})",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MyPlayerTextPrimary
+                                    )
+                                    Text(
+                                        text = when {
+                                            selectedSavedTrack != null && !savedSongsExpanded ->
+                                                "Loaded: ${selectedSavedTrack.title}"
+                                            savedSongsExpanded ->
+                                                "Click any song to load 4 stems \u2022 Delete individually"
+                                            else ->
+                                                "Click to choose from ${savedTracks.size} saved song${if (savedTracks.size == 1) "" else "s"}"
+                                        },
+                                        fontSize = 11.sp,
+                                        color = if (selectedSavedTrack != null && !savedSongsExpanded) MyPlayerAccentGreen else MyPlayerTextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Icon(
+                                    imageVector = if (savedSongsExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                                    contentDescription = if (savedSongsExpanded) "Collapse saved songs" else "Expand saved songs",
+                                    tint = MyPlayerTextPrimary,
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
 
-                            savedTracks.forEach { saved ->
-                                val isSelected = activeTrackId == saved.trackId
-                                val sizeMb = viewModel.trackSizeMb(saved)
-                                val sizeLabel = if (sizeMb >= 1f) String.format("%.1f MB", sizeMb) else "< 1 MB"
-                                Surface(
-                                    shape = themeShape(14.dp),
-                                    color = if (isSelected) MyPlayerAccentGreen.copy(alpha = 0.16f) else MyPlayerSurfaceHigh,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (isSelected) MyPlayerAccentGreen else MyPlayerCardBorder
-                                    ),
+                            AnimatedVisibility(
+                                visible = savedSongsExpanded,
+                                enter = expandVertically(),
+                                exit = shrinkVertically()
+                            ) {
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .pointerHoverIcon(PointerIcon.Hand)
-                                        .clickable {
-                                            pickedTrackId = saved.trackId
-                                            pickedTitle = saved.title
-                                            pickedArtist = saved.artist.ifBlank { "Saved Stems" }
-                                            pickedUri = saved.stemFiles.values.firstOrNull()?.absolutePath
-                                                ?: "saved://${saved.trackId}"
-                                            viewModel.loadSavedTrack(saved)
-                                        }
+                                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Box(
+                                    savedTracks.forEach { saved ->
+                                        val isSelected = activeTrackId == saved.trackId
+                                        val sizeMb = viewModel.trackSizeMb(saved)
+                                        val sizeLabel = if (sizeMb >= 1f) String.format("%.1f MB", sizeMb) else "< 1 MB"
+                                        Surface(
+                                            shape = themeShape(14.dp),
+                                            color = if (isSelected) MyPlayerAccentGreen.copy(alpha = 0.16f) else MyPlayerSurfaceHigh,
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (isSelected) MyPlayerAccentGreen else MyPlayerCardBorder
+                                            ),
                                             modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(themeCircleOrSquare())
-                                                .background(MyPlayerAccentGreen.copy(alpha = 0.18f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.AutoAwesome,
-                                                contentDescription = null,
-                                                tint = MyPlayerAccentGreen,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = saved.title,
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MyPlayerTextPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "${saved.artist.ifBlank { "Saved Stems" }} \u2022 4 Stems \u2022 $sizeLabel",
-                                                fontSize = 11.sp,
-                                                color = MyPlayerTextSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = { pendingDeleteTrack = saved },
-                                            modifier = Modifier
-                                                .size(36.dp)
+                                                .fillMaxWidth()
                                                 .pointerHoverIcon(PointerIcon.Hand)
+                                                .clickable {
+                                                    pickedTrackId = saved.trackId
+                                                    pickedTitle = saved.title
+                                                    pickedArtist = saved.artist.ifBlank { "Saved Stems" }
+                                                    pickedUri = saved.stemFiles.values.firstOrNull()?.absolutePath
+                                                        ?: "saved://${saved.trackId}"
+                                                    savedSongsExpanded = false
+                                                    viewModel.loadSavedTrack(saved)
+                                                }
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.DeleteOutline,
-                                                contentDescription = "Delete ${saved.title}",
-                                                tint = Color(0xFFE53935),
-                                                modifier = Modifier.size(20.dp)
-                                            )
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(34.dp)
+                                                        .clip(themeCircleOrSquare())
+                                                        .background(MyPlayerAccentGreen.copy(alpha = 0.18f)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.AutoAwesome,
+                                                        contentDescription = null,
+                                                        tint = MyPlayerAccentGreen,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = saved.title,
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MyPlayerTextPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = "${saved.artist.ifBlank { "Saved Stems" }} \u2022 4 Stems \u2022 $sizeLabel",
+                                                        fontSize = 11.sp,
+                                                        color = MyPlayerTextSecondary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = { pendingDeleteTrack = saved },
+                                                    modifier = Modifier
+                                                        .size(36.dp)
+                                                        .pointerHoverIcon(PointerIcon.Hand)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.DeleteOutline,
+                                                        contentDescription = "Delete ${saved.title}",
+                                                        tint = Color(0xFFE53935),
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

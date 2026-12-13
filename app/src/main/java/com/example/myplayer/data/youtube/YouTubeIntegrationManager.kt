@@ -14,6 +14,7 @@ import com.example.myplayer.data.online.model.OnlineSong
 import com.example.myplayer.data.recommendation.ai.OnDeviceMusicAiModel
 import com.example.myplayer.security.StringEncryptionManager
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -189,9 +190,27 @@ class YouTubeIntegrationManager internal constructor(
 
             backgroundSyncScope.launch {
                 runCatching { syncAllYouTubeLibraryAndPlaylists() }
-                    .onFailure { Log.w(TAG, "Background YouTube playlist sync error", it) }
+                    .onFailure {
+                        Log.w(TAG, "Background YouTube playlist sync error", it)
+                        if (it !is CancellationException) {
+                            com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
+                                throwable = it,
+                                tag = "YouTubeSync",
+                                extra = mapOf("op" to "backgroundPlaylistSync")
+                            )
+                        }
+                    }
                 runCatching { syncYouTubeTasteIntoAi() }
-                    .onFailure { Log.w(TAG, "Background YouTube taste sync error", it) }
+                    .onFailure {
+                        Log.w(TAG, "Background YouTube taste sync error", it)
+                        if (it !is CancellationException) {
+                            com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
+                                throwable = it,
+                                tag = "YouTubeSync",
+                                extra = mapOf("op" to "backgroundTasteSync")
+                            )
+                        }
+                    }
             }
 
             accountName
@@ -297,7 +316,13 @@ class YouTubeIntegrationManager internal constructor(
                 }
                 personalizedOnlineSongs.addAll(homeTracks)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Log.w(TAG, "FEmusic_home fetch failed", e)
+                com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
+                    throwable = e,
+                    tag = "YouTubeSync",
+                    extra = mapOf("op" to "fetchHome")
+                )
             }
 
             delay(120L)
@@ -318,7 +343,13 @@ class YouTubeIntegrationManager internal constructor(
                     )
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Log.w(TAG, "Liked songs fetch failed", e)
+                com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
+                    throwable = e,
+                    tag = "YouTubeSync",
+                    extra = mapOf("op" to "fetchLiked")
+                )
             }
 
             delay(120L)
@@ -542,6 +573,14 @@ class YouTubeIntegrationManager internal constructor(
                     recommendationsCount = homeRecos.size,
                     totalTracksSynced = totalTracks
                 )
+            }.onFailure { err ->
+                if (err !is CancellationException) {
+                    com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
+                        throwable = err,
+                        tag = "YouTubeSync",
+                        extra = mapOf("op" to "fullSync")
+                    )
+                }
             }.also {
                 _isSyncing.value = false
             }
@@ -610,6 +649,14 @@ class YouTubeIntegrationManager internal constructor(
             }
 
             playlistTitle to tracks.size
+        }.onFailure { err ->
+            if (err !is CancellationException) {
+                com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
+                    throwable = err,
+                    tag = "YouTubeSync",
+                    extra = mapOf("op" to "importPlaylist")
+                )
+            }
         }
     }
 

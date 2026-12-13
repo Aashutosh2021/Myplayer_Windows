@@ -1562,7 +1562,8 @@ fun SettingsScreen(
                     title = "Dark Mode",
                     subtitle = when {
                         ThemeState.isCrimsonTheme -> "Light Mode locked (Crimson UI is Light Mode only)"
-                        ThemeState.isLiquidGlassTheme -> "Dark translucent glass locked (Liquid Glass UI)"
+                        ThemeState.isLiquidGlassTheme && ThemeState.LIQUID_GLASS_UI_ENABLED -> "Dark translucent glass locked (Liquid Glass UI)"
+                        ThemeState.isLiquidGlassTheme -> "Dark translucent glass locked (Glass Shaders UI)"
                         ThemeState.isDarkMode -> "Dark theme active"
                         else -> "Light theme active"
                     },

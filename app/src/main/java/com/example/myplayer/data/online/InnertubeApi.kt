@@ -136,7 +136,13 @@ class InnertubeApi(
 
             parseSearchResponse(body)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             Log.e(TAG, "Search failed for '$query' (filtered=$filtered)", e)
+            com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
+                throwable = e,
+                tag = "InnertubeApi",
+                extra = mapOf("op" to "search", "filtered" to filtered.toString())
+            )
             SearchPage(emptyList(), null)
         }
     }
@@ -716,7 +722,13 @@ class InnertubeApi(
         try {
             targetDeferred.await()
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             Log.e(TAG, "getStreamUrl failed for $videoId", e)
+            com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
+                throwable = e,
+                tag = "InnertubeApi",
+                extra = mapOf("op" to "getStreamUrl", "videoId" to videoId)
+            )
             null
         }
     }
@@ -770,7 +782,13 @@ class InnertubeApi(
             } catch (e: YouTubeStreamBlockedException) {
                 throw e
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 Log.e(TAG, "getStreamUrl failed for $videoId", e)
+                com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
+                    throwable = e,
+                    tag = "InnertubeApi",
+                    extra = mapOf("op" to "resolveStreamUrl", "videoId" to videoId, "quality" to targetQuality.name)
+                )
                 null
             }
         }

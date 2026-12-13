@@ -3,9 +3,12 @@ package com.example.myplayer.ui.theme
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +27,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -36,20 +41,28 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import kotlin.math.roundToInt
+import kotlin.random.Random
 
 /**
  * Tri-Mode UI Theme Picker allowing users to switch live between:
@@ -86,16 +99,18 @@ fun UiThemePickerSection(
                 onClick = { onSelectTheme(AppUiTheme.CRIMSON_POSTER) },
                 modifier = Modifier.weight(1f)
             )
-            UiThemePreviewCard(
-                theme = AppUiTheme.LIQUID_GLASS,
-                selected = selectedTheme == AppUiTheme.LIQUID_GLASS,
-                isDarkMode = true,
-                onClick = { onSelectTheme(AppUiTheme.LIQUID_GLASS) },
-                modifier = Modifier.weight(1f)
-            )
+            if (ThemeState.LIQUID_GLASS_UI_ENABLED) {
+                UiThemePreviewCard(
+                    theme = AppUiTheme.LIQUID_GLASS,
+                    selected = selectedTheme == AppUiTheme.LIQUID_GLASS,
+                    isDarkMode = true,
+                    onClick = { onSelectTheme(AppUiTheme.LIQUID_GLASS) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
-        if (selectedTheme == AppUiTheme.LIQUID_GLASS) {
+        if (ThemeState.LIQUID_GLASS_UI_ENABLED && selectedTheme == AppUiTheme.LIQUID_GLASS) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -499,6 +514,7 @@ fun CrimsonColorCustomizerSection(
     modifier: Modifier = Modifier
 ) {
     var editingSlot by remember { mutableStateOf<CrimsonColorSlot?>(null) }
+    var recentCustomColors by remember { mutableStateOf<List<Color>>(emptyList()) }
     val surfaceSlots = remember { CrimsonColorSlot.entries.filter { !it.isBand } }
     val bandSlots = remember { CrimsonColorSlot.entries.filter { it.isBand } }
 
@@ -519,7 +535,7 @@ fun CrimsonColorCustomizerSection(
                     color = CrimsonDayInk
                 )
                 Text(
-                    text = "Live Crimson Studio • Tap any slot to customize instantly",
+                    text = "Presets + Unlimited Color Picker \u2022 Tap any box to pick any color",
                     fontSize = 11.sp,
                     color = CrimsonDayMuted
                 )
@@ -633,6 +649,7 @@ fun CrimsonColorCustomizerSection(
         CrimsonColorPickerDialog(
             slot = slot,
             initialColor = slot.read(palette),
+            recentColors = recentCustomColors,
             onDismiss = { editingSlot = null },
             onResetSlot = {
                 onUpdateSlot(slot, slot.defaultColor)
@@ -640,6 +657,9 @@ fun CrimsonColorCustomizerSection(
             },
             onApply = { chosen ->
                 onUpdateSlot(slot, chosen)
+                recentCustomColors = (listOf(chosen) + recentCustomColors)
+                    .distinctBy { colorToHex(it) }
+                    .take(8)
                 editingSlot = null
             }
         )
@@ -706,7 +726,7 @@ private fun CrimsonColorSlotCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(26.dp)
+                    .size(28.dp)
                     .background(color)
                     .border(1.5.dp, CrimsonDayInk)
             )
@@ -726,14 +746,54 @@ private fun CrimsonColorSlotCard(
                     color = CrimsonDayMuted
                 )
             }
+            // Rainbow Color Picker trigger badge for every individual box
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .background(
+                        Brush.sweepGradient(
+                            listOf(
+                                Color(0xFFFF1E56),
+                                Color(0xFFFFD32A),
+                                Color(0xFF00B894),
+                                Color(0xFF0984E3),
+                                Color(0xFF8E44AD),
+                                Color(0xFFFF1E56)
+                            )
+                        )
+                    )
+                    .border(1.5.dp, CrimsonDayInk),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .background(Color.White.copy(alpha = 0.92f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Colorize,
+                        contentDescription = "Pick custom color for ${slot.label}",
+                        tint = CrimsonDayInk,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+            }
         }
     }
+}
+
+private enum class CrimsonPickerTab(val label: String) {
+    SPECTRUM("Spectrum"),
+    RGB("RGB"),
+    PRESETS("Presets")
 }
 
 @Composable
 private fun CrimsonColorPickerDialog(
     slot: CrimsonColorSlot,
     initialColor: Color,
+    recentColors: List<Color> = emptyList(),
     onDismiss: () -> Unit,
     onResetSlot: () -> Unit,
     onApply: (Color) -> Unit
@@ -744,6 +804,11 @@ private fun CrimsonColorPickerDialog(
     var brightness by remember { mutableFloatStateOf(initHsv.third) }
     var selectedColor by remember { mutableStateOf(initialColor) }
     var hexInput by remember { mutableStateOf(colorToHex(initialColor)) }
+    var activeTab by remember { mutableStateOf(CrimsonPickerTab.SPECTRUM) }
+
+    var redVal by remember { mutableIntStateOf((initialColor.red * 255f).roundToInt().coerceIn(0, 255)) }
+    var greenVal by remember { mutableIntStateOf((initialColor.green * 255f).roundToInt().coerceIn(0, 255)) }
+    var blueVal by remember { mutableIntStateOf((initialColor.blue * 255f).roundToInt().coerceIn(0, 255)) }
 
     fun syncFromColor(color: Color) {
         selectedColor = color
@@ -751,12 +816,34 @@ private fun CrimsonColorPickerDialog(
         hue = hsv.first
         sat = hsv.second
         brightness = hsv.third
+        redVal = (color.red * 255f).roundToInt().coerceIn(0, 255)
+        greenVal = (color.green * 255f).roundToInt().coerceIn(0, 255)
+        blueVal = (color.blue * 255f).roundToInt().coerceIn(0, 255)
         hexInput = colorToHex(color)
     }
 
-    fun syncFromSliders() {
-        val next = Color.hsv(hue.coerceIn(0f, 360f), sat.coerceIn(0f, 1f), brightness.coerceIn(0f, 1f))
+    fun syncFromHsv(nextHue: Float = hue, nextSat: Float = sat, nextBrightness: Float = brightness) {
+        hue = nextHue.coerceIn(0f, 360f)
+        sat = nextSat.coerceIn(0f, 1f)
+        brightness = nextBrightness.coerceIn(0f, 1f)
+        val next = Color.hsv(hue, sat, brightness)
         selectedColor = next
+        redVal = (next.red * 255f).roundToInt().coerceIn(0, 255)
+        greenVal = (next.green * 255f).roundToInt().coerceIn(0, 255)
+        blueVal = (next.blue * 255f).roundToInt().coerceIn(0, 255)
+        hexInput = colorToHex(next)
+    }
+
+    fun syncFromRgb(r: Int = redVal, g: Int = greenVal, b: Int = blueVal) {
+        redVal = r.coerceIn(0, 255)
+        greenVal = g.coerceIn(0, 255)
+        blueVal = b.coerceIn(0, 255)
+        val next = Color(redVal, greenVal, blueVal)
+        selectedColor = next
+        val hsv = colorToHsv(next)
+        hue = hsv.first
+        sat = hsv.second
+        brightness = hsv.third
         hexInput = colorToHex(next)
     }
 
@@ -775,82 +862,241 @@ private fun CrimsonColorPickerDialog(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Live Neo-Brutalist Color Preview Header
+                // Live Before -> After Split Neo-Brutalist Preview Header
                 val previewInk = contrastInkFor(selectedColor)
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(selectedColor)
                         .border(2.dp, CrimsonDayInk)
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Box(
+                        modifier = Modifier
+                            .width(56.dp)
+                            .height(60.dp)
+                            .background(initialColor)
+                            .clickable { syncFromColor(initialColor) },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Column {
-                            Text(
-                                text = slot.label,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Black,
-                                color = previewInk
-                            )
-                            Text(
-                                text = colorToHex(selectedColor),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = previewInk.copy(alpha = 0.85f)
-                            )
+                        Text(
+                            text = "OLD",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Black,
+                            color = contrastInkFor(initialColor)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(60.dp)
+                            .background(selectedColor)
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = slot.label,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = previewInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${colorToHex(selectedColor)} \u2022 RGB($redVal, $greenVal, $blueVal)",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = previewInk.copy(alpha = 0.88f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                shape = RectangleShape,
+                                color = Color.White,
+                                border = BorderStroke(1.5.dp, CrimsonDayInk),
+                                modifier = Modifier.clickable {
+                                    syncFromHsv(
+                                        nextHue = Random.nextFloat() * 360f,
+                                        nextSat = 0.45f + Random.nextFloat() * 0.55f,
+                                        nextBrightness = 0.45f + Random.nextFloat() * 0.55f
+                                    )
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Shuffle,
+                                    contentDescription = "Random color",
+                                    tint = CrimsonDayInk,
+                                    modifier = Modifier
+                                        .padding(5.dp)
+                                        .size(14.dp)
+                                )
+                            }
                         }
-                        Box(
+                    }
+                }
+
+                // Mode Selector: Unlimited Spectrum | Exact RGB | Quick Presets
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CrimsonPickerTab.entries.forEach { tab ->
+                        val isSelected = tab == activeTab
+                        Surface(
+                            shape = RectangleShape,
+                            color = if (isSelected) CrimsonDayInk else Color.White,
+                            border = BorderStroke(1.5.dp, CrimsonDayInk),
                             modifier = Modifier
-                                .background(PureWhite)
-                                .border(1.5.dp, CrimsonDayInk)
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .weight(1f)
+                                .clickable { activeTab = tab }
                         ) {
                             Text(
-                                text = "PREVIEW",
-                                fontSize = 9.sp,
+                                text = tab.label.uppercase(),
+                                fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Black,
-                                color = CrimsonDayInk
+                                color = if (isSelected) Color.White else CrimsonDayInk,
+                                modifier = Modifier
+                                    .padding(vertical = 7.dp)
+                                    .fillMaxWidth(),
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
                 }
 
-                // 24 Swatch Grid (6 x 4)
-                Text(
-                    text = "SWATCHES",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 0.8.sp,
-                    color = CrimsonDayMuted
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CrimsonPickerSwatches.chunked(6).forEach { rowColors ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            rowColors.forEach { swatch ->
-                                val isMatch = colorToHex(swatch) == colorToHex(selectedColor)
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(30.dp)
-                                        .background(swatch)
-                                        .border(if (isMatch) 2.5.dp else 1.5.dp, CrimsonDayInk)
-                                        .clickable { syncFromColor(swatch) },
-                                    contentAlignment = Alignment.Center
+                when (activeTab) {
+                    CrimsonPickerTab.SPECTRUM -> {
+                        // 2D Unlimited Saturation x Brightness Spectrum Pad
+                        Text(
+                            text = "UNLIMITED COLOR SPECTRUM (DRAG ANYWHERE)",
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.6.sp,
+                            color = CrimsonDayMuted
+                        )
+                        CrimsonSaturationBrightnessPad(
+                            hue = hue,
+                            saturation = sat,
+                            brightness = brightness,
+                            onChanged = { newSat, newBri ->
+                                syncFromHsv(nextSat = newSat, nextBrightness = newBri)
+                            }
+                        )
+
+                        // Full 360-degree Rainbow Hue Bar
+                        Text(
+                            text = "HUE SPECTRUM (${hue.roundToInt()}\u00B0)",
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.6.sp,
+                            color = CrimsonDayMuted
+                        )
+                        CrimsonRainbowHueBar(
+                            hue = hue,
+                            onHueChanged = { newHue ->
+                                syncFromHsv(nextHue = newHue)
+                            }
+                        )
+                    }
+
+                    CrimsonPickerTab.RGB -> {
+                        CrimsonChannelSlider(
+                            label = "Red (R)",
+                            value = redVal,
+                            accent = Color(0xFFE8302A),
+                            onValueChange = { syncFromRgb(r = it) }
+                        )
+                        CrimsonChannelSlider(
+                            label = "Green (G)",
+                            value = greenVal,
+                            accent = Color(0xFF0E7A43),
+                            onValueChange = { syncFromRgb(g = it) }
+                        )
+                        CrimsonChannelSlider(
+                            label = "Blue (B)",
+                            value = blueVal,
+                            accent = Color(0xFF144BC6),
+                            onValueChange = { syncFromRgb(b = it) }
+                        )
+                    }
+
+                    CrimsonPickerTab.PRESETS -> {
+                        if (recentColors.isNotEmpty()) {
+                            Text(
+                                text = "RECENT CUSTOM COLORS",
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 0.6.sp,
+                                color = CrimsonDayMuted
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                recentColors.forEach { rc ->
+                                    val isMatch = colorToHex(rc) == colorToHex(selectedColor)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .background(rc)
+                                            .border(if (isMatch) 2.5.dp else 1.5.dp, CrimsonDayInk)
+                                            .clickable { syncFromColor(rc) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isMatch) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = "Selected",
+                                                tint = contrastInkFor(rc),
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 24 Quick Swatches (6 x 4)
+                        Text(
+                            text = "QUICK SWATCHES",
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.6.sp,
+                            color = CrimsonDayMuted
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CrimsonPickerSwatches.chunked(6).forEach { rowColors ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    if (isMatch) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = "Selected",
-                                            tint = contrastInkFor(swatch),
-                                            modifier = Modifier.size(16.dp)
-                                        )
+                                    rowColors.forEach { swatch ->
+                                        val isMatch = colorToHex(swatch) == colorToHex(selectedColor)
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(30.dp)
+                                                .background(swatch)
+                                                .border(if (isMatch) 2.5.dp else 1.5.dp, CrimsonDayInk)
+                                                .clickable { syncFromColor(swatch) },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (isMatch) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription = "Selected",
+                                                    tint = contrastInkFor(swatch),
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -858,50 +1104,14 @@ private fun CrimsonColorPickerDialog(
                     }
                 }
 
-                // Custom HSV Sliders
-                CrimsonHsvSlider(
-                    label = "Hue",
-                    value = hue,
-                    valueRange = 0f..360f,
-                    accent = Color.hsv(hue.coerceIn(0f, 360f), 1f, 1f),
-                    onValueChange = {
-                        hue = it
-                        syncFromSliders()
-                    }
-                )
-                CrimsonHsvSlider(
-                    label = "Saturation",
-                    value = sat,
-                    valueRange = 0f..1f,
-                    accent = selectedColor,
-                    onValueChange = {
-                        sat = it
-                        syncFromSliders()
-                    }
-                )
-                CrimsonHsvSlider(
-                    label = "Brightness",
-                    value = brightness,
-                    valueRange = 0f..1f,
-                    accent = selectedColor,
-                    onValueChange = {
-                        brightness = it
-                        syncFromSliders()
-                    }
-                )
-
-                // Hex Input
+                // Hex Input (Always accessible for exact #RRGGBB colors)
                 OutlinedTextField(
                     value = hexInput,
                     onValueChange = { typed ->
                         val cleaned = typed.uppercase().take(7)
                         hexInput = cleaned
                         parseHexColorOrNull(cleaned)?.let { parsed ->
-                            selectedColor = parsed
-                            val hsv = colorToHsv(parsed)
-                            hue = hsv.first
-                            sat = hsv.second
-                            brightness = hsv.third
+                            syncFromColor(parsed)
                         }
                     },
                     label = { Text("Hex Code (#RRGGBB)") },
@@ -955,24 +1165,136 @@ private fun CrimsonColorPickerDialog(
 }
 
 @Composable
-private fun CrimsonHsvSlider(
+private fun CrimsonSaturationBrightnessPad(
+    hue: Float,
+    saturation: Float,
+    brightness: Float,
+    onChanged: (Float, Float) -> Unit
+) {
+    val hueColor = remember(hue) { Color.hsv(hue.coerceIn(0f, 360f), 1f, 1f) }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(168.dp)
+            .border(2.dp, CrimsonDayInk)
+            .pointerInput(hue) {
+                detectTapGestures { offset ->
+                    val s = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    val v = (1f - (offset.y / size.height.coerceAtLeast(1))).coerceIn(0f, 1f)
+                    onChanged(s, v)
+                }
+            }
+            .pointerInput(hue) {
+                detectDragGestures { change, _ ->
+                    change.consume()
+                    val s = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    val v = (1f - (change.position.y / size.height.coerceAtLeast(1))).coerceIn(0f, 1f)
+                    onChanged(s, v)
+                }
+            }
+    ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            // Horizontal: White -> Pure Hue
+            drawRect(brush = Brush.horizontalGradient(listOf(Color.White, hueColor)))
+            // Vertical: Transparent -> Black
+            drawRect(brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
+
+            val cx = (saturation.coerceIn(0f, 1f) * size.width)
+            val cy = ((1f - brightness.coerceIn(0f, 1f)) * size.height)
+            val picked = Color.hsv(hue.coerceIn(0f, 360f), saturation.coerceIn(0f, 1f), brightness.coerceIn(0f, 1f))
+            // Crisp Neo-Brutalist crosshair reticle
+            drawCircle(color = CrimsonDayInk, radius = 10.dp.toPx(), center = Offset(cx, cy), style = Stroke(width = 3.dp.toPx()))
+            drawCircle(color = Color.White, radius = 8.dp.toPx(), center = Offset(cx, cy), style = Stroke(width = 2.dp.toPx()))
+            drawCircle(color = picked, radius = 6.dp.toPx(), center = Offset(cx, cy))
+        }
+    }
+}
+
+@Composable
+private fun CrimsonRainbowHueBar(
+    hue: Float,
+    onHueChanged: (Float) -> Unit
+) {
+    val rainbowColors = remember {
+        listOf(
+            Color(0xFFFF0000),
+            Color(0xFFFFFF00),
+            Color(0xFF00FF00),
+            Color(0xFF00FFFF),
+            Color(0xFF0000FF),
+            Color(0xFFFF00FF),
+            Color(0xFFFF0000)
+        )
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .border(2.dp, CrimsonDayInk)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val nextHue = ((offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f) * 360f)
+                    onHueChanged(nextHue)
+                }
+            }
+            .pointerInput(Unit) {
+                detectDragGestures { change, _ ->
+                    change.consume()
+                    val nextHue = ((change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f) * 360f)
+                    onHueChanged(nextHue)
+                }
+            }
+    ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            drawRect(brush = Brush.horizontalGradient(rainbowColors))
+            val thumbX = (hue.coerceIn(0f, 360f) / 360f) * size.width
+            val thumbWidth = 8.dp.toPx()
+            val left = (thumbX - thumbWidth / 2f).coerceIn(0f, (size.width - thumbWidth).coerceAtLeast(0f))
+            drawRect(
+                color = Color.White,
+                topLeft = Offset(left, 0f),
+                size = Size(thumbWidth, size.height)
+            )
+            drawRect(
+                color = CrimsonDayInk,
+                topLeft = Offset(left, 0f),
+                size = Size(thumbWidth, size.height),
+                style = Stroke(width = 2.dp.toPx())
+            )
+        }
+    }
+}
+
+@Composable
+private fun CrimsonChannelSlider(
     label: String,
-    value: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
+    value: Int,
     accent: Color,
-    onValueChange: (Float) -> Unit
+    onValueChange: (Int) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            color = CrimsonDayInk
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = CrimsonDayInk
+            )
+            Text(
+                text = value.toString(),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Black,
+                color = CrimsonDayMuted
+            )
+        }
         Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = valueRange,
+            value = value.toFloat(),
+            onValueChange = { onValueChange(it.roundToInt()) },
+            valueRange = 0f..255f,
             colors = SliderDefaults.colors(
                 thumbColor = CrimsonDayInk,
                 activeTrackColor = accent,

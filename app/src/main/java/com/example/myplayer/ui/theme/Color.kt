@@ -31,8 +31,10 @@ enum class AppUiTheme(
     );
 
     companion object {
-        fun fromKey(key: String?): AppUiTheme =
-            entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: ORIGINAL
+        fun fromKey(key: String?): AppUiTheme {
+            val parsed = entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: ORIGINAL
+            return if (!ThemeState.LIQUID_GLASS_UI_ENABLED && parsed == LIQUID_GLASS) ORIGINAL else parsed
+        }
     }
 }
 
@@ -87,6 +89,9 @@ object LiquidGlassClock {
 
 // ── Theme State Bridge (0ms instant sync across App, DataStore & SharedPreferences) ──
 object ThemeState {
+    /** Temporary feature gate disabling Liquid Glass UI mode across the app without removing code. */
+    const val LIQUID_GLASS_UI_ENABLED = false
+
     var isDarkMode by mutableStateOf(true)
     var uiTheme by mutableStateOf(AppUiTheme.ORIGINAL)
     var crimsonPalette by mutableStateOf(CrimsonCustomPalette.Default)
@@ -100,14 +105,14 @@ object ThemeState {
         get() = uiTheme == AppUiTheme.CRIMSON_POSTER
 
     val isLiquidGlassTheme: Boolean
-        get() = uiTheme == AppUiTheme.LIQUID_GLASS
+        get() = LIQUID_GLASS_UI_ENABLED && uiTheme == AppUiTheme.LIQUID_GLASS
 
     /** Crimson UI is strictly Light Mode; Liquid Glass uses luminous dark-backdrop white ink. */
     val effectiveDarkMode: Boolean
-        get() = when (uiTheme) {
-            AppUiTheme.CRIMSON_POSTER -> false
-            AppUiTheme.LIQUID_GLASS -> true
-            AppUiTheme.ORIGINAL -> isDarkMode
+        get() = when {
+            uiTheme == AppUiTheme.CRIMSON_POSTER -> false
+            isLiquidGlassTheme -> true
+            else -> isDarkMode
         }
 
     /** Legacy Windows alias used by ThemeManager.isDark callers. */
@@ -139,25 +144,30 @@ object ThemeState {
 
     @JvmName("applyUiTheme")
     fun setUiTheme(theme: AppUiTheme) {
-        if (uiTheme == theme) {
-            if (theme == AppUiTheme.CRIMSON_POSTER && isDarkMode) {
+        val targetTheme = if (!LIQUID_GLASS_UI_ENABLED && theme == AppUiTheme.LIQUID_GLASS) {
+            AppUiTheme.ORIGINAL
+        } else {
+            theme
+        }
+        if (uiTheme == targetTheme) {
+            if (targetTheme == AppUiTheme.CRIMSON_POSTER && isDarkMode) {
                 isDarkMode = false
                 onThemeChanged?.invoke(false)
-            } else if (theme == AppUiTheme.LIQUID_GLASS && !isDarkMode) {
+            } else if (LIQUID_GLASS_UI_ENABLED && targetTheme == AppUiTheme.LIQUID_GLASS && !isDarkMode) {
                 isDarkMode = true
                 onThemeChanged?.invoke(true)
             }
             return
         }
-        uiTheme = theme
-        if (theme == AppUiTheme.CRIMSON_POSTER && isDarkMode) {
+        uiTheme = targetTheme
+        if (targetTheme == AppUiTheme.CRIMSON_POSTER && isDarkMode) {
             isDarkMode = false
             onThemeChanged?.invoke(false)
-        } else if (theme == AppUiTheme.LIQUID_GLASS && !isDarkMode) {
+        } else if (LIQUID_GLASS_UI_ENABLED && targetTheme == AppUiTheme.LIQUID_GLASS && !isDarkMode) {
             isDarkMode = true
             onThemeChanged?.invoke(true)
         }
-        onUiThemeChanged?.invoke(theme)
+        onUiThemeChanged?.invoke(targetTheme)
     }
 
     @JvmName("applyLiquidGlassBackdrop")
@@ -168,9 +178,12 @@ object ThemeState {
     }
 
     fun toggleUiTheme() {
-        setUiTheme(
-            if (uiTheme == AppUiTheme.ORIGINAL) AppUiTheme.CRIMSON_POSTER else AppUiTheme.ORIGINAL
-        )
+        val next = when (uiTheme) {
+            AppUiTheme.ORIGINAL -> AppUiTheme.CRIMSON_POSTER
+            AppUiTheme.CRIMSON_POSTER -> if (LIQUID_GLASS_UI_ENABLED) AppUiTheme.LIQUID_GLASS else AppUiTheme.ORIGINAL
+            AppUiTheme.LIQUID_GLASS -> AppUiTheme.ORIGINAL
+        }
+        setUiTheme(next)
     }
 
     @JvmName("applyCrimsonPalette")
@@ -219,7 +232,7 @@ val CrimsonDeepRed          = Color(0xFF9B1410) // Deep red highlight
 val CrimsonInkNavy          = Color(0xFF0F1B38) // Deep ink navy accent
 val CrimsonLiveGreen        = Color(0xFF38E54D) // Live indicator dot
 
-val CrimsonDaySurface       = Color(0xFFFFFFFF) // Crisp poster white card
+val CrimsonDaySurface: Color get() = ThemeState.crimsonPalette.cardSurface // Customizable poster card surface
 val CrimsonDaySurfaceLow    = Color(0xFFF6EFE1) // Warm cream subtle panel
 val CrimsonDaySurfaceHigh   = Color(0xFFFFF3C4) // Warm sunlit highlight
 val CrimsonDayInk           = Color(0xFF111111) // Solid comic black ink / borders / hard shadows
@@ -237,13 +250,22 @@ data class CrimsonCustomPalette(
     val navBarBg: Color = Color(0xFFFBF7EE),
     val navBarActive: Color = Color(0xFFC81912),
     val miniPlayerBg: Color = Color(0xFFC81912),
-    val canvasBg: Color = Color(0xFFFBF7EE)
+    val canvasBg: Color = Color(0xFFFBF7EE),
+    val cardSurface: Color = Color(0xFFFFFFFF)
 ) {
     fun serialize(): String {
         if (this == Default) return ""
         return CrimsonColorSlot.entries.joinToString(";") { slot ->
             "${slot.key}=${colorToHex(slot.read(this)).removePrefix("#")}"
         }
+    }
+
+    /** Generates a shareable `myplayer://crimson/custom?...` deep link that reproduces this exact palette. */
+    fun toDeepLinkUrl(): String {
+        val query = CrimsonColorSlot.entries.joinToString("&") { slot ->
+            "${slot.key}=${colorToHex(slot.read(this)).removePrefix("#")}"
+        }
+        return "myplayer://crimson/custom?$query"
     }
 
     companion object {
@@ -282,7 +304,8 @@ enum class CrimsonColorSlot(
     NAV_BAR_BG("nb", "Navbar Bar", false, { it.navBarBg }, { p, c -> p.copy(navBarBg = c) }),
     NAV_BAR_ACTIVE("na", "Navbar Active", false, { it.navBarActive }, { p, c -> p.copy(navBarActive = c) }),
     MINI_PLAYER("mp", "MiniPlayer", false, { it.miniPlayerBg }, { p, c -> p.copy(miniPlayerBg = c) }),
-    CANVAS_BG("bg", "Background", false, { it.canvasBg }, { p, c -> p.copy(canvasBg = c) });
+    CANVAS_BG("bg", "Background", false, { it.canvasBg }, { p, c -> p.copy(canvasBg = c) }),
+    CARD_SURFACE("cs", "Card Boxes", false, { it.cardSurface }, { p, c -> p.copy(cardSurface = c) });
 
     val defaultColor: Color
         get() = read(CrimsonCustomPalette.Default)

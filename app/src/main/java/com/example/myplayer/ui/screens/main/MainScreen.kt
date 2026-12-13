@@ -7,6 +7,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.widget.Toast
 import androidx.compose.ui.Alignment
@@ -79,6 +80,9 @@ fun MainScreen(
     // Audio Lab -> real DSP for the whole UI lifetime (restores saved settings at app start).
     MyPlayerAudioLabEngineSync(myplayerState)
     var showStylePicker by remember { mutableStateOf(false) }
+    val savedUserEmail by com.example.myplayer.telemetry.MyPlayerTelemetry.userEmail.collectAsStateWithLifecycle()
+    val accountDisplayName by homeViewModel.userName.collectAsStateWithLifecycle()
+    var missingEmailInput by rememberSaveable { mutableStateOf("") }
 
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -213,6 +217,24 @@ fun MainScreen(
                     setOf("Bollywood", "Pop"),
                     selectedArtists
                 )
+            }
+        )
+        return
+    }
+
+    // Strict mandatory email gate for existing users updating to this version.
+    // Blocks Home, Feature Tour, Dual UI Tour, and deep links until a valid email is saved.
+    if (!com.example.myplayer.telemetry.MyPlayerTelemetry.isValidEmail(savedUserEmail)) {
+        MyPlayerExistingUserEmailGateScreen(
+            initialName = accountDisplayName.ifBlank { myplayerState.username },
+            email = missingEmailInput,
+            onEmailChange = { missingEmailInput = it },
+            onSubmit = { validEmail ->
+                com.example.myplayer.telemetry.MyPlayerTelemetry.registerUser(
+                    name = accountDisplayName.ifBlank { myplayerState.username },
+                    email = validEmail
+                )
+                Toast.makeText(context, "Email saved to Account", Toast.LENGTH_SHORT).show()
             }
         )
         return

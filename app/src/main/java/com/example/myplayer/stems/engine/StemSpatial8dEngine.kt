@@ -3,6 +3,7 @@ package com.example.myplayer.stems.engine
 import com.example.myplayer.stems.model.StemType
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
@@ -37,7 +38,61 @@ enum class StemSpatialMotionMode(
     MULTI_STEM_3D(
         label = "Multi-Stem 3D",
         description = "Vocals, Drums, Bass & Music move along independent 3D paths"
+    ),
+    MANUAL_CUSTOM(
+        label = "Manual 8D",
+        description = "Set custom From \u2192 To paths, fixed spots, height & speed per stem"
     )
+}
+
+/**
+ * 3D anchor positions around the listener's head for Manual 8D per-stem routing.
+ */
+enum class StemSpatialAnchor(
+    val label: String,
+    val shortLabel: String,
+    val point: StemSpatialPoint
+) {
+    FRONT("Front", "F", StemSpatialPoint(0f, 0f, 1f)),
+    FRONT_LEFT("Front Left", "FL", StemSpatialPoint(-0.707f, 0f, 0.707f)),
+    LEFT("Left", "L", StemSpatialPoint(-1f, 0f, 0f)),
+    BACK_LEFT("Back Left", "BL", StemSpatialPoint(-0.707f, 0f, -0.707f)),
+    BACK("Back", "B", StemSpatialPoint(0f, 0f, -1f)),
+    BACK_RIGHT("Back Right", "BR", StemSpatialPoint(0.707f, 0f, -0.707f)),
+    RIGHT("Right", "R", StemSpatialPoint(1f, 0f, 0f)),
+    FRONT_RIGHT("Front Right", "FR", StemSpatialPoint(0.707f, 0f, 0.707f)),
+    OVERHEAD("Overhead", "TOP", StemSpatialPoint(0f, 1f, 0f)),
+    CENTER("Center", "CTR", StemSpatialPoint(0f, 0.15f, 0.35f))
+}
+
+/**
+ * Movement style for an individual stem in [StemSpatialMotionMode.MANUAL_CUSTOM].
+ */
+enum class StemManualMotionStyle(val label: String) {
+    PING_PONG("From \u2194 To"),
+    OVERHEAD_SWEEP("Overhead Arc"),
+    ORBIT_CW("360\u00B0 CW"),
+    ORBIT_CCW("360\u00B0 CCW"),
+    FIXED("Fixed Spot")
+}
+
+/**
+ * Per-stem manual 8D trajectory settings (Vocals, Drums, Bass, Music & BG).
+ */
+data class StemManualPath(
+    val style: StemManualMotionStyle = StemManualMotionStyle.PING_PONG,
+    val fromAnchor: StemSpatialAnchor = StemSpatialAnchor.LEFT,
+    val toAnchor: StemSpatialAnchor = StemSpatialAnchor.RIGHT,
+    val elevation: Float = 0.20f,
+    val speedMultiplier: Float = 1.0f
+) {
+    fun summaryBadge(): String = when (style) {
+        StemManualMotionStyle.PING_PONG -> "${fromAnchor.shortLabel}\u2194${toAnchor.shortLabel}"
+        StemManualMotionStyle.OVERHEAD_SWEEP -> "${fromAnchor.shortLabel}\u2934${toAnchor.shortLabel}"
+        StemManualMotionStyle.ORBIT_CW -> "360\u00B0\u21BB"
+        StemManualMotionStyle.ORBIT_CCW -> "360\u00B0\u21BA"
+        StemManualMotionStyle.FIXED -> "${fromAnchor.shortLabel}\u2022Fix"
+    }
 }
 
 /**
@@ -48,8 +103,46 @@ data class StemSpatial8dConfig(
     val mode: StemSpatialMotionMode = StemSpatialMotionMode.FULL_8D_DOME,
     val speedHz: Float = 0.14f,
     val depth: Float = 0.90f,
-    val roomAmbience: Float = 0.42f
-)
+    val roomAmbience: Float = 0.42f,
+    val swapLeftRight: Boolean = false,
+    val manualPaths: Map<StemType, StemManualPath> = defaultManualPaths()
+) {
+    fun manualPathFor(stem: StemType): StemManualPath =
+        manualPaths[stem] ?: defaultManualPaths().getValue(stem)
+
+    companion object {
+        fun defaultManualPaths(): Map<StemType, StemManualPath> = mapOf(
+            StemType.VOCALS to StemManualPath(
+                style = StemManualMotionStyle.PING_PONG,
+                fromAnchor = StemSpatialAnchor.FRONT_LEFT,
+                toAnchor = StemSpatialAnchor.FRONT_RIGHT,
+                elevation = 0.20f,
+                speedMultiplier = 0.75f
+            ),
+            StemType.DRUMS to StemManualPath(
+                style = StemManualMotionStyle.PING_PONG,
+                fromAnchor = StemSpatialAnchor.LEFT,
+                toAnchor = StemSpatialAnchor.RIGHT,
+                elevation = 0.25f,
+                speedMultiplier = 1.15f
+            ),
+            StemType.BASS to StemManualPath(
+                style = StemManualMotionStyle.FIXED,
+                fromAnchor = StemSpatialAnchor.FRONT,
+                toAnchor = StemSpatialAnchor.BACK,
+                elevation = 0.0f,
+                speedMultiplier = 0.50f
+            ),
+            StemType.OTHER to StemManualPath(
+                style = StemManualMotionStyle.OVERHEAD_SWEEP,
+                fromAnchor = StemSpatialAnchor.LEFT,
+                toAnchor = StemSpatialAnchor.RIGHT,
+                elevation = 0.65f,
+                speedMultiplier = 1.0f
+            )
+        )
+    }
+}
 
 /**
  * Normalized 3D position on the listener's upper hemisphere:
@@ -97,6 +190,7 @@ class StemSpatial8dEngine(sampleRateHz: Int = 44100) {
 
     private var sampleRate = sampleRateHz.coerceAtLeast(8000)
     private var phase = 0.0
+    private val manualStemPhases = DoubleArray(4)
     private var smoothedWet = 0f
 
     private val voices = Array(4) { StemBinauralVoice() }
@@ -119,7 +213,15 @@ class StemSpatial8dEngine(sampleRateHz: Int = 44100) {
         roomBus.reset()
         if (resetPhase) {
             phase = 0.0
+            manualStemPhases.fill(0.0)
             smoothedWet = 0f
+        }
+    }
+
+    /** Snaps a single stem's manual trajectory back to its From anchor immediately on user tap. */
+    fun resetManualStemPhase(stemIndex: Int) {
+        if (stemIndex in manualStemPhases.indices) {
+            manualStemPhases[stemIndex] = 0.0
         }
     }
 
@@ -158,7 +260,12 @@ class StemSpatial8dEngine(sampleRateHz: Int = 44100) {
             val subCount = min(SUB_BLOCK_FRAMES, frames - frame)
 
             for (s in 0 until 4) {
-                val pt = computeStemPosition(phase, config.mode, s)
+                val pt = if (config.mode == StemSpatialMotionMode.MANUAL_CUSTOM) {
+                    val stemType = StemType.ORDERED[s]
+                    computeManualStemPosition(manualStemPhases[s], config.manualPathFor(stemType))
+                } else {
+                    computeStemPosition(phase, config.mode, s, config)
+                }
                 currentPoints[s] = pt
                 voices[s].updateSpatialParams(pt, depth, sr)
             }
@@ -207,8 +314,15 @@ class StemSpatial8dEngine(sampleRateHz: Int = 44100) {
                     val wetL = spatL + roomBus.outL
                     val wetR = spatR + roomBus.outR
                     val invWet = 1f - smoothedWet
-                    outMix[idxL] = dryL * invWet + wetL * smoothedWet
-                    outMix[idxR] = dryR * invWet + wetR * smoothedWet
+                    val finalL = dryL * invWet + wetL * smoothedWet
+                    val finalR = dryR * invWet + wetR * smoothedWet
+                    if (config.swapLeftRight) {
+                        outMix[idxL] = finalR
+                        outMix[idxR] = finalL
+                    } else {
+                        outMix[idxL] = finalL
+                        outMix[idxR] = finalR
+                    }
                 } else {
                     outMix[idxL] = dryL
                     outMix[idxR] = dryR
@@ -216,6 +330,12 @@ class StemSpatial8dEngine(sampleRateHz: Int = 44100) {
             }
 
             phase = (phase + phaseStep * subCount) % TWO_PI
+            if (config.mode == StemSpatialMotionMode.MANUAL_CUSTOM) {
+                for (s in 0 until 4) {
+                    val mult = config.manualPathFor(StemType.ORDERED[s]).speedMultiplier.coerceIn(0.25f, 2.5f).toDouble()
+                    manualStemPhases[s] = (manualStemPhases[s] + phaseStep * mult * subCount) % TWO_PI
+                }
+            }
             frame += subCount
         }
     }
@@ -259,14 +379,19 @@ class StemSpatial8dEngine(sampleRateHz: Int = 44100) {
             StemSpatialMotionMode.MULTI_STEM_3D -> currentPoints[3]
             else -> currentPoints[0]
         }
-        val label = if (!config.enabled) "Off (Stereo)" else describeDirection(leadPoint)
+        val label = when {
+            !config.enabled -> "Off (Stereo)"
+            config.mode == StemSpatialMotionMode.MANUAL_CUSTOM -> "Manual 8D"
+            else -> describeDirection(leadPoint)
+        }
         return StemSpatialTelemetry(positions = map, directionLabel = label)
     }
 
     fun computeStemPosition(
         phaseRad: Double,
         mode: StemSpatialMotionMode,
-        stemIndex: Int
+        stemIndex: Int,
+        config: StemSpatial8dConfig = StemSpatial8dConfig()
     ): StemSpatialPoint {
         return when (mode) {
             StemSpatialMotionMode.FULL_8D_DOME -> {
@@ -325,6 +450,78 @@ class StemSpatial8dEngine(sampleRateHz: Int = 44100) {
                         sphericalToPoint(az, el)
                     }
                 }
+            }
+
+            StemSpatialMotionMode.MANUAL_CUSTOM -> {
+                val stemType = StemType.ORDERED.getOrElse(stemIndex) { StemType.VOCALS }
+                computeManualStemPosition(phaseRad, config.manualPathFor(stemType))
+            }
+        }
+    }
+
+    /**
+     * Computes normalized 3D coordinates for a single stem configured with a custom [StemManualPath].
+     */
+    fun computeManualStemPosition(
+        phaseRad: Double,
+        path: StemManualPath
+    ): StemSpatialPoint {
+        val pFrom = path.fromAnchor.point
+        val pTo = path.toAnchor.point
+        val elev = path.elevation.coerceIn(0f, 1f)
+
+        return when (path.style) {
+            StemManualMotionStyle.FIXED -> {
+                val targetY = max(pFrom.y, elev * 0.92f).coerceIn(0f, 1f)
+                val horizNorm = sqrt((pFrom.x * pFrom.x + pFrom.z * pFrom.z).toDouble())
+                if (horizNorm > 1e-4 && targetY < 0.999f) {
+                    val horizScale = sqrt(max(0.0, 1.0 - targetY * targetY))
+                    StemSpatialPoint(
+                        x = ((pFrom.x / horizNorm) * horizScale).toFloat(),
+                        y = targetY,
+                        z = ((pFrom.z / horizNorm) * horizScale).toFloat()
+                    )
+                } else {
+                    StemSpatialPoint(x = 0f, y = 1f, z = 0f)
+                }
+            }
+
+            StemManualMotionStyle.PING_PONG -> {
+                val t = 0.5 - 0.5 * cos(phaseRad)
+                val midCurve = sin(t * PI)
+                val x = pFrom.x + (pTo.x - pFrom.x) * t
+                var z = pFrom.z + (pTo.z - pFrom.z) * t
+                val yLin = pFrom.y + (pTo.y - pFrom.y) * t
+                val y = max(yLin, midCurve * elev * 0.88)
+                if (x * x + y * y + z * z < 0.08) {
+                    z += midCurve * 0.45 * (1.0 - elev * 0.6)
+                }
+                normalizePoint(x, y, z)
+            }
+
+            StemManualMotionStyle.OVERHEAD_SWEEP -> {
+                val t = 0.5 - 0.5 * cos(phaseRad)
+                val midCurve = sin(t * PI)
+                val domePinch = 1.0 - 0.55 * midCurve
+                val x = (pFrom.x + (pTo.x - pFrom.x) * t) * domePinch
+                val z = (pFrom.z + (pTo.z - pFrom.z) * t) * domePinch
+                val yLin = pFrom.y + (pTo.y - pFrom.y) * t
+                val y = max(yLin, midCurve * (0.60 + 0.40 * elev))
+                normalizePoint(x, y, z)
+            }
+
+            StemManualMotionStyle.ORBIT_CW -> {
+                val startAz = atan2(pFrom.x.toDouble(), pFrom.z.toDouble())
+                val az = startAz + phaseRad
+                val el = max(pFrom.y.toDouble(), elev.toDouble()) * (PI * 0.44)
+                sphericalToPoint(az, el)
+            }
+
+            StemManualMotionStyle.ORBIT_CCW -> {
+                val startAz = atan2(pFrom.x.toDouble(), pFrom.z.toDouble())
+                val az = startAz - phaseRad
+                val el = max(pFrom.y.toDouble(), elev.toDouble()) * (PI * 0.44)
+                sphericalToPoint(az, el)
             }
         }
     }
@@ -441,7 +638,7 @@ class StemSpatial8dEngine(sampleRateHz: Int = 44100) {
 
             val frontBackGain = 1.0f + z * 0.14f * depth
             val nearGain = 1.0f + 0.26f * absX * depth
-            val farGain = (1.0f - 0.56f * absX * depth).coerceAtLeast(0.24f)
+            val farGain = (1.0f - 0.68f * absX * depth).coerceAtLeast(0.16f)
             if (x >= 0f) {
                 gainR = nearGain * frontBackGain
                 gainL = farGain * frontBackGain

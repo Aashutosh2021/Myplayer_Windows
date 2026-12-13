@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import com.example.myplayer.data.artist.ArtistInfo
+import com.example.myplayer.data.artist.ArtistSearchRepository
 import com.example.myplayer.data.local.dao.PlayedSongHistoryDao
 import com.example.myplayer.data.local.entity.PlayedSongHistoryEntity
 import com.example.myplayer.data.online.InnertubeApi
@@ -15,9 +17,11 @@ import com.example.myplayer.data.repository.OnlineSearchRepository
 import com.example.myplayer.data.repository.PlayableSong
 import com.example.myplayer.playback.MusicController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -30,7 +34,8 @@ class OnlineSearchViewModel @Inject constructor(
     val innertubeApi: InnertubeApi,
     val musicController: MusicController,
     private val musicRepository: MusicRepository,
-    private val playedSongHistoryDao: PlayedSongHistoryDao
+    private val playedSongHistoryDao: PlayedSongHistoryDao,
+    val artistSearchRepository: ArtistSearchRepository
 ) : ViewModel() {
 
     private val _query = MutableStateFlow("")
@@ -84,6 +89,26 @@ class OnlineSearchViewModel @Inject constructor(
         .filter { it.trim().length >= 2 }
         .flatMapLatest { q -> searchRepository.search(q.trim()) }
         .cachedIn(viewModelScope)
+
+    @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+    val matchingArtists: StateFlow<List<ArtistInfo>> = _query
+        .map { it.trim() }
+        .debounce(350)
+        .distinctUntilChanged()
+        .flatMapLatest { q ->
+            flow {
+                if (q.length < 2 || InnertubeApi.extractYouTubeVideoId(q) != null) {
+                    emit(emptyList())
+                } else {
+                    val artists = runCatching {
+                        artistSearchRepository.search(q, limit = 6)
+                    }.getOrNull().orEmpty()
+                    emit(artists)
+                }
+            }
+        }
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val recentSearches = searchRepository.getRecentSearches()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -144,6 +169,14 @@ class OnlineSearchViewModel @Inject constructor(
      * Resolves the stream URL and plays the song immediately,
      * queueing remaining search results so playback advances continuously.
      */
+    fun playNext(song: OnlineSong) {
+        musicController.playOnlineSongNext(song)
+    }
+
+    fun addToQueue(song: OnlineSong) {
+        musicController.addOnlineSongToQueue(song)
+    }
+
     fun playSongFromSearch(song: OnlineSong, contextSongs: List<OnlineSong> = emptyList()) {
         persistCurrentQueryIfNeeded()
         viewModelScope.launch {
@@ -198,13 +231,18 @@ class OnlineSearchViewModel @Inject constructor(
      * the selected song (vibe-matched by YouTube), vetted by [SearchQueueComposer]. The first song
      * is never delayed by this; on any failure the search-based queue simply stays.
      */
+    private var radioExtensionJob: Job? = null
+
     private fun extendQueueWithRadio(seed: OnlineSong, vettedSearch: List<OnlineSong>) {
-        viewModelScope.launch {
+        radioExtensionJob?.cancel()
+        radioExtensionJob = viewModelScope.launch {
             try {
                 val radio = withContext(Dispatchers.IO) { innertubeApi.getNextRadioTracks(seed.videoId) }
                 if (radio.isEmpty()) return@launch
                 val tail = SearchQueueComposer.composeRadioTail(seed, radio, vettedSearch)
                 if (tail.isNotEmpty()) musicController.replaceUpcomingOnlineQueue(seed.videoId, tail)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w("OnlineSearchViewModel", "Radio queue extension failed", e)
             }
@@ -213,6 +251,61 @@ class OnlineSearchViewModel @Inject constructor(
 
     fun streamSong(song: OnlineSong) {
         playSongFromSearch(song, emptyList())
+    }
+
+    /**
+     * Plays a track directly from the Artist Hub while strictly preserving the Artist Hub's
+     * exact song list order (no SearchQueueComposer reordering and no YouTube Radio replacement),
+     * so the next song is always the next song in the Artist Hub list.
+     */
+    fun playSongFromArtistHub(song: OnlineSong, artistSongs: List<OnlineSong>) {
+        radioExtensionJob?.cancel()
+        viewModelScope.launch {
+            _isLoadingStream.value = song.videoId
+            try {
+                withContext(Dispatchers.IO) {
+                    playedSongHistoryDao.insertOrUpdate(
+                        PlayedSongHistoryEntity(
+                            id = song.videoId,
+                            title = song.title,
+                            artist = song.artist,
+                            thumbnailUrl = song.thumbnailUrl,
+                            durationMs = song.durationMs,
+                            isOnline = true,
+                            playedAt = System.currentTimeMillis()
+                        )
+                    )
+                }
+
+                val url = innertubeApi.getStreamUrl(song.videoId)
+                if (url != null) {
+                    val playableSong = song.copy(streamUrl = url)
+                    val baseList = artistSongs.ifEmpty { listOf(song) }
+                    val startIndex = baseList.indexOfFirst { it.videoId == song.videoId }.let { idx ->
+                        if (idx >= 0) idx else 0
+                    }
+                    val playlist = baseList.mapIndexed { idx, s ->
+                        if (idx == startIndex || s.videoId == song.videoId) playableSong else s
+                    }
+                    musicController.playOnlineSongs(playlist, startIndex)
+                } else {
+                    _errorMessage.value = "Could not resolve stream URL for '${song.title}'"
+                }
+            } catch (e: com.example.myplayer.data.online.YouTubeStreamBlockedException) {
+                _errorMessage.value = com.example.myplayer.playback.userErrorMessage("This track isn't available right now.", e)
+            } catch (e: Exception) {
+                Log.e("OnlineSearchViewModel", "Artist Hub stream failed", e)
+                _errorMessage.value = com.example.myplayer.playback.userErrorMessage("Couldn't play this song. Please try again.", e)
+            } finally {
+                _isLoadingStream.value = null
+            }
+        }
+    }
+
+    fun playArtistSongs(songs: List<OnlineSong>, shuffle: Boolean) {
+        if (songs.isEmpty()) return
+        val ordered = if (shuffle) songs.shuffled() else songs
+        playSongFromArtistHub(ordered.first(), ordered)
     }
 
     /**

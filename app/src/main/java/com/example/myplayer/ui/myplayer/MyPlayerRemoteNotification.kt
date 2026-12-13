@@ -61,14 +61,8 @@ data class MyPlayerRemoteNotification(
 typealias MochyRemoteNotification = MyPlayerRemoteNotification
 
 object MyPlayerRemoteNotificationManager {
-    private const val FIRESTORE_PROJECT_ID = "myplayer-660ee"
-    private const val HOSTING_BASE_URL = "https://myplayer-660ee.web.app"
-    // Optional zero-quota static JSON feed hosted on Firebase Hosting CDN (0 Firestore reads!)
-    private const val STATIC_NOTIFS_FEED_URL = "$HOSTING_BASE_URL/notifications.json"
-    private const val FIRESTORE_RUN_QUERY_URL =
-        "https://firestore.googleapis.com/v1/projects/$FIRESTORE_PROJECT_ID/databases/(default)/documents:runQuery"
-    private const val FIRESTORE_NOTIFS_FALLBACK_URL =
-        "https://firestore.googleapis.com/v1/projects/$FIRESTORE_PROJECT_ID/databases/(default)/documents/notifications?pageSize=5"
+    const val VERCEL_ORIGIN_URL = "https://myplayertelemetry.vercel.app"
+    internal const val VERCEL_NOTIFS_API_URL = "$VERCEL_ORIGIN_URL/api/notifications?scope=app"
 
     private const val PREFS_NAME = "mochy_remote_notifs_prefs"
     private const val KEY_POSTED_SYS_IDS = "posted_sys_notif_ids"
@@ -81,11 +75,8 @@ object MyPlayerRemoteNotificationManager {
     private const val KEY_RATE_LIMIT_STRIKES = "rate_limit_strikes"
     private const val KEY_LAST_MANUAL_CHECK_MS = "last_manual_check_ms"
 
-    // Quota-safe intervals on Firebase Spark Plan:
-    // - Auto-poll every 30 minutes (+ 0..3 min random jitter to avoid thundering herd)
-    // - Skip auto-poll on app relaunch if synced within the last 15 minutes
-    // - Fetch only top 5 notifications per query (6x–20x fewer Firestore reads)
-    // - On HTTP 429, stop immediately (never fire fallback GET) and apply persistent backoff
+    // Poll every 30 minutes (+ 0..3 min random jitter), skip relaunch syncs within 15 minutes,
+    // and apply persistent exponential backoff on HTTP 429.
     private const val AUTO_POLL_INTERVAL_MS = 30L * 60L * 1000L
     private const val AUTO_POLL_JITTER_MAX_MS = 3L * 60L * 1000L
     private const val MIN_AUTO_SYNC_GAP_MS = 15L * 60L * 1000L
@@ -246,157 +237,81 @@ object MyPlayerRemoteNotificationManager {
         }
     }
 
-    private fun parseNotificationDoc(docObj: JSONObject, fallbackIndex: Int): MyPlayerRemoteNotification? {
-        val fullName = docObj.optString("name", "")
-        val docId = fullName.substringAfterLast("/").ifBlank { "notif_$fallbackIndex" }
-        val fields = docObj.optJSONObject("fields") ?: return null
+    private fun parseIsoOrEpochMs(obj: JSONObject): Long {
+        val rawMs = obj.optLong("createdAtMs", 0L)
+        if (rawMs > 0L) return rawMs
+        val iso = obj.optString("created_at", obj.optString("createdAt", "")).trim()
+        if (iso.isNotBlank()) {
+            runCatching { return java.time.Instant.parse(iso).toEpochMilli() }
+        }
+        return System.currentTimeMillis()
+    }
 
-        val title = fields.optJSONObject("title")?.optString("stringValue", "").orEmpty()
-        val message = fields.optJSONObject("message")?.optString("stringValue", "").orEmpty()
-        if (title.isBlank() && message.isBlank()) return null
+    internal fun parseNotificationsPayload(bodyText: String): List<MyPlayerRemoteNotification> {
+        val trimmed = bodyText.trim()
+        val arr = when {
+            trimmed.startsWith("[") -> JSONArray(trimmed)
+            trimmed.startsWith("{") -> JSONObject(trimmed).optJSONArray("notifications") ?: JSONArray()
+            else -> JSONArray()
+        }
 
-        val category = fields.optJSONObject("category")?.optString("stringValue", "UPDATE 🚀") ?: "UPDATE 🚀"
-        val buttonText = fields.optJSONObject("buttonText")?.optString("stringValue", "Check It Out 🔥") ?: "Check It Out 🔥"
-        val actionUrl = fields.optJSONObject("actionUrl")?.optString("stringValue", "").orEmpty()
-        val showSys = fields.optJSONObject("showSystemNotification")?.optBoolean("booleanValue", true) ?: true
-        val showPopup = fields.optJSONObject("showInAppPopup")?.optBoolean("booleanValue", true) ?: true
-        val createdMs = fields.optJSONObject("createdAtMs")?.optString("integerValue")?.toLongOrNull()
-            ?: fields.optJSONObject("createdAtMs")?.optDouble("doubleValue")?.toLong()
-            ?: System.currentTimeMillis()
-
-        return MyPlayerRemoteNotification(
-            id = docId,
-            title = title,
-            message = message,
-            category = category,
-            buttonText = buttonText,
-            actionUrl = actionUrl,
-            showSystemNotification = showSys,
-            showInAppPopup = showPopup,
-            createdAtMs = createdMs
-        )
+        val parsedList = mutableListOf<MyPlayerRemoteNotification>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val title = obj.optString("title", "").trim()
+            val message = obj.optString("message", "").trim()
+            if (title.isBlank() && message.isBlank()) continue
+            val rawId = obj.opt("id")?.toString()?.trim().orEmpty()
+            val showInApp = if (obj.has("show_in_app")) obj.optBoolean("show_in_app", true)
+                else obj.optBoolean("showInAppPopup", true)
+            val showSys = if (obj.has("showSystemNotification")) obj.optBoolean("showSystemNotification", true)
+                else showInApp
+            parsedList.add(
+                MyPlayerRemoteNotification(
+                    id = rawId.ifBlank { "vercel_$i" },
+                    title = title,
+                    message = message,
+                    category = obj.optString("category", "UPDATE").ifBlank { "UPDATE" },
+                    buttonText = obj.optString("button_text", obj.optString("buttonText", "Open")).ifBlank { "Open" },
+                    actionUrl = obj.optString("action_url", obj.optString("actionUrl", "")).trim(),
+                    showSystemNotification = showSys,
+                    showInAppPopup = showInApp,
+                    createdAtMs = parseIsoOrEpochMs(obj)
+                )
+            )
+        }
+        return parsedList
     }
 
     /**
-     * Tier 1 (Zero Firestore Quota): Try lightweight static JSON on Firebase Hosting CDN
-     * (`https://myplayer-660ee.web.app/notifications.json`) with ETag conditional GET (`304 Not Modified`).
-     * Returns null if not hosted (404), allowing clean fallback to Firestore REST API.
+     * Fetches active app notifications directly from the unified Vercel + Neon PostgreSQL backend
+     * (`https://myplayertelemetry.vercel.app/api/notifications?scope=app`).
      */
-    private fun fetchViaStaticHostingFeed(prefs: SharedPreferences): FetchResult? {
-        val conn = runCatching {
-            (URL(STATIC_NOTIFS_FEED_URL).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 6000
-                readTimeout = 6000
-                setRequestProperty("Accept", "application/json")
-                prefs.getString(KEY_CACHED_ETAG, null)?.takeIf { it.isNotBlank() }?.let { etag ->
-                    setRequestProperty("If-None-Match", etag)
-                }
-            }
-        }.getOrNull() ?: return null
-
-        return try {
-            val code = conn.responseCode
-            if (code == 304) {
-                return FetchResult(httpCode = 304, notModified = true)
-            }
-            if (code == 404 || code !in 200..299) {
-                return null // Static feed not deployed yet — fall back to Firestore
-            }
-            val etag = conn.getHeaderField("ETag")
-            if (!etag.isNullOrBlank()) {
-                prefs.edit().putString(KEY_CACHED_ETAG, etag).apply()
-            }
-            val bodyText = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }.trim()
-            val arr = when {
-                bodyText.startsWith("[") -> JSONArray(bodyText)
-                bodyText.startsWith("{") -> JSONObject(bodyText).optJSONArray("notifications") ?: return null
-                else -> return null
-            }
-            val parsedList = mutableListOf<MyPlayerRemoteNotification>()
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val title = obj.optString("title", "")
-                val message = obj.optString("message", "")
-                if (title.isBlank() && message.isBlank()) continue
-                parsedList.add(
-                    MyPlayerRemoteNotification(
-                        id = obj.optString("id").ifBlank { "static_$i" },
-                        title = title,
-                        message = message,
-                        category = obj.optString("category", "UPDATE 🚀"),
-                        buttonText = obj.optString("buttonText", "Check It Out 🔥"),
-                        actionUrl = obj.optString("actionUrl", ""),
-                        showSystemNotification = obj.optBoolean("showSystemNotification", true),
-                        showInAppPopup = obj.optBoolean("showInAppPopup", true),
-                        createdAtMs = obj.optLong("createdAtMs", System.currentTimeMillis())
-                    )
-                )
-            }
-            FetchResult(httpCode = code, notifications = parsedList)
-        } catch (_: Exception) {
-            null
-        } finally {
-            conn.disconnect()
-        }
-    }
-
-    private fun fetchViaRunQuery(): FetchResult {
-        val conn = (URL(FIRESTORE_RUN_QUERY_URL).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            doOutput = true
-            connectTimeout = 8000
-            readTimeout = 8000
-            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            setRequestProperty("Accept", "application/json")
-        }
-        return try {
-            val queryPayload =
-                """{"structuredQuery":{"from":[{"collectionId":"notifications"}],"orderBy":[{"field":{"fieldPath":"createdAtMs"},"direction":"DESCENDING"}],"limit":5}}"""
-            conn.outputStream.use { it.write(queryPayload.toByteArray(Charsets.UTF_8)) }
-            val code = conn.responseCode
-            val retryAfter = conn.getHeaderField("Retry-After")?.trim()?.toLongOrNull()
-            if (code !in 200..299) {
-                return FetchResult(httpCode = code, retryAfterSec = retryAfter)
-            }
-            val bodyText = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val entries = JSONArray(bodyText)
-            val parsedList = mutableListOf<MyPlayerRemoteNotification>()
-            for (i in 0 until entries.length()) {
-                val entry = entries.optJSONObject(i) ?: continue
-                val docObj = entry.optJSONObject("document") ?: continue
-                parseNotificationDoc(docObj, i)?.let(parsedList::add)
-            }
-            FetchResult(httpCode = code, notifications = parsedList)
-        } finally {
-            conn.disconnect()
-        }
-    }
-
-    private fun fetchViaFallbackGet(): FetchResult {
-        val conn = (URL(FIRESTORE_NOTIFS_FALLBACK_URL).openConnection() as HttpURLConnection).apply {
+    private fun fetchViaVercelApi(prefs: SharedPreferences): FetchResult {
+        val conn = (URL(VERCEL_NOTIFS_API_URL).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 8000
             readTimeout = 8000
             setRequestProperty("Accept", "application/json")
+            prefs.getString(KEY_CACHED_ETAG, null)?.takeIf { it.isNotBlank() }?.let { etag ->
+                setRequestProperty("If-None-Match", etag)
+            }
         }
         return try {
             val code = conn.responseCode
             val retryAfter = conn.getHeaderField("Retry-After")?.trim()?.toLongOrNull()
+            if (code == 304) {
+                return FetchResult(httpCode = 304, notModified = true)
+            }
             if (code !in 200..299) {
                 return FetchResult(httpCode = code, retryAfterSec = retryAfter)
             }
-            val bodyText = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val root = JSONObject(bodyText)
-            val docs = root.optJSONArray("documents")
-            val parsedList = mutableListOf<MyPlayerRemoteNotification>()
-            if (docs != null) {
-                for (i in 0 until docs.length()) {
-                    val docObj = docs.optJSONObject(i) ?: continue
-                    parseNotificationDoc(docObj, i)?.let(parsedList::add)
-                }
+            conn.getHeaderField("ETag")?.takeIf { it.isNotBlank() }?.let { etag ->
+                prefs.edit().putString(KEY_CACHED_ETAG, etag).apply()
             }
-            FetchResult(httpCode = code, notifications = parsedList)
+
+            val bodyText = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            FetchResult(httpCode = code, notifications = parseNotificationsPayload(bodyText))
         } finally {
             conn.disconnect()
         }
@@ -447,9 +362,9 @@ object MyPlayerRemoteNotificationManager {
                 prefs.edit().putLong(KEY_LAST_MANUAL_CHECK_MS, now).apply()
             }
 
-            // 3. Try Tier 1 (Zero-quota static Hosting JSON) first, then Tier 2 (Firestore runQuery)
-            val staticResult = fetchViaStaticHostingFeed(prefs)
-            if (staticResult != null && staticResult.notModified) {
+            // 3. Fetch directly from Vercel + Neon PostgreSQL API
+            val result = fetchViaVercelApi(prefs)
+            if (result.notModified) {
                 prefs.edit()
                     .putLong(KEY_LAST_SYNC_MS, now)
                     .putLong(KEY_RATE_LIMIT_UNTIL_MS, 0L)
@@ -465,17 +380,6 @@ object MyPlayerRemoteNotificationManager {
                     }
                 }
                 return
-            }
-
-            val result: FetchResult = if (staticResult != null && staticResult.httpCode in 200..299) {
-                staticResult
-            } else {
-                val primary = runCatching { fetchViaRunQuery() }.getOrElse { FetchResult(httpCode = 0) }
-                when {
-                    primary.httpCode in 200..299 -> primary
-                    primary.httpCode == 429 -> primary // Never fire fallback GET on HTTP 429
-                    else -> fetchViaFallbackGet()
-                }
             }
 
             if (result.httpCode == 429) {
@@ -764,9 +668,9 @@ fun MyPlayerRemoteNotificationsCenterScreen(
                 else -> MaterialTheme.colorScheme.onSurfaceVariant
             }
             val headerPrefix = when {
-                isConnected -> "Connected to myplayer-660ee.web.app • "
+                isConnected -> "Connected to myplayertelemetry.vercel.app • "
                 isRateLimited -> "Paused (Rate Limited) • "
-                else -> "myplayer-660ee.web.app • "
+                else -> "myplayertelemetry.vercel.app • "
             }
             Text(
                 text = "$headerPrefix$statusText",
@@ -795,7 +699,7 @@ fun MyPlayerRemoteNotificationsCenterScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                "Fetch live updates, music drops & announcements from myplayer-660ee.web.app",
+                                "Fetch live updates, music drops & announcements from myplayertelemetry.vercel.app",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -860,7 +764,7 @@ fun MyPlayerRemoteNotificationsCenterScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Push a notification from https://myplayer-660ee.web.app/admin.html and it will appear here and in your Windows system tray automatically!",
+                            text = "Push a notification from https://myplayertelemetry.vercel.app/admin and it will appear here and in your Windows system tray automatically!",
                             fontSize = 12.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center

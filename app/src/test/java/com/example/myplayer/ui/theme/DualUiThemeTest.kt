@@ -14,6 +14,8 @@ class DualUiThemeTest {
         assertEquals(AppUiTheme.ORIGINAL, AppUiTheme.fromKey("original"))
         assertEquals(AppUiTheme.CRIMSON_POSTER, AppUiTheme.fromKey("crimson_poster"))
         assertEquals(AppUiTheme.CRIMSON_POSTER, AppUiTheme.fromKey("CRIMSON_POSTER"))
+        assertEquals(AppUiTheme.ORIGINAL, AppUiTheme.fromKey("liquid_glass"))
+        assertFalse(ThemeState.LIQUID_GLASS_UI_ENABLED)
         assertEquals(AppUiTheme.ORIGINAL, AppUiTheme.fromKey("unknown"))
         assertEquals(AppUiTheme.ORIGINAL, AppUiTheme.fromKey(null))
     }
@@ -57,10 +59,17 @@ class DualUiThemeTest {
             assertFalse(ThemeState.isDarkMode)
             assertFalse(ThemeState.effectiveDarkMode)
 
-            // Switching back to Original UI restores Dark/Light mode toggling
+            // With Liquid Glass UI temporarily disabled, toggling from Crimson UI returns directly to Original UI
             ThemeState.toggleUiTheme()
             assertEquals(AppUiTheme.ORIGINAL, ThemeState.uiTheme)
+            assertFalse(ThemeState.isLiquidGlassTheme)
             assertFalse(ThemeState.isCrimsonTheme)
+
+            // Explicitly requesting LIQUID_GLASS while disabled falls back to ORIGINAL
+            ThemeState.setUiTheme(AppUiTheme.LIQUID_GLASS)
+            assertEquals(AppUiTheme.ORIGINAL, ThemeState.uiTheme)
+            assertFalse(ThemeState.isLiquidGlassTheme)
+
             ThemeState.setDark(true)
             assertTrue(ThemeState.isDarkMode)
             assertTrue(ThemeState.effectiveDarkMode)

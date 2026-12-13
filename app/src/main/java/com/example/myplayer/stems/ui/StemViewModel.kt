@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myplayer.stems.data.StemCacheManager
 import com.example.myplayer.stems.data.StemModelDownloader
+import com.example.myplayer.stems.engine.StemManualPath
 import com.example.myplayer.stems.engine.StemPlaybackMixer
 import com.example.myplayer.stems.engine.StemSeparationCoordinator
 import com.example.myplayer.stems.engine.StemSeparationService
@@ -244,6 +245,9 @@ class StemViewModel @Inject constructor(
     fun setSpatial8dSpeed(speedHz: Float) = mixer.setSpatial8dSpeed(speedHz)
     fun setSpatial8dDepth(depth: Float) = mixer.setSpatial8dDepth(depth)
     fun setSpatial8dRoomAmbience(roomAmbience: Float) = mixer.setSpatial8dRoomAmbience(roomAmbience)
+    fun setSpatial8dSwapLeftRight(swap: Boolean) = mixer.setSpatial8dSwapLeftRight(swap)
+    fun setStemManualPath(stem: StemType, path: StemManualPath) = mixer.setStemManualPath(stem, path)
+    fun resetManualSpatialPaths() = mixer.resetManualSpatialPaths()
 
     /**
      * Exports a single separated stem WAV file to `~/Music/MyPlayer_Stems/` on Windows Desktop.

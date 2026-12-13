@@ -185,6 +185,11 @@ object DesktopMyPlayerDspPipeline {
             hpfPrevInR = 0.0
             hpfPrevOutR = 0.0
             for (processor in chain) {
+                if (processor === crossmixProcessor &&
+                    com.example.myplayer.playback.DesktopAudioBackend.isCrossfading
+                ) {
+                    continue
+                }
                 if (processor.isActive()) {
                     processor.flush()
                 }

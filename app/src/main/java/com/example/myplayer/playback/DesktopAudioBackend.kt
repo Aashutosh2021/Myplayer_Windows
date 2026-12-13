@@ -76,7 +76,8 @@ object DesktopAudioBackend {
     @Volatile private var userTargetVolume: Float = 1f
     @Volatile private var crossfadeEnvelope: Float = 1f
     @Volatile var isCrossfading: Boolean = false
-        private set
+        internal set
+    @Volatile internal var isExternallyManagedCrossfade: Boolean = false
 
     private var pauseFadeJob: Job? = null
 
@@ -445,6 +446,7 @@ object DesktopAudioBackend {
             lastDspSignature = null
 
             isCrossfading = true
+            isExternallyManagedCrossfade = managedExternally
             crossfadeEnvelope = if (managedExternally) 1.0f else 0.04f
             applyEffectiveVolume()
 
@@ -503,6 +505,7 @@ object DesktopAudioBackend {
     @Synchronized
     fun finishCrossfadeHandoff() {
         isAutoCrossfadePending = false
+        isExternallyManagedCrossfade = false
         manualCrossfadeRampInJob?.cancel()
         manualCrossfadeRampInJob = null
         stopOutgoingDeckImmediate(clearCrossmix = true)
@@ -526,6 +529,7 @@ object DesktopAudioBackend {
     @Synchronized
     fun abortActiveCrossfade() {
         isAutoCrossfadePending = false
+        isExternallyManagedCrossfade = false
         manualCrossfadeRampInJob?.cancel()
         manualCrossfadeRampInJob = null
         stopOutgoingDeckImmediate(clearCrossmix = true)
@@ -761,6 +765,7 @@ object DesktopAudioBackend {
         isPaused = true
         pauseFadeJob?.cancel()
         manualCrossfadeRampInJob?.cancel()
+        isExternallyManagedCrossfade = false
         isCrossfading = false
         DesktopMyPlayerDspPipeline.crossfadeBassCutFactor = 0f
         stopOutgoingDeckImmediate()
@@ -841,6 +846,7 @@ object DesktopAudioBackend {
     fun stop() {
         pauseFadeJob?.cancel()
         manualCrossfadeRampInJob?.cancel()
+        isExternallyManagedCrossfade = false
         isCrossfading = false
         crossfadeEnvelope = 1f
         DesktopMyPlayerDspPipeline.crossfadeBassCutFactor = 0f
@@ -901,7 +907,11 @@ object DesktopAudioBackend {
     fun setCrossfadeEnvelope(envelope: Float) {
         val clamped = envelope.coerceIn(0f, 1f)
         crossfadeEnvelope = clamped
-        isCrossfading = clamped < 0.99f
+        // Never overwrite dual-deck crossfade state when player.volume = 1.0f is set for DSP/AutoMix scripts
+        // or during late equal-power blend ramp-in; only finish/abort terminates dual-deck handoff.
+        if (!isExternallyManagedCrossfade && outgoingMediaPlayer == null) {
+            isCrossfading = clamped < 0.99f
+        }
         applyEffectiveVolume()
     }
 

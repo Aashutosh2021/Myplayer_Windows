@@ -53,7 +53,7 @@ class UpdateChecker @Inject constructor(
         const val GITHUB_OWNER = "Aashutosh2021"
         const val GITHUB_REPO = "Myplayer_Windows"
 
-        const val UPDATE_WEBSITE_URL = "https://myplayer-660ee.web.app/"
+        const val UPDATE_WEBSITE_URL = "https://myplayertelemetry.vercel.app/"
 
         private const val LATEST_RELEASE_URL =
             "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"

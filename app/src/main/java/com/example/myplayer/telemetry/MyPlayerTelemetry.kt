@@ -109,10 +109,12 @@ object MyPlayerTelemetry {
     private fun apiKey(): String =
         BuildConfig.TELEMETRY_API_KEY.trim()
 
-    private fun isConfigured(): Boolean {
-        val url = baseUrl()
-        return url.startsWith("https://") && !url.contains("your-myplayer-telemetry")
+    internal fun isValidEndpointUrl(url: String): Boolean {
+        val cleaned = url.trim().trimEnd('/')
+        return cleaned.startsWith("https://") && !cleaned.contains("your-myplayer-telemetry")
     }
+
+    private fun isConfigured(): Boolean = isValidEndpointUrl(baseUrl())
 
     private fun readWindowsMachineGuid(): String? {
         return runCatching {
@@ -185,6 +187,10 @@ object MyPlayerTelemetry {
             ?: ctx.getSharedPreferences("myplayer_ui_prefs", Context.MODE_PRIVATE)
                 .getString("username", null)
 
+        if (apiKey().isEmpty()) {
+            Log.w(TAG, "TELEMETRY_API_KEY is blank; /api/logs and /api/users require X-API-Key header.")
+        }
+
         installUncaughtCrashHandler()
 
         scope.launch {
@@ -244,6 +250,7 @@ object MyPlayerTelemetry {
         tag: String = "App",
         extra: Map<String, String> = emptyMap()
     ) {
+        if (throwable is kotlinx.coroutines.CancellationException) return
         if (!initialized.get() || appContext == null) return
         runCatching {
             val payload = buildLogPayload(
@@ -405,10 +412,18 @@ object MyPlayerTelemetry {
                 .build()
 
             httpClient.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    val hint = if (resp.code == 401 || resp.code == 403) {
+                        " Unauthorized (check TELEMETRY_API_KEY in local.properties)"
+                    } else {
+                        " ${resp.message}"
+                    }
+                    Log.w(TAG, "Telemetry /api/logs rejected: HTTP ${resp.code}$hint")
+                }
                 resp.isSuccessful
             }
         }.getOrElse { e ->
-            if (BuildConfig.DEBUG) Log.d(TAG, "Telemetry upload deferred: ${e.message}")
+            Log.w(TAG, "Telemetry upload deferred: ${e.message}")
             false
         }
     }
@@ -437,7 +452,18 @@ object MyPlayerTelemetry {
                 .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
                 .build()
 
-            httpClient.newCall(request).execute().use { /* fire-and-forget */ }
+            httpClient.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    val hint = if (resp.code == 401 || resp.code == 403) {
+                        " Unauthorized (check TELEMETRY_API_KEY in local.properties)"
+                    } else {
+                        " ${resp.message}"
+                    }
+                    Log.w(TAG, "Telemetry /api/users failed: HTTP ${resp.code}$hint")
+                }
+            }
+        }.onFailure { e ->
+            Log.w(TAG, "Telemetry user sync failed: ${e.message}")
         }
     }
 }

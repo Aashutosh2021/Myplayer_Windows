@@ -1,7 +1,10 @@
 package com.example.myplayer.ui.screens.search
 
+import android.widget.Toast
 import androidx.compose.animation.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,7 +21,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,6 +37,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import coil.compose.AsyncImage
+import com.example.myplayer.data.artist.ArtistInfo
 import com.example.myplayer.data.online.model.OnlineSong
 import com.example.myplayer.data.local.entity.PlaylistEntity
 import com.example.myplayer.data.local.entity.RecentSearchEntity
@@ -40,8 +46,6 @@ import com.example.myplayer.data.local.entity.sourceSortPriority
 import com.example.myplayer.ui.components.ClayIconButton
 import com.example.myplayer.ui.myplayer.*
 import com.example.myplayer.ui.theme.*
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.ui.graphics.RectangleShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,6 +60,7 @@ fun OnlineSearchScreen(
     val downloadedIds by viewModel.downloadedIds.collectAsStateWithLifecycle()
     val downloadProgress by viewModel.downloadProgress.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
 
     val searchResults = viewModel.searchResults.collectAsLazyPagingItems()
@@ -64,6 +69,8 @@ fun OnlineSearchScreen(
     var showAddAllDialog by remember { mutableStateOf(false) }
     var songToRemoveDownload by remember { mutableStateOf<OnlineSong?>(null) }
     var selectedGenreOrMood by remember { mutableStateOf<String?>(null) }
+    var selectedArtist by remember { mutableStateOf<ArtistInfo?>(null) }
+    val matchingArtists by viewModel.matchingArtists.collectAsStateWithLifecycle()
     val currentOnlineSong by viewModel.musicController.currentOnlineSong.collectAsStateWithLifecycle()
     val currentLocalSong by viewModel.musicController.currentSong.collectAsStateWithLifecycle()
     val isPlayingNow by viewModel.musicController.isPlaying.collectAsStateWithLifecycle()
@@ -73,22 +80,73 @@ fun OnlineSearchScreen(
             onDismissRequest = { selectedGenreOrMood = null },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            com.example.myplayer.ui.screens.trending.OpenTuneGenreMoodDetailScreen(
-                genreTitle = selectedGenreOrMood!!,
-                innertubeApi = viewModel.innertubeApi,
-                currentPlayingVideoId = currentOnlineSong?.videoId ?: currentLocalSong?.videoId ?: currentLocalSong?.id,
-                isPlaying = isPlayingNow,
-                bottomPadding = 32.dp,
-                onBack = { selectedGenreOrMood = null },
-                onPlaySongs = { songs, startIndex ->
-                    val target = songs.getOrNull(startIndex) ?: songs.firstOrNull()
-                    if (target != null) {
-                        viewModel.playSongFromSearch(target, songs)
-                        selectedGenreOrMood = null
-                        onNavigateToNowPlaying()
-                    }
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (ThemeState.isLiquidGlassTheme) {
+                    LiquidGlassBackdropLayer(modifier = Modifier.fillMaxSize())
                 }
-            )
+                com.example.myplayer.ui.screens.trending.OpenTuneGenreMoodDetailScreen(
+                    genreTitle = selectedGenreOrMood!!,
+                    innertubeApi = viewModel.innertubeApi,
+                    currentPlayingVideoId = currentOnlineSong?.videoId ?: currentLocalSong?.videoId ?: currentLocalSong?.id,
+                    isPlaying = isPlayingNow,
+                    bottomPadding = 32.dp,
+                    onBack = { selectedGenreOrMood = null },
+                    onPlaySongs = { songs, startIndex ->
+                        val target = songs.getOrNull(startIndex) ?: songs.firstOrNull()
+                        if (target != null) {
+                            viewModel.playSongFromSearch(target, songs)
+                            selectedGenreOrMood = null
+                            onNavigateToNowPlaying()
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    if (selectedArtist != null) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { selectedArtist = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (ThemeState.isLiquidGlassTheme) {
+                    LiquidGlassBackdropLayer(modifier = Modifier.fillMaxSize())
+                }
+                ArtistDetailScreen(
+                    artistName = selectedArtist!!.name,
+                    artistImageUrl = selectedArtist!!.imageUrl,
+                    innertubeApi = viewModel.innertubeApi,
+                    artistSearchRepository = viewModel.artistSearchRepository,
+                    downloadedIds = downloadedIds,
+                    downloadProgress = downloadProgress,
+                    isLoadingStream = isLoadingStream,
+                    bottomPadding = 32.dp,
+                    onBack = { selectedArtist = null },
+                    onPlaySong = { song, contextSongs ->
+                        viewModel.playSongFromArtistHub(song, contextSongs)
+                        selectedArtist = null
+                        onNavigateToNowPlaying()
+                    },
+                    onPlayAll = { songs, shuffle ->
+                        viewModel.playArtistSongs(songs, shuffle)
+                        selectedArtist = null
+                        onNavigateToNowPlaying()
+                    },
+                    onPlayNextClick = { song ->
+                        viewModel.playNext(song)
+                        Toast.makeText(context, "Playing next: ${song.title}", Toast.LENGTH_SHORT).show()
+                    },
+                    onAddToQueueClick = { song ->
+                        viewModel.addToQueue(song)
+                        Toast.makeText(context, "Added to queue: ${song.title}", Toast.LENGTH_SHORT).show()
+                    },
+                    onDownloadClick = { song -> viewModel.downloadSong(song) },
+                    onExportFileClick = { song, fmt -> viewModel.exportSongAsFile(song, fmt) },
+                    onAddToPlaylistClick = { song -> songToAddToPlaylist = song },
+                    onRemoveDownloadClick = { song -> songToRemoveDownload = song }
+                )
+            }
         }
     }
 
@@ -260,15 +318,31 @@ fun OnlineSearchScreen(
         } else {
             OnlineResultsList(
                 results = searchResults,
+                matchingArtists = matchingArtists,
                 downloadedIds = downloadedIds,
                 isLoadingStream = isLoadingStream,
                 downloadProgress = downloadProgress,
+                onArtistClick = { artist -> selectedArtist = artist },
+                onViewSongArtistClick = { rawArtist ->
+                    val primary = extractPrimaryArtistName(rawArtist)
+                    if (primary.isNotBlank()) {
+                        selectedArtist = ArtistInfo(name = primary, imageUrl = null)
+                    }
+                },
                 onPlayClick = { song, contextSongs ->
                     viewModel.playSongFromSearch(song, contextSongs)
                     onNavigateToNowPlaying()
                 },
                 onDownloadClick = { song -> viewModel.downloadSong(song) },
                 onExportFileClick = { song, fmt -> viewModel.exportSongAsFile(song, fmt) },
+                onPlayNextClick = { song ->
+                    viewModel.playNext(song)
+                    Toast.makeText(context, "Playing next: ${song.title}", Toast.LENGTH_SHORT).show()
+                },
+                onAddToQueueClick = { song ->
+                    viewModel.addToQueue(song)
+                    Toast.makeText(context, "Added to queue: ${song.title}", Toast.LENGTH_SHORT).show()
+                },
                 onAddToPlaylistClick = { song -> songToAddToPlaylist = song },
                 onRemoveDownloadClick = { songToRemoveDownload = it },
                 onAddAllClick = { showAddAllDialog = true },
@@ -487,12 +561,17 @@ fun RecentSearchesSection(
 @Composable
 fun OnlineResultsList(
     results: LazyPagingItems<OnlineSong>,
+    matchingArtists: List<ArtistInfo> = emptyList(),
     downloadedIds: Set<String>,
     isLoadingStream: String?,
     downloadProgress: Map<String, Int>,
+    onArtistClick: (ArtistInfo) -> Unit = {},
+    onViewSongArtistClick: (String) -> Unit = {},
     onPlayClick: (OnlineSong, List<OnlineSong>) -> Unit,
     onDownloadClick: (OnlineSong) -> Unit,
     onExportFileClick: (OnlineSong, String) -> Unit = { _, _ -> },
+    onPlayNextClick: (OnlineSong) -> Unit = {},
+    onAddToQueueClick: (OnlineSong) -> Unit = {},
     onAddToPlaylistClick: (OnlineSong) -> Unit,
     onRemoveDownloadClick: (OnlineSong) -> Unit,
     onAddAllClick: () -> Unit,
@@ -504,6 +583,125 @@ fun OnlineResultsList(
         contentPadding = PaddingValues(bottom = bottomPadding, top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Dedicated Artist Hub section when searching by artist name
+        if (matchingArtists.isNotEmpty() && !isLinkSearch) {
+            item(key = "artist_hub_matches") {
+                val topArtist = matchingArtists.first()
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Artist Hub",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    // Prominent Top Artist Card -> opens Artist-Only Catalog
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .claySurface(borderRadius = 20.dp, backgroundColor = MaterialTheme.colorScheme.surface)
+                            .clickable { onArtistClick(topArtist) }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (!topArtist.imageUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = topArtist.imageUrl,
+                                    contentDescription = topArtist.name,
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.Person,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = topArtist.name,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Open Artist Hub • Only ${topArtist.name}'s songs",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Open Artist Hub",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    if (matchingArtists.size > 1) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(matchingArtists.drop(1), key = { "artist_chip_${it.name}" }) { artist ->
+                                Surface(
+                                    shape = themeShape(18.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.clickable { onArtistClick(artist) }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(26.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (!artist.imageUrl.isNullOrBlank()) {
+                                                AsyncImage(
+                                                    model = artist.imageUrl,
+                                                    contentDescription = artist.name,
+                                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                                    contentScale = ContentScale.Crop
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Person,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = artist.name,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         // Loading header
         if (results.loadState.refresh is LoadState.Loading) {
             item {
@@ -595,8 +793,11 @@ fun OnlineResultsList(
                 },
                 onDownloadClick = { onDownloadClick(song) },
                 onExportFileClick = { fmt -> onExportFileClick(song, fmt) },
+                onPlayNextClick = { onPlayNextClick(song) },
+                onAddToQueueClick = { onAddToQueueClick(song) },
                 onAddToPlaylistClick = { onAddToPlaylistClick(song) },
-                onRemoveDownloadClick = { onRemoveDownloadClick(song) }
+                onRemoveDownloadClick = { onRemoveDownloadClick(song) },
+                onViewArtistClick = { onViewSongArtistClick(song.artist) }
             )
         }
 
@@ -625,8 +826,11 @@ fun OnlineSongCard(
     onPlayClick: () -> Unit,
     onDownloadClick: () -> Unit,
     onExportFileClick: (String) -> Unit = {},
+    onPlayNextClick: () -> Unit = {},
+    onAddToQueueClick: () -> Unit = {},
     onAddToPlaylistClick: () -> Unit,
-    onRemoveDownloadClick: () -> Unit
+    onRemoveDownloadClick: () -> Unit,
+    onViewArtistClick: (() -> Unit)? = null
 ) {
     var showMenu by remember { mutableStateOf(false) }
     Row(
@@ -782,8 +986,27 @@ fun OnlineSongCard(
                     DropdownMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
-                        modifier = Modifier.background(MaterialTheme.colorScheme.surface)
+                        containerColor = if (ThemeState.isLiquidGlassTheme) Color.Transparent else MaterialTheme.colorScheme.surface,
+                        modifier = Modifier
+                            .liquidGlassDialogSurface(borderRadius = 16.dp)
+                            .then(if (!ThemeState.isLiquidGlassTheme) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier)
                     ) {
+                        DropdownMenuItem(
+                            text = { Text("Play Next", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold) },
+                            leadingIcon = { Icon(Icons.Filled.SkipNext, null, tint = MaterialTheme.colorScheme.primary) },
+                            onClick = {
+                                showMenu = false
+                                onPlayNextClick()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Add to Queue", color = MaterialTheme.colorScheme.onSurface) },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                            onClick = {
+                                showMenu = false
+                                onAddToQueueClick()
+                            }
+                        )
                         DropdownMenuItem(
                             text = { Text("Add to Playlist", color = MaterialTheme.colorScheme.onSurface) },
                             leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
@@ -792,6 +1015,16 @@ fun OnlineSongCard(
                                 onAddToPlaylistClick()
                             }
                         )
+                        if (onViewArtistClick != null && song.artist.isNotBlank()) {
+                            DropdownMenuItem(
+                                text = { Text("View Artist Hub", color = MaterialTheme.colorScheme.onSurface) },
+                                leadingIcon = { Icon(Icons.Filled.Person, null, tint = MaterialTheme.colorScheme.primary) },
+                                onClick = {
+                                    showMenu = false
+                                    onViewArtistClick()
+                                }
+                            )
+                        }
                         if (!isDownloaded && !isDownloading) {
                             DropdownMenuItem(
                                 text = { Text("Download Offline (In-App)", color = MaterialTheme.colorScheme.onSurface) },

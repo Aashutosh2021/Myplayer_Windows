@@ -111,7 +111,7 @@ class AudioFeatureManagers @Inject constructor(
 
     companion object {
         private const val CROSSFADE_FRAME_MS = 50L
-        private const val INCOMING_START_WAIT_MS = 3_500L
+        private const val INCOMING_START_WAIT_MS = 10_000L
         private const val PRE_ANALYSIS_WINDOW_MS = 32_000L
 
         internal val sharedTelemetry = MutableStateFlow(AutoMixTelemetry())

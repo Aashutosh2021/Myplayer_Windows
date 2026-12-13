@@ -30,6 +30,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 @HiltViewModel
@@ -205,6 +206,12 @@ class HomeViewModel @Inject constructor(
 
         // 1. Load initial Home recommendations & World Trending Hotlist in parallel
         viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val recentPlayed = playedSongHistoryDao.getPlayedHistory(0L).first()
+                if (recentPlayed.isNotEmpty()) {
+                    aiModel.syncPlayedHistorySignals(recentPlayed)
+                }
+            }
             launch {
                 try {
                     refreshAiRecommendations()
@@ -385,18 +392,83 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private suspend fun refreshAiRecommendations() {
-        _isLoadingRecommendations.value = true
+    private var homeRefreshJob: Job? = null
+
+    fun refreshHomeFeed() {
+        homeRefreshJob?.cancel()
+        homeRefreshJob = viewModelScope.launch(Dispatchers.IO) {
+            _isLoadingRecommendations.value = true
+            try {
+                // 1. Analyze latest listening history (online + offline) before generating a fresh mix
+                runCatching {
+                    val recentPlayed = playedSongHistoryDao.getPlayedHistory(0L).first()
+                    if (recentPlayed.isNotEmpty()) {
+                        aiModel.syncPlayedHistorySignals(recentPlayed)
+                    }
+                }
+                // 2. Refresh YouTube Music personalized seeds if logged in (bounded timeout)
+                if (youtubeManager.isLoggedIn.value) {
+                    runCatching {
+                        withTimeoutOrNull(3_500L) {
+                            youtubeManager.syncYouTubeTasteIntoAi()
+                        }
+                    }
+                }
+                // 3. Clear cached mood/category lists and re-fetch active category if needed
+                val activeCategory = selectedCategory.value
+                _categoryRecommendations.value = emptyMap()
+                val aiJob = launch { refreshAiRecommendations(forceRefresh = true, manageLoadingState = false) }
+                val categoryJob = if (activeCategory != "All") {
+                    launch {
+                        runCatching {
+                            val freshCat = aiModel.generateCategoryRecommendations(activeCategory, limit = 35)
+                            if (freshCat.isNotEmpty()) {
+                                _categoryRecommendations.value = _categoryRecommendations.value + (activeCategory to freshCat)
+                            }
+                        }
+                    }
+                } else null
+                val hotlistJob = launch {
+                    _isLoadingHotlist.value = true
+                    try {
+                        val worldTrending = aiModel.generateWorldTrendingHotlist(limit = 50)
+                        if (worldTrending.isNotEmpty()) {
+                            _hotlistSongs.value = worldTrending
+                            innertubeApi.prefetchVisibleStreams(worldTrending.take(2).map { it.videoId })
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e("HomeViewModel", "Failed to refresh trending music", e)
+                    } finally {
+                        _isLoadingHotlist.value = false
+                    }
+                }
+                aiJob.join()
+                categoryJob?.join()
+                hotlistJob.join()
+            } finally {
+                _isLoadingRecommendations.value = false
+            }
+        }
+    }
+
+    private suspend fun refreshAiRecommendations(
+        forceRefresh: Boolean = false,
+        manageLoadingState: Boolean = true
+    ) {
+        if (manageLoadingState) _isLoadingRecommendations.value = true
         try {
-            val list = aiModel.generateRecommendations(limit = 45)
+            val list = aiModel.generateRecommendations(limit = 45, forceRefresh = forceRefresh)
             if (list.isNotEmpty()) {
                 _aiRecommendations.value = list
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            if (e is CancellationException) throw e
             Log.e("HomeViewModel", "Failed to refresh AI recommendations", e)
         } finally {
-            _isLoadingRecommendations.value = false
+            if (manageLoadingState) _isLoadingRecommendations.value = false
         }
     }
 
@@ -507,6 +579,22 @@ class HomeViewModel @Inject constructor(
 
     fun playRecommendedSong(song: RecommendationSong) {
         playRecommendedSongs(listOf(song), 0)
+    }
+
+    fun playDeveloperPlaylist(songs: List<OnlineSong>, startIndex: Int = 0) {
+        val playable = songs.filter { it.videoId.isNotBlank() }.map { song ->
+            if (song.streamUrl.isNullOrBlank()) {
+                song.copy(streamUrl = "online://${song.videoId}")
+            } else {
+                song
+            }
+        }
+        if (playable.isEmpty()) return
+        val clampedIndex = startIndex.coerceIn(0, playable.size - 1)
+        musicController.playOnlineSongs(playable, clampedIndex)
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.addRecentHistory(playable[clampedIndex].videoId)
+        }
     }
 
     fun playOnlineSongs(songs: List<OnlineSong>, startIndex: Int = 0) {

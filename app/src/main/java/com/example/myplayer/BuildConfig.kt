@@ -22,7 +22,7 @@ object BuildConfig {
     val TELEMETRY_BASE_URL: String by lazy {
         System.getenv("TELEMETRY_BASE_URL")?.trim()?.takeIf { it.isNotEmpty() }
             ?: telemetryProps.getProperty("TELEMETRY_BASE_URL")?.trim()?.takeIf { it.isNotEmpty() }
-            ?: "https://your-myplayer-telemetry.vercel.app"
+            ?: "https://myplayertelemetry.vercel.app"
     }
 
     val TELEMETRY_API_KEY: String by lazy {

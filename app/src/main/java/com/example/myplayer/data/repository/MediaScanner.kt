@@ -32,6 +32,11 @@ class MediaScanner @Inject constructor(
         "aiff", "aif", "aifc", "dsf", "dff"
     )
 
+    private data class ScannedTrack(
+        val song: SongEntity,
+        val fileName: String
+    )
+
     private data class AudioMetadata(
         var title: String? = null,
         var artist: String? = null,
@@ -43,7 +48,7 @@ class MediaScanner @Inject constructor(
 
     suspend fun scanAllFolders() = withContext(Dispatchers.IO) {
         val folders = folderDao.getFoldersSync()
-        val discoveredSongs = mutableListOf<SongEntity>()
+        val discoveredSongs = mutableListOf<ScannedTrack>()
 
         if (folders.isEmpty()) {
             val userMusic = File(System.getProperty("user.home"), "Music")
@@ -70,7 +75,7 @@ class MediaScanner @Inject constructor(
 
     suspend fun scanFolder(folder: FolderEntity) = withContext(Dispatchers.IO) {
         val dir = resolveFolderDir(folder) ?: return@withContext
-        val discoveredSongs = mutableListOf<SongEntity>()
+        val discoveredSongs = mutableListOf<ScannedTrack>()
         scanDirectoryRecursive(dir, discoveredSongs, depth = 0)
         val deduplicated = deduplicateSongs(discoveredSongs)
 
@@ -99,7 +104,7 @@ class MediaScanner @Inject constructor(
 
     private fun scanDirectoryRecursive(
         dir: File,
-        out: MutableList<SongEntity>,
+        out: MutableList<ScannedTrack>,
         depth: Int,
         visitedDirs: MutableSet<String> = mutableSetOf()
     ) {
@@ -113,18 +118,54 @@ class MediaScanner @Inject constructor(
             if (file.isDirectory) {
                 scanDirectoryRecursive(file, out, depth + 1, visitedDirs)
             } else if (file.isFile && file.extension.lowercase() in supportedExtensions && file.length() > 0L) {
-                out.add(createSongEntityFromFile(file))
+                out.add(
+                    ScannedTrack(
+                        song = createSongEntityFromFile(file),
+                        fileName = file.name.trim().lowercase()
+                    )
+                )
             }
         }
     }
 
-    private fun deduplicateSongs(songs: List<SongEntity>): List<SongEntity> {
-        val seenIds = HashSet<String>(songs.size)
-        val seenPaths = HashSet<String>(songs.size)
-        val seenTitleArtistDur = HashSet<Pair<String, Long>>(songs.size)
-        val result = ArrayList<SongEntity>(songs.size)
+    private fun extractNormalizedFileName(pathOrUri: String): String {
+        val cleaned = pathOrUri.replace('\\', '/').trimEnd('/')
+        val afterSlash = cleaned.substringAfterLast('/')
+        return afterSlash.substringAfterLast(':').trim().lowercase()
+    }
 
-        for (song in songs) {
+    private fun splitTitleAndArtistFromFileName(rawName: String, defaultArtist: String): Pair<String, String> {
+        val sepIdx = rawName.lastIndexOf(" - ")
+        if (sepIdx > 0 && sepIdx + 3 < rawName.length) {
+            val parsedTitle = rawName.substring(0, sepIdx).trim().ifBlank { rawName }
+            val parsedArtist = rawName.substring(sepIdx + 3).trim().ifBlank { defaultArtist }
+            return parsedTitle to parsedArtist
+        }
+        return rawName to defaultArtist
+    }
+
+    private fun deduplicateSongs(tracks: List<ScannedTrack>): List<SongEntity> {
+        // Prioritize entries that have real artist metadata & valid duration so clean tagged
+        // records win over fallback "Unknown Artist" / "Local Artist" or duration-less duplicates.
+        val prioritized = tracks.sortedByDescending { track ->
+            val hasRealArtist = track.song.artist.isNotBlank() &&
+                !track.song.artist.equals("Local Artist", ignoreCase = true) &&
+                !track.song.artist.equals("Unknown Artist", ignoreCase = true) &&
+                !track.song.artist.equals("<unknown>", ignoreCase = true)
+            val hasDuration = track.song.duration > 0L
+            (if (hasRealArtist) 2 else 0) + (if (hasDuration) 1 else 0)
+        }
+
+        val seenIds = HashSet<String>(prioritized.size)
+        val seenPaths = HashSet<String>(prioritized.size)
+        val seenFiles = HashSet<String>(prioritized.size)
+        val seenMeta = HashSet<Triple<String, String, Long>>(prioritized.size)
+        val seenSwappedMeta = HashSet<Triple<String, String, Long>>(prioritized.size)
+        val seenCombinedDur = HashSet<String>(prioritized.size)
+        val result = ArrayList<SongEntity>(prioritized.size)
+
+        for (track in prioritized) {
+            val song = track.song
             if (!seenIds.add(song.id)) continue
             val normPath = runCatching { File(song.path).canonicalPath }.getOrDefault(song.path)
                 .replace('\\', '/')
@@ -132,14 +173,41 @@ class MediaScanner @Inject constructor(
                 .lowercase()
             if (!seenPaths.add(normPath)) continue
 
+            val normFile = track.fileName.trim().lowercase().ifBlank {
+                extractNormalizedFileName(song.path)
+            }
             val normTitle = song.title.trim().lowercase()
             val normArtist = song.artist.trim().lowercase()
+            val isGenericArtist = normArtist.isBlank() ||
+                normArtist == "local artist" ||
+                normArtist == "unknown artist" ||
+                normArtist == "<unknown>"
             val durBucket = song.duration / 2000L
-            if (normTitle.isNotBlank() && song.duration > 0L &&
-                !seenTitleArtistDur.add("$normTitle|$normArtist" to durBucket)
-            ) {
-                continue
+
+            // Include duration bucket with filename so distinct tracks sharing a generic filename
+            // across different sub-folders aren't dropped, while identical copies collapse cleanly.
+            val fileKey = if (song.duration > 0L) "$normFile#$durBucket" else "$normFile#${song.album.trim().lowercase()}"
+            if (normFile.contains('.') && !seenFiles.add(fileKey)) continue
+
+            val metaKey = Triple(normTitle, normArtist, durBucket)
+            if (normTitle.isNotBlank() && song.duration > 0L && !seenMeta.add(metaKey)) continue
+
+            // Collapse swapped (Title, Artist) vs (Artist, Title) copies in the same duration bucket.
+            if (normTitle.isNotBlank() && !isGenericArtist && song.duration > 0L) {
+                val swappedKey = Triple(minOf(normTitle, normArtist), maxOf(normTitle, normArtist), durBucket)
+                if (!seenSwappedMeta.add(swappedKey)) continue
             }
+
+            // Collapse untagged "Title - Artist" / generic-artist copy if the tagged copy was already accepted.
+            if (isGenericArtist && normTitle.isNotBlank() && song.duration > 0L) {
+                if ("$normTitle#$durBucket" in seenCombinedDur) continue
+            }
+
+            if (normTitle.isNotBlank() && !isGenericArtist && song.duration > 0L) {
+                seenCombinedDur.add("$normTitle - $normArtist#$durBucket")
+                seenCombinedDur.add("$normArtist - $normTitle#$durBucket")
+            }
+
             result.add(song)
         }
         return result
@@ -147,13 +215,8 @@ class MediaScanner @Inject constructor(
 
     private fun createSongEntityFromFile(file: File): SongEntity {
         val fileNameWithoutExt = file.nameWithoutExtension
-        val parts = fileNameWithoutExt.split(" - ", limit = 2)
-        val (fallbackArtist, fallbackTitle) = if (parts.size == 2) {
-            parts[0].trim().ifBlank { file.parentFile?.name ?: "Unknown Artist" } to
-                parts[1].trim().ifBlank { fileNameWithoutExt }
-        } else {
-            (file.parentFile?.name ?: "Unknown Artist") to fileNameWithoutExt
-        }
+        val defaultArtist = file.parentFile?.name ?: "Unknown Artist"
+        val (fallbackTitle, fallbackArtist) = splitTitleAndArtistFromFileName(fileNameWithoutExt, defaultArtist)
         val fallbackAlbum = file.parentFile?.name ?: "Unknown Album"
 
         val meta = extractAudioMetadata(file)

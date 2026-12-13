@@ -205,6 +205,39 @@ class StemPlaybackMixer @Inject constructor() {
         updateSpatial8dConfig(_spatial8dConfig.value.copy(roomAmbience = roomAmbience.coerceIn(0f, 1.0f)))
     }
 
+    fun setSpatial8dSwapLeftRight(swap: Boolean) {
+        updateSpatial8dConfig(_spatial8dConfig.value.copy(swapLeftRight = swap))
+    }
+
+    fun setStemManualPath(stem: StemType, path: StemManualPath) {
+        val current = _spatial8dConfig.value
+        val prevPath = current.manualPathFor(stem)
+        val sanitizedPath = path.copy(
+            elevation = path.elevation.coerceIn(0f, 1.0f),
+            speedMultiplier = path.speedMultiplier.coerceIn(0.25f, 2.5f)
+        )
+        if (prevPath.fromAnchor != sanitizedPath.fromAnchor || prevPath.style != sanitizedPath.style) {
+            val stemIdx = StemType.ORDERED.indexOf(stem)
+            if (stemIdx >= 0) spatialEngine.resetManualStemPhase(stemIdx)
+        }
+        updateSpatial8dConfig(
+            current.copy(
+                enabled = true,
+                mode = StemSpatialMotionMode.MANUAL_CUSTOM,
+                manualPaths = current.manualPaths + (stem to sanitizedPath)
+            )
+        )
+    }
+
+    fun resetManualSpatialPaths() {
+        val current = _spatial8dConfig.value
+        updateSpatial8dConfig(
+            current.copy(
+                manualPaths = StemSpatial8dConfig.defaultManualPaths()
+            )
+        )
+    }
+
     fun updateSpatial8dConfig(config: StemSpatial8dConfig) {
         val sanitized = config.copy(
             speedHz = config.speedHz.coerceIn(0.04f, 0.45f),

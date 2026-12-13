@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,6 +22,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,8 +35,12 @@ import com.example.myplayer.R
 import com.example.myplayer.data.local.entity.SongEntity
 import com.example.myplayer.data.recommendation.model.RecommendationSong
 import com.example.myplayer.ui.common.AlbumArtImage
+import com.example.myplayer.ui.myplayer.DeveloperPlaylistHomeSection
+import com.example.myplayer.ui.myplayer.DeveloperPlaylistModalSheet
+import com.example.myplayer.ui.myplayer.MyPlayerDeveloperPlaylistManager
 import com.example.myplayer.ui.theme.*
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     onNavigateToNowPlaying: () -> Unit,
@@ -51,6 +57,7 @@ fun HomeScreen(
     val recommendations by viewModel.recommendations.collectAsStateWithLifecycle()
     val hotlistSongs by viewModel.hotlistSongs.collectAsStateWithLifecycle()
     val isLoadingRecommendations by viewModel.isLoadingRecommendations.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     val popularPool = remember(mostPlayed, recentSongs, allSongs) {
         (mostPlayed.ifEmpty { recentSongs.ifEmpty { allSongs } }).take(8)
@@ -220,15 +227,44 @@ fun HomeScreen(
         )
     }
 
+    var showDevPlaylistSheet by remember { mutableStateOf(false) }
+    val devPlaylist = MyPlayerDeveloperPlaylistManager.playlist
+    val isDevPlaylistLoading = MyPlayerDeveloperPlaylistManager.isLoading
+
+    LaunchedEffect(Unit) {
+        MyPlayerDeveloperPlaylistManager.fetchIfNeeded(context)
+    }
+
+    if (showDevPlaylistSheet && devPlaylist != null) {
+        DeveloperPlaylistModalSheet(
+            playlist = devPlaylist,
+            isLoading = isDevPlaylistLoading,
+            onDismiss = { showDevPlaylistSheet = false },
+            onRefresh = { MyPlayerDeveloperPlaylistManager.fetchIfNeeded(context, force = true) },
+            onPlayTrack = { songs, idx ->
+                viewModel.playDeveloperPlaylist(songs, idx)
+                onNavigateToNowPlaying()
+            }
+        )
+    }
+
     val jumpBackInSongs = remember(popularPool, recentSongs, allSongs) {
         (recentSongs.ifEmpty { popularPool.ifEmpty { allSongs } }).take(8)
     }
 
-    LazyColumn(
+    PullToRefreshBox(
+        isRefreshing = isLoadingRecommendations,
+        onRefresh = {
+            viewModel.refreshHomeFeed()
+            MyPlayerDeveloperPlaylistManager.fetchIfNeeded(context, force = true)
+        },
         modifier = Modifier
             .fillMaxSize()
             .background(if (ThemeState.isCrimsonTheme) CrimsonDayBg else MaterialTheme.colorScheme.background)
-            .statusBarsPadding(),
+            .statusBarsPadding()
+    ) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = bottomPadding + 28.dp)
     ) {
         // ── OpenTune + MyPlayer Merged Greeting & Top Action Bar ─────────────
@@ -282,11 +318,45 @@ fun HomeScreen(
                     }
                 }
 
-                // Right Action Glass Buttons: Theme | Settings
+                // Right Action Glass Buttons: Refresh | Theme | Settings
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(themeCircleOrSquare())
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .border(
+                                BorderStroke(
+                                    if (ThemeState.isCrimsonTheme) 2.dp else 1.dp,
+                                    if (ThemeState.isCrimsonTheme) CrimsonDayInk else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                themeCircleOrSquare()
+                            )
+                            .clickable(enabled = !isLoadingRecommendations) {
+                                viewModel.refreshHomeFeed()
+                                MyPlayerDeveloperPlaylistManager.fetchIfNeeded(context, force = true)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isLoadingRecommendations) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = "Refresh Home Feed",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+
                     Box(
                         modifier = Modifier
                             .size(40.dp)
@@ -461,6 +531,22 @@ fun HomeScreen(
                             viewModel.playRecommendedSongs(recommendations, 0)
                             onNavigateToNowPlaying()
                         }
+                    )
+                }
+            }
+
+            // ── 2.5. Live Developer's Playlist (Vercel /api/developer-playlist) ──
+            if (devPlaylist != null || isDevPlaylistLoading) {
+                item(key = "developer_playlist_section") {
+                    DeveloperPlaylistHomeSection(
+                        playlist = devPlaylist,
+                        isLoading = isDevPlaylistLoading,
+                        onPlayTrack = { songs, idx ->
+                            viewModel.playDeveloperPlaylist(songs, idx)
+                            onNavigateToNowPlaying()
+                        },
+                        onOpenAll = { showDevPlaylistSheet = true },
+                        onRefresh = { MyPlayerDeveloperPlaylistManager.fetchIfNeeded(context, force = true) }
                     )
                 }
             }
@@ -879,6 +965,7 @@ fun HomeScreen(
         if (allSongs.isEmpty() && recentSongs.isEmpty() && recommendations.isEmpty()) {
             item { DarkEmptyState() }
         }
+    }
     }
 }
 

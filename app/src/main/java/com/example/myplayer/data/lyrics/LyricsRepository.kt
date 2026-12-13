@@ -106,7 +106,7 @@ class LyricsRepository @Inject constructor(
             "https://lyricsplus.prjktla.my.id",
             "https://lyricsplus.atomix.one"
         )
-        private const val USER_AGENT = "MyPlayer/7.2 (https://myplayer-660ee.web.app)"
+        private const val USER_AGENT = "MyPlayer/7.2 (https://myplayertelemetry.vercel.app)"
         private const val GENIUS_USER_AGENT = "MyPlayer/7.2"
         private val ISRC_REGEX = Regex("^[A-Z]{2}[A-Z0-9]{3}\\d{7}$")
 

@@ -290,7 +290,13 @@ class MediaController : Player {
 
     override fun addMediaItem(index: Int, item: MediaItem) {
         synchronized(queueLock) {
-            if (index in 0..queue.size) queue.add(index, item)
+            if (index in 0..queue.size) {
+                val hadItems = queue.isNotEmpty()
+                queue.add(index, item)
+                if (hadItems && index <= currentIndex) {
+                    currentIndex = (currentIndex + 1).coerceAtMost(queue.size - 1)
+                }
+            }
         }
     }
 
@@ -298,7 +304,41 @@ class MediaController : Player {
         synchronized(queueLock) {
             if (index in queue.indices) {
                 queue.removeAt(index)
-                if (currentIndex >= queue.size) currentIndex = (queue.size - 1).coerceAtLeast(0)
+                if (index < currentIndex) {
+                    currentIndex = (currentIndex - 1).coerceAtLeast(0)
+                } else if (currentIndex >= queue.size) {
+                    currentIndex = (queue.size - 1).coerceAtLeast(0)
+                }
+            }
+        }
+    }
+
+    override fun removeMediaItems(fromIndex: Int, toIndex: Int) {
+        synchronized(queueLock) {
+            val safeFrom = fromIndex.coerceIn(0, queue.size)
+            val safeTo = toIndex.coerceIn(safeFrom, queue.size)
+            val count = safeTo - safeFrom
+            if (count <= 0) return
+            queue.subList(safeFrom, safeTo).clear()
+            currentIndex = when {
+                queue.isEmpty() -> 0
+                currentIndex >= safeTo -> (currentIndex - count).coerceAtLeast(0)
+                currentIndex >= safeFrom -> safeFrom.coerceAtMost(queue.size - 1)
+                else -> currentIndex
+            }
+        }
+    }
+
+    override fun moveMediaItem(currentIndex: Int, newIndex: Int) {
+        synchronized(queueLock) {
+            if (currentIndex !in queue.indices || newIndex !in queue.indices || currentIndex == newIndex) return
+            val item = queue.removeAt(currentIndex)
+            queue.add(newIndex, item)
+            this.currentIndex = when {
+                this.currentIndex == currentIndex -> newIndex
+                currentIndex < this.currentIndex && newIndex >= this.currentIndex -> this.currentIndex - 1
+                currentIndex > this.currentIndex && newIndex <= this.currentIndex -> this.currentIndex + 1
+                else -> this.currentIndex
             }
         }
     }

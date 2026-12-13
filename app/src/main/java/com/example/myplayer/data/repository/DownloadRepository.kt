@@ -154,6 +154,11 @@ class DownloadRepository @Inject constructor(
         val rawStreamUrl = DesktopChunkStreamProxy.unwrapUpstreamUrlIfProxy(song.streamUrl)
         if (rawStreamUrl.isNullOrBlank() || !rawStreamUrl.startsWith("http")) {
             Log.e("DownloadRepository", "[DOWNLOAD] No valid stream URL for ${song.videoId}")
+            com.example.myplayer.telemetry.MyPlayerTelemetry.recordMessage(
+                tag = "DownloadRepository",
+                message = "No valid stream URL for download",
+                extra = mapOf("videoId" to song.videoId, "op" to "startDownload")
+            )
             return false
         }
 
@@ -376,7 +381,13 @@ class DownloadRepository @Inject constructor(
 
                 Log.i("DownloadRepository", "[DOWNLOAD] Completed successfully: ${song.title} -> ${destFile.absolutePath}")
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 Log.e("DownloadRepository", "[DOWNLOAD] Failed for ${song.videoId}: ${e.message}")
+                com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
+                    throwable = e,
+                    tag = "DownloadRepository",
+                    extra = mapOf("videoId" to song.videoId, "op" to "startDownload")
+                )
             } finally {
                 activeJobs.remove(song.videoId)
                 removeDownload(song.videoId)
@@ -690,6 +701,14 @@ class DownloadRepository @Inject constructor(
 
             setDownloadProgress(song.videoId, 100)
             finalFile.absolutePath
+        }.onFailure { err ->
+            if (err !is kotlinx.coroutines.CancellationException) {
+                com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
+                    throwable = err,
+                    tag = "DownloadRepository",
+                    extra = mapOf("videoId" to song.videoId, "op" to "exportFile", "format" to ext)
+                )
+            }
         }.also {
             removeDownload(song.videoId)
             runCatching { tempStagingFile?.delete() }

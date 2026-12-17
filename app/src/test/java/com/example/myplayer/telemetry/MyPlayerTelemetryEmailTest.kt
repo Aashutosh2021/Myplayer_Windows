@@ -65,4 +65,22 @@ class MyPlayerTelemetryEmailTest {
             tag = "UnitTest"
         )
     }
+
+    @Test
+    fun windowsPayload_usesPositiveApiLevelAndNormalizedEmail() {
+        assertEquals(11, MyPlayerTelemetry.resolveWindowsApiLevel("Windows 11"))
+        assertEquals(10, MyPlayerTelemetry.resolveWindowsApiLevel("Windows 10"))
+        assertEquals(8, MyPlayerTelemetry.resolveWindowsApiLevel("Windows 8.1"))
+        assertTrue(MyPlayerTelemetry.resolveWindowsApiLevel("Windows Unknown") > 0)
+
+        val payload = MyPlayerTelemetry.buildUserSyncPayload(
+            name = " Aashutosh ",
+            email = " User@Example.com "
+        )
+        assertTrue("api_level must be > 0 so backend does not skip Windows", payload.getInt("api_level") > 0)
+        assertEquals("user@example.com", payload.getString("email"))
+        assertEquals("Aashutosh", payload.getString("user_name"))
+        assertEquals("Microsoft Windows", payload.getString("device_manufacturer"))
+        assertEquals(74, payload.getInt("version_code"))
+    }
 }

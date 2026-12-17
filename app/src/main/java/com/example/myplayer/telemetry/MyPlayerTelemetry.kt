@@ -9,6 +9,7 @@ import com.example.myplayer.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -116,6 +117,16 @@ object MyPlayerTelemetry {
 
     private fun apiKey(): String =
         BuildConfig.TELEMETRY_API_KEY.trim()
+
+    internal fun resolveWindowsApiLevel(osName: String = System.getProperty("os.name").orEmpty()): Int = when {
+        osName.contains("11") -> 11
+        osName.contains("10") -> 10
+        osName.contains("8") -> 8
+        else -> 10
+    }
+
+    private fun isRunningUnderUnitTest(): Boolean =
+        System.getProperty("org.gradle.test.worker") != null
 
     internal fun isValidEndpointUrl(url: String): Boolean {
         val cleaned = url.trim().trimEnd('/')
@@ -410,7 +421,7 @@ object MyPlayerTelemetry {
             put("app_version", BuildConfig.VERSION_NAME)
             put("version_code", BuildConfig.VERSION_CODE)
             put("android_version", osDisplayVersion)
-            put("api_level", 0)
+            put("api_level", resolveWindowsApiLevel())
             put("device_manufacturer", "Microsoft Windows")
             put("device_model", deviceModelDisplay)
             put("extra", extraObj)
@@ -511,7 +522,7 @@ object MyPlayerTelemetry {
     }
 
     private fun postLogsBatch(payloads: List<JSONObject>): Boolean {
-        if (!isConfigured() || payloads.isEmpty()) return false
+        if (!isConfigured() || payloads.isEmpty() || isRunningUnderUnitTest()) return false
         return runCatching {
             val wrapper = JSONObject().apply {
                 val arr = JSONArray()
@@ -529,6 +540,7 @@ object MyPlayerTelemetry {
                 .build()
 
             httpClient.newCall(request).execute().use { resp ->
+                val respBody = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
                     val hint = if (resp.code == 401 || resp.code == 403) {
                         " Unauthorized (check TELEMETRY_API_KEY in local.properties)"
@@ -536,6 +548,8 @@ object MyPlayerTelemetry {
                         " ${resp.message}"
                     }
                     Log.w(TAG, "Telemetry /api/logs rejected: HTTP ${resp.code}$hint")
+                } else if (runCatching { JSONObject(respBody).optInt("skipped", 0) > 0 }.getOrDefault(false)) {
+                    Log.w(TAG, "Telemetry /api/logs reported skipped entries: $respBody")
                 }
                 resp.isSuccessful
             }
@@ -545,42 +559,61 @@ object MyPlayerTelemetry {
         }
     }
 
-    private fun syncUserToBackend(name: String?, email: String?) {
-        if (!initialized.get() || appContext == null || !isConfigured() || cachedInstallId.isBlank()) return
-        runCatching {
-            val body = JSONObject().apply {
-                put("install_id", cachedInstallId)
-                if (isValidEmail(email)) put("email", email)
-                if (!name.isNullOrBlank()) put("user_name", name)
-                put("app_version", BuildConfig.VERSION_NAME)
-                put("version_code", BuildConfig.VERSION_CODE)
-                put("android_version", osDisplayVersion)
-                put("api_level", 0)
-                put("device_manufacturer", "Microsoft Windows")
-                put("device_model", deviceModelDisplay)
-            }
-            val request = Request.Builder()
-                .url("${baseUrl()}/api/users")
-                .addHeader("Content-Type", "application/json")
-                .apply {
-                    val key = apiKey()
-                    if (key.isNotEmpty()) addHeader("X-API-Key", key)
-                }
-                .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
-                .build()
+    internal fun buildUserSyncPayload(name: String?, email: String?): JSONObject {
+        val cleanName = name?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanEmail = email?.trim()?.lowercase()?.takeIf { isValidEmail(it) }
+        return JSONObject().apply {
+            put("install_id", cachedInstallId)
+            if (cleanEmail != null) put("email", cleanEmail)
+            if (cleanName != null) put("user_name", cleanName)
+            put("app_version", BuildConfig.VERSION_NAME)
+            put("version_code", BuildConfig.VERSION_CODE)
+            put("android_version", osDisplayVersion)
+            put("api_level", resolveWindowsApiLevel())
+            put("device_manufacturer", "Microsoft Windows")
+            put("device_model", deviceModelDisplay)
+        }
+    }
 
-            httpClient.newCall(request).execute().use { resp ->
-                if (!resp.isSuccessful) {
+    private suspend fun syncUserToBackend(name: String?, email: String?) {
+        if (!initialized.get() || appContext == null || !isConfigured() || cachedInstallId.isBlank() || isRunningUnderUnitTest()) return
+        val bodyJson = buildUserSyncPayload(name, email).toString()
+
+        repeat(2) { attempt ->
+            var shouldRetry = false
+            runCatching {
+                val request = Request.Builder()
+                    .url("${baseUrl()}/api/users")
+                    .addHeader("Content-Type", "application/json")
+                    .apply {
+                        val key = apiKey()
+                        if (key.isNotEmpty()) addHeader("X-API-Key", key)
+                    }
+                    .post(bodyJson.toRequestBody(JSON_MEDIA_TYPE))
+                    .build()
+
+                httpClient.newCall(request).execute().use { resp ->
+                    val respBody = resp.body?.string().orEmpty()
+                    if (resp.isSuccessful) {
+                        if (runCatching { JSONObject(respBody).optBoolean("skipped", false) }.getOrDefault(false)) {
+                            Log.w(TAG, "Telemetry /api/users returned skipped=true: $respBody")
+                        }
+                        return
+                    }
                     val hint = if (resp.code == 401 || resp.code == 403) {
                         " Unauthorized (check TELEMETRY_API_KEY in local.properties)"
                     } else {
                         " ${resp.message}"
                     }
-                    Log.w(TAG, "Telemetry /api/users failed: HTTP ${resp.code}$hint")
+                    Log.w(TAG, "Telemetry /api/users failed (attempt ${attempt + 1}): HTTP ${resp.code}$hint")
+                    shouldRetry = resp.code >= 500
                 }
+            }.onFailure { e ->
+                Log.w(TAG, "Telemetry user sync failed (attempt ${attempt + 1}): ${e.message}")
+                shouldRetry = true
             }
-        }.onFailure { e ->
-            Log.w(TAG, "Telemetry user sync failed: ${e.message}")
+            if (!shouldRetry || attempt == 1) return
+            delay(2_000L)
         }
     }
 }

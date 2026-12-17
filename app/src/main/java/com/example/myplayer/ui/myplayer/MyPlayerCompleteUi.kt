@@ -374,38 +374,80 @@ import kotlin.random.Random
 
 
 enum class MyPlayerAccentOption(val label: String, val color: Color) {
-    NEON_GREEN("Neon Lime", Color(0xFF38E54D)),
+    PURE_EDITORIAL("Pure Silver", Color(0xFFE2E8F0)),
+    CRIMSON_RED("Crimson Red", Color(0xFFE53935)),
     ELECTRIC_PURPLE("Electric Violet", Color(0xFF8B5CF6)),
     OCEAN_CYAN("Ocean Cyan", Color(0xFF38BDF8)),
     SUNSET_CORAL("Sunset Rose", Color(0xFFFF5E7E)),
-    ROYAL_GOLD("Royal Gold", Color(0xFFF59E0B)),
-    PURE_EDITORIAL("Pure Silver", Color(0xFFE2E8F0))
+    ROYAL_GOLD("Royal Gold", Color(0xFFF59E0B))
 }
 
 object MyPlayerAppearanceThemeBridge {
     var amoledBlack by mutableStateOf(false)
-    var accentOption by mutableStateOf(MyPlayerAccentOption.NEON_GREEN)
+    var accentOption by mutableStateOf(MyPlayerAccentOption.PURE_EDITORIAL)
+
+    fun resolveOrMigrateAccent(raw: String?): MyPlayerAccentOption {
+        if (raw.isNullOrBlank() || raw == "NEON_GREEN") {
+            return MyPlayerAccentOption.PURE_EDITORIAL
+        }
+        return runCatching { MyPlayerAccentOption.valueOf(raw) }
+            .getOrDefault(MyPlayerAccentOption.PURE_EDITORIAL)
+    }
+
+    fun initFromPrefs(context: Context) {
+        val prefs = context.getSharedPreferences("myplayer_ui_prefs", Context.MODE_PRIVATE)
+        amoledBlack = prefs.getBoolean("amoled_black", false)
+        val raw = prefs.getString("accent_option", null)
+        val resolved = resolveOrMigrateAccent(raw)
+        accentOption = resolved
+        if (raw == "NEON_GREEN") {
+            prefs.edit().putString("accent_option", resolved.name).apply()
+        }
+    }
 }
 
-val MyPlayerBlack: Color get() = if (ThemeState.isDarkMode) {
-    if (MyPlayerAppearanceThemeBridge.amoledBlack) Color(0xFF000000) else Color(0xFF070709)
-} else Color(0xFFF7F8FA)
+val MyPlayerBlack: Color get() = when {
+    ThemeState.isCrimsonTheme -> CrimsonDayBg
+    ThemeState.isDarkMode -> if (MyPlayerAppearanceThemeBridge.amoledBlack) Color(0xFF000000) else Color(0xFF070709)
+    else -> Color(0xFFF7F8FA)
+}
 
-val MyPlayerSurface: Color get() = if (ThemeState.isDarkMode) {
-    if (MyPlayerAppearanceThemeBridge.amoledBlack) Color(0xFF09090C) else Color(0xFF131318)
-} else Color(0xFFFFFFFF)
+val MyPlayerSurface: Color get() = when {
+    ThemeState.isCrimsonTheme -> CrimsonDaySurface
+    ThemeState.isDarkMode -> if (MyPlayerAppearanceThemeBridge.amoledBlack) Color(0xFF09090C) else Color(0xFF131318)
+    else -> Color(0xFFFFFFFF)
+}
 
-val MyPlayerSurfaceHigh: Color get() = if (ThemeState.isDarkMode) {
-    if (MyPlayerAppearanceThemeBridge.amoledBlack) Color(0xFF121218) else Color(0xFF1E1E26)
-} else Color(0xFFEFEFF2)
+val MyPlayerSurfaceHigh: Color get() = when {
+    ThemeState.isCrimsonTheme -> CrimsonDaySurfaceLow
+    ThemeState.isDarkMode -> if (MyPlayerAppearanceThemeBridge.amoledBlack) Color(0xFF121218) else Color(0xFF1E1E26)
+    else -> Color(0xFFEFEFF2)
+}
 
-val MyPlayerCardBorder: Color get() = if (ThemeState.isDarkMode) {
-    if (MyPlayerAppearanceThemeBridge.amoledBlack) Color(0xFF1A1A22) else Color(0xFF1F1F27)
-} else Color(0xFFE2E2E8)
+val MyPlayerCardBorder: Color get() = when {
+    ThemeState.isCrimsonTheme -> CrimsonDayInk
+    ThemeState.isDarkMode -> if (MyPlayerAppearanceThemeBridge.amoledBlack) Color(0xFF1A1A22) else Color(0xFF1F1F27)
+    else -> Color(0xFFE2E2E8)
+}
 
-val MyPlayerTextPrimary: Color get() = if (ThemeState.isDarkMode) Color(0xFFF5F5F7) else Color(0xFF17171C)
-val MyPlayerTextSecondary: Color get() = if (ThemeState.isDarkMode) Color(0xFF9A9AA6) else Color(0xFF6B6B76)
-val MyPlayerAccentGreen: Color get() = MyPlayerAppearanceThemeBridge.accentOption.color
+val MyPlayerTextPrimary: Color get() = when {
+    ThemeState.isCrimsonTheme -> CrimsonDayInk
+    ThemeState.isDarkMode -> Color(0xFFF5F5F7)
+    else -> Color(0xFF17171C)
+}
+
+val MyPlayerTextSecondary: Color get() = when {
+    ThemeState.isCrimsonTheme -> CrimsonDayMuted
+    ThemeState.isDarkMode -> Color(0xFF9A9AA6)
+    else -> Color(0xFF6B6B76)
+}
+
+val MyPlayerAccentGreen: Color get() = when {
+    ThemeState.isCrimsonTheme -> CrimsonHeroRed
+    ThemeState.isLiquidGlassTheme -> ThemeState.liquidGlassBackdrop.primaryAccent
+    !ThemeState.isDarkMode && MyPlayerAppearanceThemeBridge.accentOption == MyPlayerAccentOption.PURE_EDITORIAL -> Color(0xFF17171C)
+    else -> MyPlayerAppearanceThemeBridge.accentOption.color
+}
 val MyPlayerAccentPurple = Color(0xFF8B5CF6)
 
 
@@ -669,9 +711,9 @@ class MyPlayerUiStateHolder(context: Context) {
     var smoothAnimations by mutableStateOf(prefs.getBoolean("smooth_animations", true))
     var amoledBlack by mutableStateOf(prefs.getBoolean("amoled_black", false))
     var accentOption by mutableStateOf(
-        runCatching {
-            MyPlayerAccentOption.valueOf(prefs.getString("accent_option", MyPlayerAccentOption.NEON_GREEN.name)!!)
-        }.getOrDefault(MyPlayerAccentOption.NEON_GREEN)
+        MyPlayerAppearanceThemeBridge.resolveOrMigrateAccent(
+            prefs.getString("accent_option", null)
+        )
     )
 
     // Funny Mood & Vibe-Check Pop-Up Settings
@@ -6436,7 +6478,7 @@ fun MyPlayerInteractiveFeatureTour(
 
 
 
-                                contentColor = Color.Black
+                                contentColor = contrastInkFor(MyPlayerAccentGreen)
 
 
 
@@ -7060,7 +7102,7 @@ private fun MyPlayerTourSpotlightBox(
 
 
 
-                color = Color.Black,
+                color = contrastInkFor(MyPlayerAccentGreen),
 
 
 
@@ -12724,7 +12766,7 @@ fun MyPlayerEqualizerScreen(
 
 
 
-                            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                            .then(if (ThemeState.isCrimsonTheme && active) Modifier.brutalistShadow(offsetX = 2.dp, offsetY = 2.dp) else Modifier)
 
 
 
@@ -17859,7 +17901,6 @@ fun MyPlayerAppearanceSettingsScreen(
                                     modifier = Modifier
                                         .fillMaxWidth(0.85f)
                                         .height(44.dp)
-                                        .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
                                         .clip(themeShape(22.dp))
                                         .background(
                                             Brush.horizontalGradient(
@@ -18074,12 +18115,17 @@ fun MyPlayerAppearanceSettingsScreen(
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(MyPlayerAccentOption.entries) { option ->
                                 val selected = myplayerState.accentOption == option
+                                val chipAccent = if (!ThemeState.isDarkMode && option == MyPlayerAccentOption.PURE_EDITORIAL) {
+                                    Color(0xFF17171C)
+                                } else {
+                                    option.color
+                                }
                                 Surface(
                                     shape = themeShape(20.dp),
-                                    color = if (selected) option.color.copy(alpha = 0.22f) else MyPlayerSurfaceHigh,
+                                    color = if (selected) chipAccent.copy(alpha = 0.22f) else MyPlayerSurfaceHigh,
                                     border = BorderStroke(
                                         width = if (selected) 1.5.dp else 1.dp,
-                                        color = if (selected) option.color else MyPlayerCardBorder
+                                        color = if (selected) chipAccent else MyPlayerCardBorder
                                     ),
                                     modifier = Modifier.clickable {
                                         myplayerState.accentOption = option
@@ -18101,7 +18147,7 @@ fun MyPlayerAppearanceSettingsScreen(
                                             text = option.label,
                                             fontSize = 12.sp,
                                             fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
-                                            color = if (selected) option.color else MyPlayerTextPrimary
+                                            color = if (selected) chipAccent else MyPlayerTextPrimary
                                         )
                                     }
                                 }
@@ -20770,7 +20816,7 @@ fun MyPlayerAudioFxScreen(
 
 
 
-                                        .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                                        .then(if (ThemeState.isCrimsonTheme && active) Modifier.brutalistShadow(offsetX = 2.dp, offsetY = 2.dp) else Modifier)
 
 
 

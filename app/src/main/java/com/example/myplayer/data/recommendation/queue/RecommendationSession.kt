@@ -8,6 +8,7 @@ data class RecommendationSession(
     val startedAt: Long = System.currentTimeMillis(),
     var endedAt: Long = 0,
     var seedSong: RecommendationSeed? = null,
+    var anchorSeed: RecommendationSeed? = seedSong,
     var recommendationsGenerated: Int = 0,
     var recommendationsQueued: Int = 0,
     var recommendationsPlayed: Int = 0,

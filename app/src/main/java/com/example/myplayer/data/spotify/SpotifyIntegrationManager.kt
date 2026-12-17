@@ -100,6 +100,10 @@ class SpotifyIntegrationManager internal constructor(
         private const val FALLBACK_NUANCE_SECRET = "GU2TANZRGQ2TQMJTGQ4DONBZHE2DSMRY"
         private const val FALLBACK_NUANCE_VERSION = 5
 
+        private val VALID_PLAYLIST_ID_REGEX = Regex("^[a-zA-Z0-9]{22}$")
+        private const val KEY_LAST_TASTE_SYNC_MS = "last_taste_sync_ms"
+        private const val TASTE_SYNC_COOLDOWN_MS = 6L * 60L * 60L * 1000L // 6 hours
+
         const val USER_AGENT_DESKTOP =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     }
@@ -108,6 +112,31 @@ class SpotifyIntegrationManager internal constructor(
         context?.getSharedPreferences("spotify_integration_prefs", Context.MODE_PRIVATE)
     }
     private val refreshMutex = Mutex()
+
+    @Volatile
+    private var rateLimitedUntilMs: Long = 0L
+
+    private fun isRateLimitedNow(): Boolean = System.currentTimeMillis() < rateLimitedUntilMs
+
+    private fun markRateLimited(retryAfterSec: Long?) {
+        val cooldownSec = (retryAfterSec ?: 60L).coerceIn(60L, 600L)
+        val until = System.currentTimeMillis() + cooldownSec * 1000L
+        if (until > rateLimitedUntilMs) {
+            rateLimitedUntilMs = until
+        }
+    }
+
+    private fun invalidateAccessToken() {
+        prefs?.edit()
+            ?.remove("access_token")
+            ?.remove("token_expiry_ms")
+            ?.apply()
+    }
+
+    private fun isRateLimitException(t: Throwable): Boolean {
+        val msg = t.message.orEmpty()
+        return msg.contains("429") || msg.contains("rate limit", ignoreCase = true)
+    }
 
     // Fire-and-forget scope for the heavyweight full-library sync so the login flow
     // and taste-sync callers are never blocked for minutes by playlist fetching.
@@ -220,7 +249,18 @@ class SpotifyIntegrationManager internal constructor(
      * Fetches user's Spotify Liked Songs (GraphQL) + Top Tracks (REST) + Top Artists (REST)
      * and trains OnDeviceMusicAiModel so MyPlayer recommends songs matching their Spotify taste!
      */
-    suspend fun syncSpotifyTasteIntoAi(): List<SpotifyTrackSeed> = withContext(Dispatchers.IO) {
+    suspend fun syncSpotifyTasteIntoAi(force: Boolean = false): List<SpotifyTrackSeed> = withContext(Dispatchers.IO) {
+        if (!force) {
+            val lastSync = prefs?.getLong(KEY_LAST_TASTE_SYNC_MS, 0L) ?: 0L
+            if (lastSync > 0L && System.currentTimeMillis() - lastSync < TASTE_SYNC_COOLDOWN_MS) {
+                Log.d(TAG, "Skipping Spotify taste sync (within 6h cooldown)")
+                return@withContext emptyList()
+            }
+        }
+        if (isRateLimitedNow()) {
+            Log.w(TAG, "Skipping Spotify taste sync while rate-limit cooldown is active")
+            return@withContext emptyList()
+        }
         _isSyncing.value = true
         try {
             val token = getValidAccessToken() ?: return@withContext emptyList()
@@ -245,26 +285,34 @@ class SpotifyIntegrationManager internal constructor(
 
             delay(150L)
 
-            // 2. Tier 2: Fetch REST Top Tracks with delays
+            // 2. Tier 2: Fetch REST Top Tracks with delays (stop immediately if 429 cooldown activates)
             for ((range, baseWeight) in listOf("short_term" to 1.8f, "medium_term" to 1.3f)) {
+                if (isRateLimitedNow()) {
+                    Log.w(TAG, "Skipping REST topTracks($range): Spotify rate-limit cooldown active")
+                    break
+                }
                 try {
                     val topTracks = fetchRestTopTracks(token, timeRange = range, limit = 40)
                     topTracks.forEachIndexed { index, seed ->
                         val posFactor = 1.0f - (index.toFloat() / topTracks.size.coerceAtLeast(1)) * 0.5f
                         seeds.add(seed.copy(weight = baseWeight * posFactor))
                     }
-                    delay(150L)
+                    delay(400L)
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     Log.w(TAG, "REST topTracks($range) failed, continuing with available seeds", e)
-                    com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
-                        throwable = e,
-                        tag = "SpotifySync",
-                        extra = mapOf("op" to "topTracksRest", "range" to range)
-                    )
+                    if (!isRateLimitException(e)) {
+                        com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
+                            throwable = e,
+                            tag = "SpotifySync",
+                            extra = mapOf("op" to "topTracksRest", "range" to range)
+                        )
+                    }
+                    if (isRateLimitedNow()) break
                 }
             }
 
+            prefs?.edit()?.putLong(KEY_LAST_TASTE_SYNC_MS, System.currentTimeMillis())?.apply()
             val deduplicated = seeds.distinctBy { "${it.title.lowercase()}_${it.artist.lowercase()}" }
             Log.d(TAG, "Synced ${deduplicated.size} tracks from Spotify into OnDeviceMusicAiModel")
 
@@ -908,7 +956,7 @@ class SpotifyIntegrationManager internal constructor(
                 put("filters", JSONArray().put("Playlists"))
                 put("order", JSONObject.NULL)
                 put("textFilter", "")
-                put("features", JSONArray().put("LIKED_SONGS"))
+                put("features", JSONArray())
                 put("limit", 50)
                 put("offset", 0)
                 put("flatten", true)
@@ -927,13 +975,16 @@ class SpotifyIntegrationManager internal constructor(
                     val itemWrapper = elem.optJSONObject("item") ?: elem.optJSONObject("itemV2") ?: elem
                     val data = itemWrapper.optJSONObject("data") ?: itemWrapper
                     val uri = itemWrapper.optString("_uri").ifBlank { data.optString("uri") }
+                    // Strictly accept real Spotify playlists only (excludes spotify:collection:tracks -> "tracks")
+                    if (!uri.startsWith("spotify:playlist:")) continue
                     val id = uri.substringAfterLast(":")
+                    if (!VALID_PLAYLIST_ID_REGEX.matches(id)) continue
                     val name = data.optString("name")
                     val desc = data.optString("description")
                     val img = data.optJSONObject("images")?.optJSONArray("items")
                         ?.optJSONObject(0)?.optJSONArray("sources")?.optJSONObject(0)?.optString("url")
                     val total = data.optJSONObject("content")?.optInt("totalCount", 0) ?: 0
-                    if (id.isNotBlank() && name.isNotBlank()) {
+                    if (name.isNotBlank()) {
                         out.add(SpotifyPlaylistSummary(id, name, desc, img, total))
                     }
                 }
@@ -983,6 +1034,14 @@ class SpotifyIntegrationManager internal constructor(
     }
 
     suspend fun fetchPlaylistTracks(token: String, playlistId: String): List<SpotifyTrackSeed> {
+        if (!VALID_PLAYLIST_ID_REGEX.matches(playlistId)) {
+            Log.w(TAG, "Ignoring invalid Spotify playlistId='$playlistId'")
+            return emptyList()
+        }
+        if (isRateLimitedNow()) {
+            Log.w(TAG, "Skipping fetchPlaylistTracks($playlistId): rate-limit cooldown active")
+            return emptyList()
+        }
         val out = mutableListOf<SpotifyTrackSeed>()
         // 1. Prefer GraphQL fetchPlaylist (persisted query, resistant to 429)
         try {
@@ -1067,11 +1126,13 @@ class SpotifyIntegrationManager internal constructor(
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Log.e(TAG, "Both GraphQL and REST failed for playlist $playlistId", e)
-            com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
-                throwable = e,
-                tag = "SpotifySync",
-                extra = mapOf("op" to "playlistTracks", "playlistId" to playlistId)
-            )
+            if (!isRateLimitException(e)) {
+                com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
+                    throwable = e,
+                    tag = "SpotifySync",
+                    extra = mapOf("op" to "playlistTracks", "playlistId" to playlistId)
+                )
+            }
         }
 
         // 3. Fallback to Spotify Embed scraper (Zero-auth, highly resilient!)
@@ -1149,10 +1210,14 @@ class SpotifyIntegrationManager internal constructor(
             val playlists = fetchUserPlaylists(token)
             var playlistsSynced = 0
             for (pl in playlists) {
-                // Sequential delay (150ms) between playlist fetches to prevent 429 rate limiting
-                delay(150L)
+                if (isRateLimitedNow()) {
+                    Log.w(TAG, "Stopping remaining Spotify playlist sync loop: rate-limit cooldown active")
+                    break
+                }
+                // Sequential delay (350ms) between playlist fetches to prevent 429 rate limiting
+                delay(350L)
                 try {
-                    val tracks = fetchPlaylistTracks(token, pl.id)
+                    val tracks = fetchPlaylistTracks(token, pl.id).distinctBy { it.id }
                     if (tracks.isEmpty()) continue
 
                     val extId = "sp_sync:${pl.id}"
@@ -1254,6 +1319,8 @@ class SpotifyIntegrationManager internal constructor(
         }
         val postData = bodyObj.toString().toByteArray(Charsets.UTF_8)
         var attempt = 0
+        var activeToken = token
+        var refreshedOn401 = false
 
         while (true) {
             val conn = URL(GQL_URL).openConnection() as HttpURLConnection
@@ -1262,7 +1329,7 @@ class SpotifyIntegrationManager internal constructor(
                 conn.doOutput = true
                 conn.connectTimeout = 15_000
                 conn.readTimeout = 20_000
-                conn.setRequestProperty("Authorization", "Bearer $token")
+                conn.setRequestProperty("Authorization", "Bearer $activeToken")
                 conn.setRequestProperty("User-Agent", USER_AGENT_DESKTOP)
                 conn.setRequestProperty("app-platform", "WebPlayer")
                 conn.setRequestProperty("Origin", "https://open.spotify.com")
@@ -1271,12 +1338,24 @@ class SpotifyIntegrationManager internal constructor(
                 conn.outputStream.use { it.write(postData) }
 
                 val code = conn.responseCode
+                if (code == 401 && !refreshedOn401) {
+                    refreshedOn401 = true
+                    Log.w(TAG, "GQL $operationName HTTP 401 — invalidating cached token and refreshing once")
+                    invalidateAccessToken()
+                    val fresh = getValidAccessToken()
+                    if (!fresh.isNullOrBlank()) {
+                        activeToken = fresh
+                        continue
+                    }
+                }
                 if (code == 429) {
                     val retryAfterSec = conn.getHeaderField("Retry-After")?.toLongOrNull()
-                    // Cap at 15s so a huge Retry-After header can't freeze the login
-                    // flow for minutes; default exponential backoff otherwise.
+                    if (retryAfterSec != null && retryAfterSec > 15L) {
+                        markRateLimited(retryAfterSec)
+                        throw IllegalStateException("GQL $operationName HTTP 429 rate limit (Retry-After=${retryAfterSec}s)")
+                    }
                     val delayMs = if (retryAfterSec != null && retryAfterSec > 0) {
-                        (retryAfterSec * 1000L).coerceAtMost(15_000L)
+                        retryAfterSec * 1000L
                     } else {
                         ((attempt + 1) * 2000L)
                     }
@@ -1285,6 +1364,7 @@ class SpotifyIntegrationManager internal constructor(
                         delay(delayMs)
                         continue
                     }
+                    markRateLimited(retryAfterSec)
                     throw IllegalStateException("GQL $operationName HTTP 429 rate limit exceeded after $maxRetries retries")
                 }
 
@@ -1306,6 +1386,9 @@ class SpotifyIntegrationManager internal constructor(
         maxRetries: Int = 3
     ): String {
         var attempt = 0
+        var activeHeaders = headers
+        var refreshedOn401 = false
+        val isSpotifyAuthRequest = headers.keys.any { it.equals("Authorization", ignoreCase = true) }
 
         while (true) {
             val conn = URL(urlString).openConnection() as HttpURLConnection
@@ -1315,15 +1398,29 @@ class SpotifyIntegrationManager internal constructor(
                 conn.readTimeout = 15_000
                 conn.setRequestProperty("User-Agent", USER_AGENT_DESKTOP)
                 conn.setRequestProperty("Accept", "application/json")
-                headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+                activeHeaders.forEach { (k, v) -> conn.setRequestProperty(k, v) }
 
                 val code = conn.responseCode
+                if (code == 401 && isSpotifyAuthRequest && !refreshedOn401) {
+                    refreshedOn401 = true
+                    Log.w(TAG, "HTTP GET $urlString 401 — invalidating cached token and refreshing once")
+                    invalidateAccessToken()
+                    val fresh = getValidAccessToken()
+                    if (!fresh.isNullOrBlank()) {
+                        activeHeaders = activeHeaders.toMutableMap().apply {
+                            put("Authorization", "Bearer $fresh")
+                        }
+                        continue
+                    }
+                }
                 if (code == 429) {
                     val retryAfterSec = conn.getHeaderField("Retry-After")?.toLongOrNull()
-                    // Cap at 15s so a huge Retry-After header can't freeze the login
-                    // flow for minutes; default exponential backoff otherwise.
+                    if (retryAfterSec != null && retryAfterSec > 15L) {
+                        markRateLimited(retryAfterSec)
+                        throw IllegalStateException("HTTP GET 429 rate limit (Retry-After=${retryAfterSec}s) for $urlString")
+                    }
                     val delayMs = if (retryAfterSec != null && retryAfterSec > 0) {
-                        (retryAfterSec * 1000L).coerceAtMost(15_000L)
+                        retryAfterSec * 1000L
                     } else {
                         ((attempt + 1) * 2000L)
                     }
@@ -1332,6 +1429,7 @@ class SpotifyIntegrationManager internal constructor(
                         delay(delayMs)
                         continue
                     }
+                    markRateLimited(retryAfterSec)
                     throw IllegalStateException("HTTP GET 429 rate limit exceeded after $maxRetries retries for $urlString")
                 }
 

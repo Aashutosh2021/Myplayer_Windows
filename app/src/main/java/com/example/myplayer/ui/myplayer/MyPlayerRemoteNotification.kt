@@ -597,7 +597,7 @@ fun MyPlayerRemoteNotificationPopupDialog(
                     shape = themeShape(24.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MyPlayerAccentGreen,
-                        contentColor = Color.Black
+                        contentColor = contrastInkFor(MyPlayerAccentGreen)
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -721,7 +721,7 @@ fun MyPlayerRemoteNotificationsCenterScreen(
                         shape = themeShape(20.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MyPlayerAccentGreen,
-                            contentColor = Color.Black
+                            contentColor = contrastInkFor(MyPlayerAccentGreen)
                         ),
                         modifier = Modifier.fillMaxWidth().height(46.dp)
                     ) {

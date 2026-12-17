@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
@@ -45,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -105,6 +107,15 @@ object MyPlayerDeveloperPlaylistManager {
     var errorMessage by mutableStateOf<String?>(null)
         private set
 
+    internal fun resolvePlayableThumbnailUrl(rawThumb: String?, videoId: String): String {
+        val clean = rawThumb?.trim().orEmpty()
+        if (clean.startsWith("http://", ignoreCase = true) || clean.startsWith("https://", ignoreCase = true)) {
+            return clean
+        }
+        val vid = videoId.trim()
+        return if (vid.isNotBlank()) "https://i.ytimg.com/vi/$vid/hqdefault.jpg" else ""
+    }
+
     private fun parseDurationMs(rawMs: Long, durationText: String): Long {
         if (rawMs > 0L) return rawMs
         val parts = durationText.trim().split(":").mapNotNull { it.toLongOrNull() }
@@ -129,10 +140,8 @@ object MyPlayerDeveloperPlaylistManager {
                     val duration = obj.optString("duration", "").trim()
                     val rawMs = obj.optLong("durationMs", obj.optLong("duration_ms", 0L))
                     val durationMs = parseDurationMs(rawMs, duration)
-                    val thumb = obj.optString("thumbnailUrl", obj.optString("thumbnail_url", "")).trim()
-                        .ifBlank {
-                            if (videoId.isNotBlank()) "https://i.ytimg.com/vi/$videoId/hqdefault.jpg" else ""
-                        }
+                    val rawThumb = obj.optString("thumbnailUrl", obj.optString("thumbnail_url", ""))
+                    val thumb = resolvePlayableThumbnailUrl(rawThumb, videoId)
                     add(
                         DeveloperPlaylistTrack(
                             id = obj.optString("id", "dev_${i + 1}").ifBlank { "dev_${i + 1}" },
@@ -424,18 +433,28 @@ fun DeveloperPlaylistHomeSection(
                             }
                             .padding(8.dp)
                     ) {
+                        val fallbackPainter = rememberVectorPainter(Icons.Filled.MusicNote)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(104.dp)
                                 .clip(themeShape(10.dp))
-                                .background(Color(0xFF161B26))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                            contentAlignment = Alignment.Center
                         ) {
+                            Icon(
+                                imageVector = Icons.Filled.MusicNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                modifier = Modifier.size(30.dp)
+                            )
                             if (track.thumbnailUrl.isNotBlank()) {
                                 AsyncImage(
                                     model = track.thumbnailUrl,
                                     contentDescription = track.title,
                                     contentScale = ContentScale.Crop,
+                                    error = fallbackPainter,
+                                    fallback = fallbackPainter,
                                     modifier = Modifier.fillMaxWidth().height(104.dp)
                                 )
                             }

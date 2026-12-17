@@ -49,19 +49,20 @@ fun SignalPathInspectorDialog(
     val sampleRateText = "$effectiveRate Hz"
     val bitDepthText = qualityInfo.bitDepth?.let { "$it-bit" } ?: "16-bit"
 
+    val accent = com.example.myplayer.ui.myplayer.MyPlayerAppearanceThemeBridge.accentOption.color
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF14161F),
         titleContentColor = Color.White,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.GraphicEq, contentDescription = null, tint = Color(0xFF00E676))
+                Icon(Icons.Default.GraphicEq, contentDescription = null, tint = accent)
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text("Audio Signal Path", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Text(
                         text = if (bitPerfectActive) "Bit-Perfect Lossless Desktop Pipeline" else "Windows 64-Bit Dual-Deck DSP Pipeline",
-                        color = Color(0xFF00E676),
+                        color = accent,
                         fontSize = 12.sp
                     )
                 }
@@ -111,7 +112,7 @@ fun SignalPathInspectorDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", color = Color(0xFF00E676))
+                Text("Close", color = accent)
             }
         }
     )

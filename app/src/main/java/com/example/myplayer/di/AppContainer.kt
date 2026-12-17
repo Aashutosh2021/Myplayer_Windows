@@ -61,6 +61,7 @@ object AppContainer {
 
         val appContext = Context()
         register(Context::class.java, appContext)
+        com.example.myplayer.ui.myplayer.MyPlayerAppearanceThemeBridge.initFromPrefs(appContext)
         com.example.myplayer.telemetry.MyPlayerTelemetry.init(appContext)
 
         val db = DesktopAppDatabase()
@@ -229,15 +230,15 @@ object AppContainer {
         register(com.example.myplayer.data.recommendation.queue.DefaultQueuePolicy::class.java, queuePolicy)
         register(com.example.myplayer.data.recommendation.queue.RecommendationQueuePolicy::class.java, queuePolicy)
 
-        val rankingStrategy = com.example.myplayer.data.recommendation.strategy.SmartRankingStrategy()
+        val aiModel = com.example.myplayer.data.recommendation.ai.OnDeviceMusicAiModel(appContext, innertubeApi)
+        register(com.example.myplayer.data.recommendation.ai.OnDeviceMusicAiModel::class.java, aiModel)
+
+        val rankingStrategy = com.example.myplayer.data.recommendation.strategy.SmartRankingStrategy(aiModel)
         register(com.example.myplayer.data.recommendation.strategy.SmartRankingStrategy::class.java, rankingStrategy)
         register(com.example.myplayer.data.recommendation.strategy.RecommendationStrategy::class.java, rankingStrategy)
 
         val recommendationCache = com.example.myplayer.data.recommendation.cache.RecommendationCache(recommendationLogger, db.cachedRecommendationDao())
         register(com.example.myplayer.data.recommendation.cache.RecommendationCache::class.java, recommendationCache)
-
-        val aiModel = com.example.myplayer.data.recommendation.ai.OnDeviceMusicAiModel(appContext, innertubeApi)
-        register(com.example.myplayer.data.recommendation.ai.OnDeviceMusicAiModel::class.java, aiModel)
 
         val lastFmSource = com.example.myplayer.data.recommendation.api.LastFmRecommendationSource(aiModel)
         register(com.example.myplayer.data.recommendation.api.LastFmRecommendationSource::class.java, lastFmSource)
@@ -476,6 +477,9 @@ object AppContainer {
         // ===== Local AI 4-Stem Separation Engine (HTDemucs ONNX Runtime JVM) =====
         val stemCacheManager = com.example.myplayer.stems.data.StemCacheManager(appContext)
         register(com.example.myplayer.stems.data.StemCacheManager::class.java, stemCacheManager)
+
+        val stemGesturePresetStore = com.example.myplayer.stems.data.StemGesturePresetStore(appContext)
+        register(com.example.myplayer.stems.data.StemGesturePresetStore::class.java, stemGesturePresetStore)
 
         val stemModelDownloader = com.example.myplayer.stems.data.StemModelDownloader(appContext, okHttpClient)
         register(com.example.myplayer.stems.data.StemModelDownloader::class.java, stemModelDownloader)

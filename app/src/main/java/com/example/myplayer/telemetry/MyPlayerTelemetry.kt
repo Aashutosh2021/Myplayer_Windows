@@ -2,6 +2,8 @@ package com.example.myplayer.telemetry
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Log
 import com.example.myplayer.BuildConfig
 import kotlinx.coroutines.CoroutineScope
@@ -18,7 +20,13 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.InterruptedIOException
+import java.net.ConnectException
 import java.net.InetAddress
+import java.net.NoRouteToHostException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -208,6 +216,17 @@ object MyPlayerTelemetry {
 
     fun getSavedUserEmail(): String? = cachedUserEmail
 
+    internal fun resetForTesting() {
+        initialized.set(false)
+        appContext = null
+        prefs = null
+        cachedInstallId = ""
+        cachedUserEmail = null
+        _userEmail.value = null
+        cachedUserName = null
+        recentFingerprints.clear()
+    }
+
     fun hasSavedUserEmail(): Boolean = isValidEmail(cachedUserEmail)
 
     fun isValidEmail(email: String?): Boolean {
@@ -242,6 +261,41 @@ object MyPlayerTelemetry {
     }
 
     /**
+     * Returns true if the device currently reports a validated internet-capable network.
+     * Defaults to true if ConnectivityManager cannot be queried (e.g. unit tests).
+     */
+    fun isDeviceOnline(): Boolean {
+        val ctx = appContext ?: return true
+        return runCatching {
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return@runCatching true
+            val network = cm.activeNetwork ?: return@runCatching false
+            val caps = cm.getNetworkCapabilities(network) ?: return@runCatching false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }.getOrDefault(true)
+    }
+
+    internal fun isTransientNetworkError(throwable: Throwable): Boolean {
+        var curr: Throwable? = throwable
+        var depth = 0
+        while (curr != null && depth < 6) {
+            if (curr is UnknownHostException ||
+                curr is ConnectException ||
+                curr is SocketTimeoutException ||
+                curr is SocketException ||
+                curr is NoRouteToHostException ||
+                curr is InterruptedIOException
+            ) {
+                return true
+            }
+            curr = curr.cause
+            depth++
+        }
+        return false
+    }
+
+    /**
      * Records a non-fatal exception with exact file/line, Windows OS/PC info,
      * and active screen — identical schema to MyPlayer Android telemetry.
      */
@@ -252,6 +306,8 @@ object MyPlayerTelemetry {
     ) {
         if (throwable is kotlinx.coroutines.CancellationException) return
         if (!initialized.get() || appContext == null) return
+        // Do not flood telemetry with expected user-offline / transient network drops.
+        if (isTransientNetworkError(throwable)) return
         runCatching {
             val payload = buildLogPayload(
                 throwable = throwable,
@@ -365,31 +421,92 @@ object MyPlayerTelemetry {
 
     private fun appendPendingLog(payload: JSONObject) {
         val file = pendingFile() ?: return
+        appendPendingLineInternal(file, payload.toString())
+    }
+
+    internal fun appendPendingLineInternal(file: File, line: String) {
+        if (line.isBlank()) return
         synchronized(fileLock) {
             runCatching {
                 file.parentFile?.mkdirs()
-                val existingLines = if (file.exists()) file.readLines() else emptyList()
-                val trimmed = (existingLines + payload.toString()).takeLast(MAX_PENDING_LOGS)
+                val existingLines = if (file.exists()) {
+                    file.readLines().filter { it.isNotBlank() }
+                } else {
+                    emptyList()
+                }
+                val trimmed = (existingLines + line).takeLast(MAX_PENDING_LOGS)
                 file.writeText(trimmed.joinToString("\n") + "\n")
             }
         }
     }
 
+    /**
+     * Atomically snapshots pending lines into an `.inflight` file before network upload so
+     * any new crash or non-fatal log appended during upload is preserved in [file] and never dropped.
+     * If upload fails (or the process dies mid-upload), unsent lines are merged back ahead of newer entries.
+     */
+    internal fun flushPendingLinesInternal(
+        file: File,
+        uploader: (List<String>) -> Boolean
+    ): Boolean {
+        val inFlightFile = File(file.parentFile, "${file.name}.inflight")
+        val snapshotLines = synchronized(fileLock) {
+            val recovered = if (inFlightFile.exists()) {
+                runCatching { inFlightFile.readLines().filter { it.isNotBlank() } }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            val current = if (file.exists()) {
+                runCatching { file.readLines().filter { it.isNotBlank() } }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            val combined = (recovered + current).takeLast(MAX_PENDING_LOGS)
+            if (combined.isEmpty()) {
+                runCatching { inFlightFile.delete() }
+                runCatching { file.delete() }
+                return false
+            }
+            runCatching {
+                inFlightFile.parentFile?.mkdirs()
+                inFlightFile.writeText(combined.joinToString("\n") + "\n")
+                file.delete()
+            }
+            combined
+        }
+
+        val uploaded = runCatching { uploader(snapshotLines) }.getOrDefault(false)
+
+        synchronized(fileLock) {
+            if (uploaded) {
+                runCatching { inFlightFile.delete() }
+            } else {
+                runCatching {
+                    val newlyAppended = if (file.exists()) {
+                        file.readLines().filter { it.isNotBlank() }
+                    } else {
+                        emptyList()
+                    }
+                    val merged = (snapshotLines + newlyAppended).takeLast(MAX_PENDING_LOGS)
+                    file.parentFile?.mkdirs()
+                    file.writeText(merged.joinToString("\n") + "\n")
+                    inFlightFile.delete()
+                }
+            }
+        }
+        return uploaded
+    }
+
     private fun flushPendingLogs() {
         if (!isConfigured()) return
         val file = pendingFile() ?: return
-        val payloads = synchronized(fileLock) {
-            if (!file.exists()) return
-            val lines = file.readLines().filter { it.isNotBlank() }
-            if (lines.isEmpty()) return
-            lines.mapNotNull { line -> runCatching { JSONObject(line) }.getOrNull() }
-        }
-        if (payloads.isEmpty()) return
-
-        if (postLogsBatch(payloads)) {
-            synchronized(fileLock) {
-                runCatching { file.delete() }
+        repeat(2) {
+            val uploaded = flushPendingLinesInternal(file) { lines ->
+                val payloads = lines.mapNotNull { line -> runCatching { JSONObject(line) }.getOrNull() }
+                if (payloads.isEmpty()) true else postLogsBatch(payloads)
             }
+            val hasMore = synchronized(fileLock) { file.exists() && file.length() > 0L }
+            if (!uploaded || !hasMore) return
         }
     }
 

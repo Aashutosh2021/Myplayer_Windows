@@ -143,16 +143,26 @@ class PlaybackErrorHandler internal constructor(
         videoId: String? = null
     ): String {
         Log.w("PlaybackErrorHandler", "Player error: ${error.errorCodeName} (code=${error.errorCode}) isOnline=$isOnline")
-        com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
-            throwable = error,
-            tag = "PlaybackErrorHandler",
-            extra = mapOf(
-                "errorCode" to error.errorCodeName,
-                "errorCodeInt" to error.errorCode.toString(),
-                "isOnline" to isOnline.toString(),
-                "videoId" to (videoId ?: "")
-            )
+        val rootCause = error.cause
+        val shouldSkipOfflineNoise = !isOnline && (
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+                com.example.myplayer.telemetry.MyPlayerTelemetry.isTransientNetworkError(error)
         )
+        if (!shouldSkipOfflineNoise) {
+            com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
+                throwable = error,
+                tag = "PlaybackErrorHandler",
+                extra = mapOf(
+                    "errorCode" to error.errorCodeName,
+                    "errorCodeInt" to error.errorCode.toString(),
+                    "isOnline" to isOnline.toString(),
+                    "videoId" to (videoId ?: ""),
+                    "causeType" to (rootCause?.javaClass?.name ?: "none"),
+                    "causeMessage" to (rootCause?.message?.take(200) ?: "")
+                )
+            )
+        }
         val userMessage = classifyError(error, isOnline)
         val errorType = getErrorType(error, isOnline)
 

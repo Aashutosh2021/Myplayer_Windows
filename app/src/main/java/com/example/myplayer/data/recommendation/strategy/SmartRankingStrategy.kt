@@ -1,5 +1,7 @@
 package com.example.myplayer.data.recommendation.strategy
 
+import com.example.myplayer.data.online.model.OnlineSong
+import com.example.myplayer.data.recommendation.ai.OnDeviceMusicAiModel
 import com.example.myplayer.data.recommendation.model.RecommendationSeed
 import com.example.myplayer.data.recommendation.model.RecommendationSong
 import javax.inject.Inject
@@ -8,10 +10,14 @@ import javax.inject.Singleton
 /**
  * Intelligent recommendation ranking and discovery strategy.
  * Inspired by LastWave's multi-tier scoring, Hidden Gem bonus algorithm,
- * genre neighborhood expansion, and artist/album diversity caps.
+ * genre neighborhood expansion, user taste alignment, and artist/album diversity caps.
  */
 @Singleton
-class SmartRankingStrategy @Inject constructor() : RecommendationStrategy {
+class SmartRankingStrategy @Inject constructor(
+    private val aiModel: OnDeviceMusicAiModel?
+) : RecommendationStrategy {
+
+    constructor() : this(null)
 
     companion object {
         const val RECO_ARTIST_CAP = 2
@@ -37,8 +43,12 @@ class SmartRankingStrategy @Inject constructor() : RecommendationStrategy {
             "jazz" to listOf("soul", "blues", "neo-soul"),
             "soul" to listOf("r&b", "neo-soul", "funk"),
             "r&b" to listOf("soul", "neo-soul", "contemporary r&b"),
-            "ambient" to listOf("chillwave", "lo-fi", "downtempo"),
-            "lo-fi" to listOf("chillwave", "ambient", "downtempo"),
+            "ambient" to listOf("chillwave", "lo-fi", "lofi", "downtempo"),
+            "lo-fi" to listOf("lofi", "chillwave", "ambient", "downtempo", "chillhop"),
+            "lofi" to listOf("lo-fi", "chillwave", "ambient", "downtempo", "chillhop"),
+            "phonk" to listOf("drift phonk", "brazilian phonk", "trap", "electronic", "hip hop"),
+            "drift phonk" to listOf("phonk", "brazilian phonk", "trap", "electronic"),
+            "brazilian phonk" to listOf("phonk", "drift phonk", "electronic"),
             "chillwave" to listOf("synthwave", "dream pop", "lo-fi"),
             "synthwave" to listOf("chillwave", "retrowave", "electro"),
             "punk" to listOf("post-punk", "garage rock"),
@@ -57,6 +67,21 @@ class SmartRankingStrategy @Inject constructor() : RecommendationStrategy {
         // global charts: text-derived tags drive language (+18/-20), mood (+12/-6)
         // and genre (+8) alignment scoring. Neutral when either side has no tags.
         val seedContext = SongContextClassifier.analyze(seed.title, seed.artist, seed.album)
+        val selectedArtists = aiModel?.getSelectedArtists().orEmpty()
+            .map { it.trim().lowercase() }
+            .filter { it.length >= 2 }
+        val selectedGenres = aiModel?.getSelectedGenres().orEmpty()
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+        val seedPlusSelectedContext = if (seedContext.genre.isEmpty() && selectedGenres.isNotEmpty()) {
+            SongContextClassifier.analyze(
+                "${seed.title} ${selectedGenres.joinToString(" ")}",
+                seed.artist,
+                seed.album
+            )
+        } else {
+            seedContext
+        }
 
         val scoredList = candidates.map { candidate ->
             var score = 0
@@ -116,11 +141,59 @@ class SmartRankingStrategy @Inject constructor() : RecommendationStrategy {
                 }
             }
 
-            if (seedContext.genre.isNotEmpty() && candidateContext.genre.isNotEmpty() &&
-                seedContext.genre.intersect(candidateContext.genre).isNotEmpty()
+            if (seedPlusSelectedContext.genre.isNotEmpty() && candidateContext.genre.isNotEmpty() &&
+                seedPlusSelectedContext.genre.intersect(candidateContext.genre).isNotEmpty()
             ) {
-                score += 8
+                score += 16
                 reasons.add("Similar Genre")
+            } else if (SongContextClassifier.genreConflict(seedPlusSelectedContext, candidateContext)) {
+                // Keep Phonk / Lofi sessions from drifting into Bollywood or mainstream Pop
+                score -= 65
+                reasons.add("Genre Shift")
+            }
+
+            // 2c. User Taste Onboarding Alignment (selected creators & genres)
+            if (selectedArtists.isNotEmpty()) {
+                val candArtistLower = candidate.artist.trim().lowercase()
+                val candTitleLower = candidate.title.trim().lowercase()
+                if (selectedArtists.any { candArtistLower.contains(it) || candTitleLower.contains(it) }) {
+                    score += 32
+                    reasons.add("Favorite Creator")
+                }
+            }
+            if (selectedGenres.isNotEmpty()) {
+                val candText = "${candidate.title} ${candidate.artist} ${candidate.album}".lowercase()
+                val matchesSelectedGenre = selectedGenres.any { g ->
+                    candText.contains(g) || candidateContext.genre.any { cg ->
+                        cg.equals(g, ignoreCase = true) ||
+                            (g.contains("lofi") && cg == "lofi") ||
+                            (g.contains("lo-fi") && cg == "lofi") ||
+                            (g.contains("phonk") && cg == "phonk")
+                    }
+                }
+                if (matchesSelectedGenre) {
+                    score += 18
+                    reasons.add("Selected Genre")
+                }
+            }
+            val model = aiModel
+            if (model != null) {
+                val neuralSim = runCatching {
+                    model.predictAffinityScore(
+                        OnlineSong(
+                            videoId = candidate.videoId,
+                            title = candidate.title,
+                            artist = candidate.artist,
+                            thumbnailUrl = candidate.thumbnailUrl,
+                            durationMs = candidate.durationMs,
+                            durationText = "",
+                            streamUrl = null
+                        )
+                    )
+                }.getOrDefault(0f)
+                if (neuralSim != 0f) {
+                    score += (neuralSim * 15f).toInt()
+                }
             }
 
             // 3. Source Consensus & Affinity Signals
@@ -158,11 +231,18 @@ class SmartRankingStrategy @Inject constructor() : RecommendationStrategy {
             )
         }.sortedByDescending { it.recommendationScore }
 
-        // Continuity gate: a clear language shift (Bollywood -> Hollywood) is removed outright
-        // while at least 5 on-vibe candidates remain; otherwise keep it (ranked last) so the
-        // queue never runs dry.
-        val onVibe = scoredList.filterNot { it.reason.contains("Language Shift") }
-        val pool = if (onVibe.size >= 5) onVibe else scoredList
+        // Continuity gate: clear language shifts (Bollywood <-> Hollywood) and genre shifts
+        // (Phonk/Lofi -> Mainstream Pop/Bollywood) are removed outright while enough on-vibe
+        // candidates remain; otherwise keep them ranked last so the queue never runs dry.
+        val onVibeStrict = scoredList.filterNot {
+            it.reason.contains("Language Shift") || it.reason.contains("Genre Shift")
+        }
+        val onVibeLanguage = scoredList.filterNot { it.reason.contains("Language Shift") }
+        val pool = when {
+            onVibeStrict.size >= 5 -> onVibeStrict
+            onVibeLanguage.size >= 5 -> onVibeLanguage
+            else -> scoredList
+        }
 
         // 5. Diversity Interleaving: Enforce Artist and Album Caps
         return applyDiversityCaps(pool)

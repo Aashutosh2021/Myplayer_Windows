@@ -21,6 +21,14 @@ import java.io.File
 import java.net.URLDecoder
 
 private val YT_THUMB_VIDEO_ID_REGEX = Regex("""(?:i\.ytimg\.com/vi(?:_webp)?/|img\.youtube\.com/vi/)([a-zA-Z0-9_-]{11})/""")
+private val ANDROID_CACHED_ARTWORK_ID_REGEX = Regex("""(?:file://)?/data/(?:user/\d+|data)/[^/]+/files/artwork/([a-zA-Z0-9_-]{11})\.(?:jpg|jpeg|png|webp)""", RegexOption.IGNORE_CASE)
+
+internal fun rescueDeadAndroidArtworkUri(uriOrUrl: String): String? {
+    val clean = uriOrUrl.trim()
+    val match = ANDROID_CACHED_ARTWORK_ID_REGEX.find(clean) ?: return null
+    val videoId = match.groupValues.getOrNull(1)?.takeIf { it.length == 11 } ?: return null
+    return "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+}
 
 /**
  * Resolves offline local artwork files (in `~/.myplayer/files/artwork/<videoId>.jpg`,
@@ -43,6 +51,7 @@ private fun resolveImmediateDesktopModel(rawModel: Any?): Any? {
     if (unwrapped is String) {
         if (unwrapped.isBlank()) return null
         resolveLocalArtworkFile(unwrapped)?.let { return it }
+        rescueDeadAndroidArtworkUri(unwrapped)?.let { return it }
     }
     return unwrapped
 }

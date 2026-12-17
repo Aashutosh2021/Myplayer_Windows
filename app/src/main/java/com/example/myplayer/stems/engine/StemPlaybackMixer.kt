@@ -2,8 +2,16 @@ package com.example.myplayer.stems.engine
 
 import android.util.Log
 import com.example.myplayer.stems.model.SeparatedStemTrack
+import com.example.myplayer.stems.model.StemGestureLoopMode
+import com.example.myplayer.stems.model.StemGesturePreset
+import com.example.myplayer.stems.model.StemManualPath
 import com.example.myplayer.stems.model.StemMixPreset
 import com.example.myplayer.stems.model.StemMixState
+import com.example.myplayer.stems.model.StemRecordedGesture
+import com.example.myplayer.stems.model.StemSpatial8dConfig
+import com.example.myplayer.stems.model.StemSpatialMotionMode
+import com.example.myplayer.stems.model.StemSpatialPoint
+import com.example.myplayer.stems.model.StemSpatialTelemetry
 import com.example.myplayer.stems.model.StemType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -238,6 +246,146 @@ class StemPlaybackMixer @Inject constructor() {
         )
     }
 
+    fun restoreSavedManual3dState(
+        manualPositions: Map<StemType, StemSpatialPoint>,
+        recordedGestures: Map<StemType, StemRecordedGesture>
+    ) {
+        val current = _spatial8dConfig.value
+        spatialEngine.resetGestureClock(-1)
+        updateSpatial8dConfig(
+            current.copy(
+                manualPositions = manualPositions,
+                recordedGestures = recordedGestures.filterValues { it.isValid() }
+            )
+        )
+    }
+
+    fun setStemManualPosition(stem: StemType, point: StemSpatialPoint) {
+        val current = _spatial8dConfig.value
+        val clamped = StemSpatialPoint(
+            x = point.x.coerceIn(-1f, 1f),
+            y = point.y.coerceIn(0f, 1f),
+            z = point.z.coerceIn(-1f, 1f)
+        )
+        val nextPositions = current.manualPositions + (stem to clamped)
+        val nextGestures = current.recordedGestures - stem
+        updateSpatial8dConfig(
+            current.copy(
+                enabled = true,
+                mode = StemSpatialMotionMode.MANUAL_3D,
+                manualPositions = nextPositions,
+                recordedGestures = nextGestures
+            )
+        )
+    }
+
+    /**
+     * Captures the current live 3D positions of all 4 stems if switching from an auto-orbit mode,
+     * then moves [stem] smoothly to [point] under the user's pointer.
+     */
+    fun captureAndMoveStem(stem: StemType, point: StemSpatialPoint) {
+        val current = _spatial8dConfig.value
+        val clamped = StemSpatialPoint(
+            x = point.x.coerceIn(-1f, 1f),
+            y = point.y.coerceIn(0f, 1f),
+            z = point.z.coerceIn(-1f, 1f)
+        )
+        val basePositions = if (current.mode == StemSpatialMotionMode.MANUAL_3D) {
+            current.manualPositions
+        } else {
+            val live = _spatialTelemetry.value.positions
+            StemType.ORDERED.associateWith { s ->
+                val p = live[s] ?: current.manualPositionFor(s)
+                StemSpatialPoint(
+                    x = p.x.coerceIn(-1f, 1f),
+                    y = p.y.coerceIn(0f, 1f),
+                    z = p.z.coerceIn(-1f, 1f)
+                )
+            }
+        }
+        updateSpatial8dConfig(
+            current.copy(
+                enabled = true,
+                mode = StemSpatialMotionMode.MANUAL_3D,
+                manualPositions = basePositions + (stem to clamped),
+                recordedGestures = current.recordedGestures - stem
+            )
+        )
+    }
+
+    fun setStemRecordedGesture(stem: StemType, gesture: StemRecordedGesture) {
+        if (!gesture.isValid()) return
+        val current = _spatial8dConfig.value
+        val stemIdx = StemType.ORDERED.indexOf(stem)
+        if (stemIdx >= 0) spatialEngine.resetGestureClock(stemIdx)
+        val first = gesture.keyframes.first()
+        val startPt = StemSpatialPoint(first.x, first.y, first.z)
+        updateSpatial8dConfig(
+            current.copy(
+                enabled = true,
+                mode = StemSpatialMotionMode.MANUAL_3D,
+                manualPositions = current.manualPositions + (stem to startPt),
+                recordedGestures = current.recordedGestures + (stem to gesture)
+            )
+        )
+    }
+
+    fun updateStemGestureSettings(
+        stem: StemType,
+        loopMode: StemGestureLoopMode? = null,
+        speedMultiplier: Float? = null
+    ) {
+        val current = _spatial8dConfig.value
+        val existing = current.recordedGestureFor(stem) ?: return
+        val updated = existing.copy(
+            loopMode = loopMode ?: existing.loopMode,
+            speedMultiplier = (speedMultiplier ?: existing.speedMultiplier).coerceIn(0.25f, 2.5f)
+        )
+        updateSpatial8dConfig(
+            current.copy(
+                recordedGestures = current.recordedGestures + (stem to updated)
+            )
+        )
+    }
+
+    fun clearStemRecordedGesture(stem: StemType) {
+        val current = _spatial8dConfig.value
+        if (stem !in current.recordedGestures) return
+        val livePt = _spatialTelemetry.value.positions[stem] ?: current.manualPositionFor(stem)
+        val stemIdx = StemType.ORDERED.indexOf(stem)
+        if (stemIdx >= 0) spatialEngine.resetGestureClock(stemIdx)
+        updateSpatial8dConfig(
+            current.copy(
+                manualPositions = current.manualPositions + (stem to livePt),
+                recordedGestures = current.recordedGestures - stem
+            )
+        )
+    }
+
+    fun applyGesturePreset(preset: StemGesturePreset) {
+        val current = _spatial8dConfig.value
+        spatialEngine.resetGestureClock(-1)
+        updateSpatial8dConfig(
+            current.copy(
+                enabled = true,
+                mode = StemSpatialMotionMode.MANUAL_3D,
+                manualPositions = preset.manualPositions,
+                recordedGestures = preset.recordedGestures.filterValues { it.isValid() }
+            )
+        )
+    }
+
+    fun resetManualSpatialPositions() {
+        val current = _spatial8dConfig.value
+        spatialEngine.resetGestureClock(-1)
+        updateSpatial8dConfig(
+            current.copy(
+                manualPositions = StemSpatial8dConfig.defaultManualPositions(),
+                recordedGestures = emptyMap()
+            )
+        )
+    }
+
     fun updateSpatial8dConfig(config: StemSpatial8dConfig) {
         val sanitized = config.copy(
             speedHz = config.speedHz.coerceIn(0.04f, 0.45f),
@@ -248,6 +396,18 @@ class StemPlaybackMixer @Inject constructor() {
         _spatial8dConfig.value = sanitized
         if (!sanitized.enabled) {
             _spatialTelemetry.value = StemSpatialTelemetry(directionLabel = "Off (Stereo)")
+        } else if (sanitized.mode == StemSpatialMotionMode.MANUAL_3D) {
+            val prevPositions = _spatialTelemetry.value.positions
+            _spatialTelemetry.value = StemSpatialTelemetry(
+                positions = StemType.ORDERED.associateWith { s ->
+                    if (sanitized.recordedGestureFor(s) != null && _isPlaying.value) {
+                        prevPositions[s] ?: sanitized.manualPositionFor(s)
+                    } else {
+                        sanitized.manualPositionFor(s)
+                    }
+                },
+                directionLabel = if (sanitized.hasAnyRecordedGesture()) "Manual 3D \u2022 Auto" else "Manual 3D"
+            )
         }
     }
 

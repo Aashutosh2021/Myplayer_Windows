@@ -136,18 +136,18 @@ fun DualUiInteractiveTourOverlay(
     )
 
     val stepTitles = listOf(
-        "Welcome to v7.2 Dual UI!",
+        "Welcome to v7.4 Dual UI!",
         "Open Appearance & UI Theme",
         "Try Crimson UI Live!",
         "Customize Colors in Real Time",
         "You're All Set!"
     )
     val stepDescriptions = listOf(
-        "MyPlayer v7.2 lets you switch live between Original Smooth UI and Neo-Brutalist Crimson UI with zero restart. Tap the glowing Settings tab below to begin.",
+        "MyPlayer v7.4 lets you switch live between Original Smooth UI and Neo-Brutalist Crimson UI with zero restart. Tap the glowing Settings tab below to begin.",
         "Inside Settings, every visual & theme control lives under Appearance & UI Theme. Tap the highlighted row below to open it.",
         "Tap the Crimson UI card below to watch the entire app transform instantly into crisp Light-Mode Neo-Brutalist style — sharp corners, bold borders & hard shadows!",
         "Crimson UI includes Crimson Color Studio! Tap any color preset below to change the poster bands, navbar & surfaces live.",
-        "Awesome! You've mastered v7.2 Dual UI. Keep Crimson UI or switch back to Original UI anytime — pick your favorite below and start enjoying your music."
+        "Awesome! You've mastered v7.4 Dual UI. Keep Crimson UI or switch back to Original UI anytime — pick your favorite below and start enjoying your music."
     )
 
     val overlayBg = if (isCrimson) CrimsonDayBg.copy(alpha = 0.97f) else Color(0xF20B0C12)
@@ -201,7 +201,7 @@ fun DualUiInteractiveTourOverlay(
                             )
                         ) {
                             Text(
-                                text = "V7.2 GUIDED TOUR • STEP ${step + 1} / $totalSteps",
+                                text = "V7.4 GUIDED TOUR • STEP ${step + 1} / $totalSteps",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = if (isCrimson) CrimsonDayInk else Color.White,
@@ -555,7 +555,7 @@ fun DualUiInteractiveTourOverlay(
                                             border = BorderStroke(2.dp, CrimsonDayInk)
                                         ) {
                                             Text(
-                                                text = "NEW IN v7.2",
+                                                text = "NEW IN v7.4",
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 color = CrimsonDayInk,
@@ -692,7 +692,7 @@ fun DualUiInteractiveTourOverlay(
                                     modifier = Modifier.size(52.dp)
                                 )
                                 Text(
-                                    text = "Ready to Use MyPlayer v7.2!",
+                                    text = "Ready to Use MyPlayer v7.4!",
                                     fontSize = 20.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = primaryText,

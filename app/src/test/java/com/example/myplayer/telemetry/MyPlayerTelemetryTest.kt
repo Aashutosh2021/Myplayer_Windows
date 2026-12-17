@@ -6,6 +6,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import kotlin.io.path.createTempDirectory
 
 class MyPlayerTelemetryTest {
 
@@ -38,5 +40,54 @@ class MyPlayerTelemetryTest {
     fun recordException_ignoresCancellationAndUninitializedSafeNoOp() {
         MyPlayerTelemetry.recordException(CancellationException("cancelled"), tag = "Test")
         MyPlayerTelemetry.recordException(IllegalStateException("safe no-op"), tag = "Test")
+    }
+
+    @Test
+    fun flushPendingLines_preservesLogsAppendedDuringUploadSuccess() {
+        val dir = createTempDirectory("telemetry_flush_ok").toFile()
+        try {
+            val pending = File(dir, "pending_telemetry_logs.jsonl")
+            MyPlayerTelemetry.appendPendingLineInternal(pending, """{"id":1}""")
+            MyPlayerTelemetry.appendPendingLineInternal(pending, """{"id":2}""")
+
+            val uploaded = mutableListOf<String>()
+            val ok = MyPlayerTelemetry.flushPendingLinesInternal(pending) { batch ->
+                uploaded.addAll(batch)
+                // Simulate a new error arriving while the HTTP upload is in flight
+                MyPlayerTelemetry.appendPendingLineInternal(pending, """{"id":3}""")
+                true
+            }
+
+            assertTrue(ok)
+            assertEquals(listOf("""{"id":1}""", """{"id":2}"""), uploaded)
+            assertTrue(pending.exists())
+            assertEquals(listOf("""{"id":3}"""), pending.readLines().filter { it.isNotBlank() })
+            assertFalse(File(dir, "pending_telemetry_logs.jsonl.inflight").exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun flushPendingLines_mergesUnsentAndConcurrentLogsOnUploadFailure() {
+        val dir = createTempDirectory("telemetry_flush_fail").toFile()
+        try {
+            val pending = File(dir, "pending_telemetry_logs.jsonl")
+            MyPlayerTelemetry.appendPendingLineInternal(pending, """{"id":1}""")
+
+            val ok = MyPlayerTelemetry.flushPendingLinesInternal(pending) { _ ->
+                MyPlayerTelemetry.appendPendingLineInternal(pending, """{"id":2}""")
+                false
+            }
+
+            assertFalse(ok)
+            assertEquals(
+                listOf("""{"id":1}""", """{"id":2}"""),
+                pending.readLines().filter { it.isNotBlank() }
+            )
+            assertFalse(File(dir, "pending_telemetry_logs.jsonl.inflight").exists())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

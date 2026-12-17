@@ -25,10 +25,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.myplayer.data.auth.DesktopBrowserCookieCapture
 import com.example.myplayer.data.youtube.YouTubeIntegrationManager
+import com.example.myplayer.di.AppContainer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import java.awt.Desktop
 import java.net.URI
 import java.util.concurrent.atomic.AtomicBoolean
@@ -42,9 +47,10 @@ fun YouTubeLoginDialog(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var selectedTab by remember { mutableIntStateOf(initialTab.coerceIn(0, 2)) } // 0 = Login via Browser, 1 = Import Playlist Link, 2 = Paste Cookie
+    var selectedTab by remember { mutableIntStateOf(initialTab.coerceIn(0, 2)) } // 0 = Auto Sign-In, 1 = Import Playlist Link, 2 = Paste Cookie
     var statusText by remember { mutableStateOf<String?>(null) }
     val tokenFetchStarted = remember { AtomicBoolean(false) }
+    var activeCaptureJob by remember { mutableStateOf<Job?>(null) }
 
     var loginError by remember { mutableStateOf<String?>(null) }
     var lastCookieAttempt by remember { mutableStateOf<String?>(null) }
@@ -59,6 +65,13 @@ fun YouTubeLoginDialog(
     val ytRed = Color(0xFFFF0033)
     val surfaceColor = MaterialTheme.colorScheme.surface
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+
+    DisposableEffect(Unit) {
+        onDispose {
+            activeCaptureJob?.cancel()
+            activeCaptureJob = null
+        }
+    }
 
     fun startCookieLogin(
         rawCookies: String,
@@ -164,6 +177,41 @@ fun YouTubeLoginDialog(
         }
     }
 
+    fun startAutoBrowserLogin() {
+        if (activeCaptureJob?.isActive == true || tokenFetchStarted.get()) return
+        loginError = null
+        statusText = "Starting automatic browser sign-in..."
+        val client = runCatching { AppContainer.get(OkHttpClient::class.java) }.getOrNull()
+        activeCaptureJob = scope.launch {
+            try {
+                DesktopBrowserCookieCapture.captureYouTubeSession(
+                    okHttpClient = client,
+                    onStatus = { statusText = it }
+                ).onSuccess { captured ->
+                    lastCookieAttempt = captured.cookieHeader
+                    statusText = null
+                    startCookieLogin(
+                        rawCookies = captured.cookieHeader,
+                        loadingMessage = "Session captured! Connecting YouTube Music..."
+                    )
+                }.onFailure { err ->
+                    statusText = null
+                    loginError = err.message ?: "Automatic browser sign-in did not complete. Try again or use Paste Cookie."
+                }
+            } catch (_: CancellationException) {
+                statusText = null
+            } finally {
+                activeCaptureJob = null
+            }
+        }
+    }
+
+    fun cancelAutoBrowserLogin() {
+        activeCaptureJob?.cancel()
+        activeCaptureJob = null
+        statusText = null
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -203,7 +251,7 @@ fun YouTubeLoginDialog(
                 FilterChip(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0; loginError = null },
-                    label = { Text("Login via Browser", fontWeight = FontWeight.SemiBold) },
+                    label = { Text("Auto Sign-In", fontWeight = FontWeight.SemiBold) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = ytRed,
                         selectedLabelColor = Color.White
@@ -211,7 +259,7 @@ fun YouTubeLoginDialog(
                 )
                 FilterChip(
                     selected = selectedTab == 1,
-                    onClick = { selectedTab = 1; loginError = null },
+                    onClick = { cancelAutoBrowserLogin(); selectedTab = 1; loginError = null },
                     label = { Text("Playlist Link", fontWeight = FontWeight.SemiBold) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = ytRed,
@@ -220,7 +268,7 @@ fun YouTubeLoginDialog(
                 )
                 FilterChip(
                     selected = selectedTab == 2,
-                    onClick = { selectedTab = 2; loginError = null },
+                    onClick = { cancelAutoBrowserLogin(); selectedTab = 2; loginError = null },
                     label = { Text("Paste Cookie", fontWeight = FontWeight.SemiBold) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = ytRed,
@@ -251,16 +299,16 @@ fun YouTubeLoginDialog(
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Text(
-                                    "Sign in to YouTube Music in your browser:",
+                                    "Automatic 1-Click Browser Sign-In:",
                                     fontWeight = FontWeight.Bold,
                                     color = onSurfaceColor,
                                     fontSize = 14.sp
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 Text(
-                                    "1. Click 'Open YouTube Music in Browser' and sign in to your Google account.\n" +
-                                    "2. Press F12 (Inspect) > Application > Cookies > https://music.youtube.com (or Network > browse > Cookie header).\n" +
-                                    "3. Copy your Cookie header (or the value of 'SAPISID') and paste it below to sync your playlists & AI recommendations!",
+                                    "1. Click 'Sign In Automatically' — a clean browser popup opens Google / YouTube Music.\n" +
+                                    "2. Sign in to your Google account and wait for YouTube Music to load.\n" +
+                                    "3. MyPlayer automatically captures your session cookies and syncs your playlists & AI recommendations!",
                                     fontSize = 12.sp,
                                     lineHeight = 18.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -268,75 +316,55 @@ fun YouTubeLoginDialog(
                             }
                         }
 
-                        Button(
-                            onClick = { openLoginInBrowser() },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = themeShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = ytRed)
-                        ) {
-                            Text("Open YouTube Music in Browser", fontWeight = FontWeight.Bold, color = Color.White)
-                        }
-
-                        if (browserLaunchFailed) {
-                            Text(
-                                "Browser could not be opened automatically. Open this URL in your browser:",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            SelectionContainer {
-                                Text(
-                                    text = YouTubeIntegrationManager.LOGIN_URL,
-                                    fontSize = 12.sp,
-                                    color = ytRed,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        }
-
-                        OutlinedTextField(
-                            value = cookieInput,
-                            onValueChange = { cookieInput = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("YouTube Music Cookie Header or SAPISID") },
-                            placeholder = { Text("SAPISID=...; __Secure-3PAPISID=... (or raw SAPISID token)") },
-                            singleLine = false,
-                            maxLines = 3,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = ytRed,
-                                cursorColor = ytRed
-                            )
-                        )
-
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            OutlinedButton(
-                                onClick = {
-                                    clipboardManager.getText()?.text?.let { text ->
-                                        cookieInput = text.trim()
-                                    }
-                                },
+                            Button(
+                                onClick = { startAutoBrowserLogin() },
+                                enabled = statusText == null,
                                 modifier = Modifier.weight(1f),
-                                shape = themeShape(12.dp)
+                                shape = themeShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ytRed,
+                                    contentColor = Color.White
+                                )
                             ) {
-                                Text("Paste from Clipboard")
+                                Text(
+                                    if (activeCaptureJob?.isActive == true) "Waiting for Sign-In..." else "Sign In Automatically",
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
                             }
 
-                            Button(
+                            if (activeCaptureJob?.isActive == true) {
+                                OutlinedButton(
+                                    onClick = { cancelAutoBrowserLogin() },
+                                    shape = themeShape(12.dp)
+                                ) {
+                                    Text("Cancel")
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Using Brand Account or manual cookie?",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            TextButton(
                                 onClick = {
-                                    val clean = cookieInput.trim()
-                                    if (clean.isNotBlank()) {
-                                        lastCookieAttempt = clean
-                                        startCookieLogin(clean, "Validating YouTube session & training AI Brain...")
-                                    }
-                                },
-                                enabled = cookieInput.isNotBlank() && statusText == null,
-                                colors = ButtonDefaults.buttonColors(containerColor = ytRed),
-                                modifier = Modifier.weight(1f),
-                                shape = themeShape(12.dp)
+                                    cancelAutoBrowserLogin()
+                                    selectedTab = 2
+                                    loginError = null
+                                }
                             ) {
-                                Text("Connect", fontWeight = FontWeight.Bold, color = Color.White)
+                                Text("Paste Cookie Manually", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
 
@@ -367,15 +395,17 @@ fun YouTubeLoginDialog(
                                         color = MaterialTheme.colorScheme.onErrorContainer,
                                         modifier = Modifier.weight(1f)
                                     )
-                                    TextButton(
-                                        onClick = {
-                                            lastCookieAttempt?.let { raw ->
-                                                startCookieLogin(raw, "Syncing YouTube Music profile...")
+                                    if (lastCookieAttempt != null) {
+                                        TextButton(
+                                            onClick = {
+                                                lastCookieAttempt?.let { raw ->
+                                                    startCookieLogin(raw, "Syncing YouTube Music profile...")
+                                                }
                                             }
-                                        }
-                                    ) { Text("Try Again", fontSize = 12.sp, color = ytRed) }
+                                        ) { Text("Try Again", fontSize = 12.sp, color = ytRed) }
+                                    }
                                     TextButton(onClick = { loginError = null }) {
-                                        Text("Close", fontSize = 12.sp, color = onSurfaceColor)
+                                        Text("Close", fontSize = 12.sp, color = MaterialTheme.colorScheme.onErrorContainer)
                                     }
                                 }
                             }
@@ -515,12 +545,36 @@ fun YouTubeLoginDialog(
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 Text(
-                                    "1. Open your browser and log in to music.youtube.com.\n" +
+                                    "1. Open music.youtube.com in your browser and log in.\n" +
                                     "2. Open Developer Tools (F12) > Application > Cookies > https://music.youtube.com.\n" +
                                     "3. Copy the value of 'SAPISID' (or the full Cookie header from Network tab) and paste it below.",
                                     fontSize = 12.sp,
                                     lineHeight = 18.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = { openLoginInBrowser() },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = themeShape(12.dp)
+                        ) {
+                            Text("Open YouTube Music in Browser", fontWeight = FontWeight.SemiBold)
+                        }
+
+                        if (browserLaunchFailed) {
+                            Text(
+                                "Browser could not be opened automatically. Open this URL in your browser:",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            SelectionContainer {
+                                Text(
+                                    text = YouTubeIntegrationManager.LOGIN_URL,
+                                    fontSize = 12.sp,
+                                    color = ytRed,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
                         }

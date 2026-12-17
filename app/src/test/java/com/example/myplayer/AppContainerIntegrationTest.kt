@@ -2,6 +2,7 @@ package com.example.myplayer
 
 import com.example.myplayer.di.AppContainer
 import com.example.myplayer.dualbud.ui.DualBudViewModel
+import com.example.myplayer.stems.ui.StemViewModel
 import com.example.myplayer.sync.ui.SyncPlayViewModel
 import com.example.myplayer.ui.screens.downloads.DownloadsViewModel
 import com.example.myplayer.ui.screens.home.HomeViewModel
@@ -65,6 +66,9 @@ class AppContainerIntegrationTest {
         val dualBudVm = AppContainer.getViewModel(DualBudViewModel::class.java)
         assertNotNull("DualBudViewModel should not be null", dualBudVm)
 
-        println("[AppContainerIntegrationTest] All 12 ViewModels successfully instantiated!")
+        val stemVm = AppContainer.getViewModel(StemViewModel::class.java)
+        assertNotNull("StemViewModel should not be null", stemVm)
+
+        println("[AppContainerIntegrationTest] All 13 ViewModels successfully instantiated!")
     }
 }

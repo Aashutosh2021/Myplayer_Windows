@@ -5,8 +5,7 @@ import com.example.myplayer.ui.theme.CrimsonDayInk
 import com.example.myplayer.ui.theme.CrimsonDaySurface
 import com.example.myplayer.ui.theme.brutalistShadow
 
-// shortcut: no embedded browser on desktop; WebView auto-capture unavailable, user copies
-// sp_dc cookie; upgrade by adding JCEF site embedding
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,11 +25,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.myplayer.data.auth.DesktopBrowserCookieCapture
 import com.example.myplayer.data.spotify.SpotifyIntegrationManager
-import android.widget.Toast
+import com.example.myplayer.di.AppContainer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import java.awt.Desktop
 import java.net.URI
 import java.util.concurrent.atomic.AtomicBoolean
@@ -43,9 +46,10 @@ fun SpotifyLoginDialog(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Login via Browser, 1 = Cookie Paste
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Auto Sign-In, 1 = Paste Cookie
     var statusText by remember { mutableStateOf<String?>(null) }
     val tokenFetchStarted = remember { AtomicBoolean(false) }
+    var activeCaptureJob by remember { mutableStateOf<Job?>(null) }
 
     // Error state kept SEPARATE from statusText: previously any failure wrote into
     // statusText, which kept the full-screen loading overlay up forever with a
@@ -64,6 +68,13 @@ fun SpotifyLoginDialog(
     val spotifyGreen = Color(0xFF1DB954)
     val surfaceColor = MaterialTheme.colorScheme.surface
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+
+    DisposableEffect(Unit) {
+        onDispose {
+            activeCaptureJob?.cancel()
+            activeCaptureJob = null
+        }
+    }
 
     /**
      * Single entry point for the completeLoginWithCookies chain (cookie paste and
@@ -113,9 +124,8 @@ fun SpotifyLoginDialog(
     }
 
     /**
-     * Opens the Spotify login page in the user's default browser via AWT Desktop.
-     * shortcut: replaced Android's in-dialog WebView tab with a system-browser tab;
-     * on any failure (headless, unconfigured, blocked) we surface the URL to copy.
+     * Opens the Spotify login page in the user's default browser via AWT Desktop
+     * for manual cookie inspection/copying.
      */
     fun openLoginInBrowser() {
         scope.launch(Dispatchers.IO) {
@@ -134,6 +144,38 @@ fun SpotifyLoginDialog(
                 withContext(Dispatchers.Main) { browserLaunchFailed = true }
             }
         }
+    }
+
+    fun startAutoBrowserLogin() {
+        if (activeCaptureJob?.isActive == true || tokenFetchStarted.get()) return
+        loginError = null
+        statusText = "Starting automatic browser sign-in..."
+        val client = runCatching { AppContainer.get(OkHttpClient::class.java) }.getOrNull()
+        activeCaptureJob = scope.launch {
+            try {
+                DesktopBrowserCookieCapture.captureSpotifySession(
+                    okHttpClient = client,
+                    onStatus = { statusText = it }
+                ).onSuccess { captured ->
+                    lastLoginAttempt = captured.spDc to captured.spKey
+                    statusText = null
+                    startLogin(captured.spDc, captured.spKey, "Session captured! Connecting Spotify...")
+                }.onFailure { err ->
+                    statusText = null
+                    loginError = err.message ?: "Automatic browser login did not complete. Try again or use Paste Cookie."
+                }
+            } catch (_: CancellationException) {
+                statusText = null
+            } finally {
+                activeCaptureJob = null
+            }
+        }
+    }
+
+    fun cancelAutoBrowserLogin() {
+        activeCaptureJob?.cancel()
+        activeCaptureJob = null
+        statusText = null
     }
 
     Dialog(
@@ -165,7 +207,7 @@ fun SpotifyLoginDialog(
                 }
             }
 
-            // Mode Tabs: Browser Sign-In vs Cookie Paste
+            // Mode Tabs: Auto Sign-In vs Manual Paste Cookie
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -174,8 +216,8 @@ fun SpotifyLoginDialog(
             ) {
                 FilterChip(
                     selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    label = { Text("Login via Browser", fontWeight = FontWeight.SemiBold) },
+                    onClick = { selectedTab = 0; loginError = null },
+                    label = { Text("Auto Sign-In", fontWeight = FontWeight.SemiBold) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = spotifyGreen,
                         selectedLabelColor = Color.White
@@ -183,7 +225,11 @@ fun SpotifyLoginDialog(
                 )
                 FilterChip(
                     selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
+                    onClick = {
+                        cancelAutoBrowserLogin()
+                        selectedTab = 1
+                        loginError = null
+                    },
                     label = { Text("Paste Cookie", fontWeight = FontWeight.SemiBold) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = spotifyGreen,
@@ -200,7 +246,7 @@ fun SpotifyLoginDialog(
             }
 
             if (selectedTab == 0) {
-                // Tab 0: Login via system default browser + inline sp_dc capture
+                // Tab 0: Automatic browser login with CDP cookie capture
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -214,17 +260,16 @@ fun SpotifyLoginDialog(
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(
-                                "Sign in to Spotify in your browser:",
+                                "Automatic 1-Click Browser Sign-In:",
                                 fontWeight = FontWeight.Bold,
                                 color = onSurfaceColor,
                                 fontSize = 14.sp
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "1. Click 'Open Browser & Sign In' — the Spotify login page opens in your default browser.\n" +
-                                "2. Log in (via Google, Apple, Facebook, or email).\n" +
-                                "3. After login, open Inspect / Developer Tools > Application > Cookies > open.spotify.com.\n" +
-                                "4. Copy the value of 'sp_dc' and paste it below.",
+                                "1. Click 'Sign In Automatically' below — a clean browser popup will open Spotify.\n" +
+                                "2. Sign in normally (Google, Apple, Facebook, or email).\n" +
+                                "3. MyPlayer automatically captures your session and syncs your library — no manual cookie copying needed!",
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -232,84 +277,62 @@ fun SpotifyLoginDialog(
                         }
                     }
 
-                    Button(
-                        onClick = { openLoginInBrowser() },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = themeShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = spotifyGreen)
-                    ) {
-                        Text("Open Browser & Sign In", fontWeight = FontWeight.Bold, color = Color.White)
-                    }
-
-                    if (browserLaunchFailed) {
-                        Text(
-                            "Browser could not be opened automatically. Paste this URL into any browser:",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        SelectionContainer {
-                            Text(
-                                text = SpotifyIntegrationManager.LOGIN_URL,
-                                fontSize = 12.sp,
-                                color = spotifyGreen,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(4.dp))
-
-                    OutlinedTextField(
-                        value = cookieInput,
-                        onValueChange = { cookieInput = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Spotify sp_dc Cookie") },
-                        placeholder = { Text("AQB... (long token)") },
-                        singleLine = false,
-                        maxLines = 3,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = spotifyGreen,
-                            cursorColor = spotifyGreen
-                        )
-                    )
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = {
-                                clipboardManager.getText()?.text?.let { text ->
-                                    cookieInput = text.trim()
-                                }
-                            },
+                        Button(
+                            onClick = { startAutoBrowserLogin() },
+                            enabled = statusText == null,
                             modifier = Modifier.weight(1f),
-                            shape = themeShape(12.dp)
+                            shape = themeShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = spotifyGreen,
+                                contentColor = Color.White
+                            )
                         ) {
-                            Text("Paste from Clipboard")
+                            Text(
+                                if (activeCaptureJob?.isActive == true) "Waiting for Sign-In..." else "Sign In Automatically",
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
                         }
 
-                        Button(
+                        if (activeCaptureJob?.isActive == true) {
+                            OutlinedButton(
+                                onClick = { cancelAutoBrowserLogin() },
+                                shape = themeShape(12.dp)
+                            ) {
+                                Text("Cancel")
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Prefer entering sp_dc manually?",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(
                             onClick = {
-                                val cleanCookie = cookieInput.trim()
-                                if (cleanCookie.isNotBlank()) {
-                                    lastLoginAttempt = cleanCookie to ""
-                                    startLogin(cleanCookie, "", "Validating cookie & training AI Brain...")
-                                }
-                            },
-                            enabled = cookieInput.isNotBlank() && statusText == null,
-                            colors = ButtonDefaults.buttonColors(containerColor = spotifyGreen),
-                            modifier = Modifier.weight(1f),
-                            shape = themeShape(12.dp)
+                                cancelAutoBrowserLogin()
+                                selectedTab = 1
+                                loginError = null
+                            }
                         ) {
-                            Text("Connect", fontWeight = FontWeight.Bold, color = Color.White)
+                            Text("Paste Cookie Manually", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
 
                     if (statusText != null) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(top = 8.dp)
+                            modifier = Modifier.padding(top = 4.dp)
                         ) {
                             CircularProgressIndicator(color = spotifyGreen, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(10.dp))
@@ -333,27 +356,29 @@ fun SpotifyLoginDialog(
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                     modifier = Modifier.weight(1f)
                                 )
-                                TextButton(
-                                    onClick = {
-                                        lastLoginAttempt?.let { (dc, key) ->
-                                            startLogin(dc, key, "Syncing your Spotify taste profile...")
+                                if (lastLoginAttempt != null) {
+                                    TextButton(
+                                        onClick = {
+                                            lastLoginAttempt?.let { (dc, key) ->
+                                                startLogin(dc, key, "Syncing your Spotify taste profile...")
+                                            }
                                         }
-                                    }
-                                ) { Text("Try Again", fontSize = 12.sp, color = spotifyGreen) }
+                                    ) { Text("Try Again", fontSize = 12.sp, color = spotifyGreen) }
+                                }
                                 TextButton(
                                     onClick = { loginError = null }
-                                ) { Text("Close", fontSize = 12.sp, color = onSurfaceColor) }
+                                ) { Text("Close", fontSize = 12.sp, color = MaterialTheme.colorScheme.onErrorContainer) }
                             }
                         }
                     }
                 }
             } else {
-                // Tab 1: Paste sp_dc Cookie Mode
+                // Tab 1: Manual Browser + Paste sp_dc Cookie Mode
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Surface(
                         shape = themeShape(14.dp),
@@ -362,19 +387,43 @@ fun SpotifyLoginDialog(
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(
-                                "How to get your sp_dc cookie:",
+                                "Manual sp_dc cookie setup:",
                                 fontWeight = FontWeight.Bold,
                                 color = onSurfaceColor,
                                 fontSize = 14.sp
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "1. Open your browser and log in to open.spotify.com (via Google, Apple, or Facebook).\n" +
-                                "2. Inspect / Developer Tools > Application/Storage > Cookies > open.spotify.com.\n" +
+                                "1. Open open.spotify.com in your browser and log in (Google, Apple, Facebook, or email).\n" +
+                                "2. Press F12 (Inspect) > Application/Storage > Cookies > open.spotify.com.\n" +
                                 "3. Copy the value of 'sp_dc' and paste it below.",
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { openLoginInBrowser() },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = themeShape(12.dp)
+                    ) {
+                        Text("Open Spotify in Browser", fontWeight = FontWeight.SemiBold)
+                    }
+
+                    if (browserLaunchFailed) {
+                        Text(
+                            "Browser could not be opened automatically. Paste this URL into any browser:",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        SelectionContainer {
+                            Text(
+                                text = SpotifyIntegrationManager.LOGIN_URL,
+                                fontSize = 12.sp,
+                                color = spotifyGreen,
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
                     }

@@ -38,6 +38,20 @@ val generateTelemetryConfig = tasks.register("generateTelemetryConfig") {
         if (localFile.exists()) {
             localFile.inputStream().use { localProps.load(it) }
         }
+        val envFile = rootProject.file(".env")
+        if (envFile.exists()) {
+            envFile.readLines().forEach { line ->
+                val trimmed = line.trim()
+                if (trimmed.isNotEmpty() && !trimmed.startsWith("#") && trimmed.contains("=")) {
+                    val parts = trimmed.split("=", limit = 2)
+                    val k = parts[0].trim()
+                    val v = parts[1].trim().removeSurrounding("\"").removeSurrounding("'")
+                    if (!localProps.containsKey(k) && v.isNotEmpty()) {
+                        localProps.setProperty(k, v)
+                    }
+                }
+            }
+        }
         val telemetryBaseUrl = (localProps.getProperty("TELEMETRY_BASE_URL")
             ?: project.findProperty("TELEMETRY_BASE_URL")?.toString()
             ?: System.getenv("TELEMETRY_BASE_URL")
@@ -104,7 +118,7 @@ compose.desktop {
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Exe
             )
             packageName = "MyPlayer"
-            packageVersion = "7.2.0"
+            packageVersion = "7.4.0"
             vendor = "MyPlayer"
             description = "MyPlayer Desktop Audiophile Music Player"
             appResourcesRootDir.set(project.layout.projectDirectory.dir("package-resources"))

@@ -1,9 +1,9 @@
-# 🎵 MyPlayer for Windows (v7.2)
+# 🎵 MyPlayer for Windows (v7.4)
 
 <div align="center">
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/Version-v7.2-brightgreen?style=for-the-badge)
+![Version](https://img.shields.io/badge/Version-v7.4-brightgreen?style=for-the-badge)
 ![Kotlin](https://img.shields.io/badge/Kotlin-100%25-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
 ![Compose Multiplatform](https://img.shields.io/badge/UI-Compose%20Multiplatform-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)
 ![Audio Engine](https://img.shields.io/badge/Audio-JavaSound%20%2B%20VLCJ-E95420?style=for-the-badge)
@@ -11,15 +11,15 @@
 ![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)
 
 <p align="center">
-  <b>A modern, high-performance Windows desktop music player built with Compose Multiplatform. Features a redesigned MyPlayer Library UI, separated Normal / YouTube / Spotify playlists, direct hardware-accelerated 48kHz PCM audio, keyboard shortcuts, synced lyrics, dark/light themes, and DualBud mode for split-earbud playback.</b>
+  <b>A modern, high-performance Windows desktop music player built with Compose Multiplatform. Features on-device HTDemucs ONNX 4-Stem AI separation with an interactive Manual 3D Stage & recordable gesture paths, 1-Click Automatic Browser Sign-In (+ Manual Cookie Paste) for Spotify & YouTube Music, Crimson UI & live Color Picker, Artist Hub & curated Developer Playlists, AutoSense Loudness, Floating Mini-Player widget styles, direct 48kHz PCM audio, keyboard shortcuts, synced lyrics, and DualBud mode.</b>
 </p>
 
 <p align="center">
   <a href="https://github.com/Aashutosh2021/Myplayer_Windows/releases/latest">
-    <img src="https://img.shields.io/badge/Download-Windows%20(v7.2)-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows Release" />
+    <img src="https://img.shields.io/badge/Download-Windows%20(v7.4)-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows Release" />
   </a>
   <a href="https://github.com/Aashutosh2021/MyPlayer_Android">
-    <img src="https://img.shields.io/badge/Android%20Mobile-MyPlayer%20v7.2-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="MyPlayer for Android" />
+    <img src="https://img.shields.io/badge/Android%20Mobile-MyPlayer%20v7.4-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="MyPlayer for Android" />
   </a>
 </p>
 
@@ -67,7 +67,18 @@
 
 ---
 
-## 🌟 What's New in v7.2
+## 🌟 What's New in v7.4
+
+- **🔐 1-Click Automatic Browser Sign-In (+ Manual Cookie Paste) for Spotify & YouTube Music**: Sign in directly via a clean Microsoft Edge / Google Chrome / Brave popup window (`DesktopBrowserCookieCapture`) that automatically captures session cookies and completes setup when login finishes, while keeping manual cookie paste (and YouTube Playlist Link import) available as fallback.
+- **🌓 Dark Mode, Crimson UI & Artwork Contrast Polish**: Fixed dark-on-dark Material 3 button/control text in Dark Mode, removed unwanted neon-green default accents (auto-migrated to Pure Silver), fixed Crimson UI card shadows/contrast on Quick Picks and Home rows, and added automatic YouTube thumbnail recovery for Developer Playlist and legacy Android artwork URIs.
+- **🎛️ On-Device 4-Stem AI Separation (HTDemucs ONNX)**: Separate any song locally into **Vocals, Drums, Bass, and Music & BG** with real-time per-stem volume faders, solo/mute toggles, saved track cache, and WAV export in Stem Studio.
+- **🌐 Interactive Manual 3D Stem Stage & Dual Manual 8D Editor**: Position every stem in a live **3D Sims-style stage** with horizontal azimuth, elevation, and distance cues — or switch anytime to the classic **Manual 8D** radar & path editor without losing either workflow.
+- **☝️ Recordable 3D Gesture Paths & Saved Custom Presets**: Teach any stem custom **Flat (L-R / Front-Back)** or **Up ↕ Down** motion, play it back in **Ping-Pong** or **Loop** mode with adjustable speed and glowing 3D motion trails, and save/load named custom 3D presets (`StemGesturePresetStore`).
+- **🎨 Live Custom Color Picker & Artist Hub**: Customize accents and surfaces in real time from **Settings → Appearance** alongside **Original Smooth UI** and **Neo-Brutalist Crimson UI**, explore **Artist Detail Hub** pages from Search, and browse curated **Developer Playlists** on Home.
+- **⚡ Smart Playback Essentials, AutoSense Loudness & Floating Mini-Player Styles**: Zero-Volume Auto-Pause & Auto-Resume, AutoSense dynamic loudness, upgraded Sleep Timer, and Compact Pill / Square / Wide Floating Mini-Player widget styles.
+- **🛡️ Lyrics Engine v2, Atomic Telemetry, Phonk/Lofi & Spotify Hardening**: Rebuilt multi-provider lyrics matching & script conversion, lossless crash telemetry with atomic `.inflight` queue flushing, Phonk/Lofi recommendation continuity, and Spotify 429/401 & Compose key crash fixes.
+
+### Previous v7.2 Highlights (Retained)
 
 - **📚 MyPlayer Library UI Redesign & Replay Stats**: Matched Android's Library experience with the Listening Experience banner, 2-column Quick Shortcuts, separated Normal / YouTube Music / Spotify playlist carousels, Replay dialog, and dedicated `PlaylistsTab`.
 - **🗂️ Separated Playlist Sources & YTM-Only Filter**: Added SQLite migration/backfill for `source` and `externalId` so normal playlists stay separate from synced YouTube Music and Spotify playlists, while filtering out non-music YouTube video playlists.
@@ -84,8 +95,8 @@
   - Windows `.msi` and `.exe` installers feature an interactive checkbox allowing users to choose whether to create desktop and start menu shortcuts upon installation (`--win-shortcut-prompt`).
 - **🔗 Search via YouTube / YouTube Music Link**:
   - Direct URL search bar pasting: paste any YouTube or YouTube Music link to immediately resolve, stream, and match metadata.
-- **🚀 "What's New in v7.2" In-App Dialog**:
-  - Automatic startup changelog highlighting the MyPlayer Library redesign, separated playlist sources, desktop shortcuts, stream renewal, and notifications fix.
+- **🚀 "What's New in v7.4" In-App Dialog**:
+  - Automatic startup changelog highlighting HTDemucs 4-Stem AI separation, 3D Stem Stage & gesture presets, automatic Spotify/YouTube browser sign-in, Crimson UI & Live Color Picker, Lyrics Engine v2, and desktop UI polish fixes.
 - **☕ In-App Developer Support (UPI / Coffee)**:
   - Support ad-free open-source development directly via GPay, PhonePe, or UPI QR code.
 - **🎧 Dual Bud Mode (Split Earbud Playback)**:
@@ -135,12 +146,13 @@ MyPlayer_Windows/
 │   │   │   │   ├── android/media/   # JavaSound SourceDataLine AudioTrack hardware sink
 │   │   │   │   ├── androidx/        # Desktop Media3 & Room runtime shims
 │   │   │   │   └── com/example/myplayer/
-│   │   │   │       ├── data/        # Repositories, YouTube Music & Lyrics APIs
+│   │   │   │       ├── data/        # Repositories, YouTube/Spotify APIs, auth capture & Lyrics
 │   │   │   │       ├── dualbud/     # Split-earbud mixer, FIFO buffers & audio routing
 │   │   │   │       ├── playback/    # Audio playback controllers & resolvers
+│   │   │   │       ├── stems/       # HTDemucs ONNX 4-stem engine, 3D stage & gesture presets
 │   │   │   │       └── ui/          # Compose Desktop screens, theme & navigation
 │   │   │   └── resources/           # App icons, fonts, and assets
-│   │   └── test/                    # Split-channel playback unit tests (20 specs)
+│   │   └── test/                    # Unit & integration test suite (235 tests across 41 specs)
 │   └── build.gradle.kts
 ├── docs/
 │   └── screenshots/                 # High-resolution desktop screenshots
@@ -162,8 +174,8 @@ MyPlayer_Windows/
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/Aashutosh2021/MyPlayer_Windows.git
-   cd MyPlayer_Windows
+   git clone https://github.com/Aashutosh2021/Myplayer_Windows.git
+   cd Myplayer_Windows
    ```
 
 2. **Run in development mode**:
@@ -192,14 +204,14 @@ MyPlayer_Windows/
   .\gradlew.bat :app:packageMsi
   ```
   The installer `.msi` will be output to:
-  `app\build\compose\binaries\main\msi\MyPlayer-7.2.0.msi`
+  `app\build\compose\binaries\main\msi\MyPlayer-7.4.0.msi`
 
 - **Build Windows Executable Installer**:
   ```bash
   .\gradlew.bat :app:packageExe
   ```
   The installer `.exe` will be output to:
-  `app\build\compose\binaries\main\exe\MyPlayer-7.2.0.exe`
+  `app\build\compose\binaries\main\exe\MyPlayer-7.4.0.exe`
 
 ---
 

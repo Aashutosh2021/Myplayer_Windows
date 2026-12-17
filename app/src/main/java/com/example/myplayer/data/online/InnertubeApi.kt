@@ -784,11 +784,13 @@ class InnertubeApi(
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 Log.e(TAG, "getStreamUrl failed for $videoId", e)
-                com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
-                    throwable = e,
-                    tag = "InnertubeApi",
-                    extra = mapOf("op" to "resolveStreamUrl", "videoId" to videoId, "quality" to targetQuality.name)
-                )
+                if (com.example.myplayer.telemetry.MyPlayerTelemetry.isDeviceOnline()) {
+                    com.example.myplayer.telemetry.MyPlayerTelemetry.recordException(
+                        throwable = e,
+                        tag = "InnertubeApi",
+                        extra = mapOf("op" to "resolveStreamUrl", "videoId" to videoId, "quality" to targetQuality.name)
+                    )
+                }
                 null
             }
         }

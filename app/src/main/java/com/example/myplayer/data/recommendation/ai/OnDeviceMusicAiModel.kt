@@ -395,24 +395,27 @@ class OnDeviceMusicAiModel @Inject constructor(
             .distinct()
             .take(5)
 
-        // Build Language + Genre discovery queries from user's explicit selection
+        // Build Language + Genre discovery queries from user's explicit selection.
+        // Keep instrumental/niche genres (phonk, lofi, ambient, edm) clean so "English hits"
+        // never pulls mainstream Top-40 pop into a phonk/lofi feed.
+        val nicheGenreKeywords = setOf("phonk", "lofi", "lo-fi", "ambient", "chillhop", "synthwave", "instrumental")
         val tasteDiscoveryQueries = buildList {
-            if (chosenLanguages.isNotEmpty() && chosenGenres.isNotEmpty()) {
-                chosenLanguages.shuffled().take(2).forEach { lang ->
-                    chosenGenres.shuffled().take(2).forEach { genre ->
-                        add("Best $lang $genre songs hits")
+            if (chosenGenres.isNotEmpty()) {
+                chosenGenres.shuffled().take(3).forEach { genre ->
+                    val isNiche = nicheGenreKeywords.any { genre.contains(it, ignoreCase = true) }
+                    if (isNiche || chosenLanguages.isEmpty()) {
+                        add("$genre music mix")
+                    } else {
+                        val lang = chosenLanguages.shuffled().first()
+                        add("Best $lang $genre songs")
                     }
                 }
             } else if (chosenLanguages.isNotEmpty()) {
                 chosenLanguages.shuffled().take(3).forEach { lang ->
                     add("Top $lang trending songs")
                 }
-            } else if (chosenGenres.isNotEmpty()) {
-                chosenGenres.shuffled().take(3).forEach { genre ->
-                    add("Top $genre songs hits")
-                }
             }
-        }.take(4)
+        }.take(3)
 
         val candidatePool = java.util.concurrent.ConcurrentHashMap<String, OnlineSong>()
         val graphBonusMap = java.util.concurrent.ConcurrentHashMap<String, Float>()
@@ -441,7 +444,7 @@ class OnDeviceMusicAiModel @Inject constructor(
                             try {
                                 val isChosen = chosenArtists.any { it.equals(artist, ignoreCase = true) }
                                 val langHint = chosenLanguages.firstOrNull() ?: ""
-                                val refreshModifiers = listOf("best songs", "mix", "top hits", "radio", "unplugged", "latest songs")
+                                val refreshModifiers = listOf("songs", "music", "mix", "tracks", "best", "playlist")
                                 val modifier = refreshModifiers[(cycle + idx) % refreshModifiers.size]
                                 val q = if (isChosen) "$artist $modifier" else "$artist $langHint $modifier".trim()
                                 val tracks = innertubeApi.search(q, filtered = true).songs
@@ -522,11 +525,29 @@ class OnDeviceMusicAiModel @Inject constructor(
                 val neuralSim = predictAffinityScore(cand)
                 val graphScore = graphBonusMap[cand.videoId] ?: 0f
 
-                // Extra boost if candidate matches user's explicitly chosen artists
+                // Extra boost if candidate matches user's explicitly chosen artists or genres,
+                // and penalize off-genre mainstream pop/Bollywood when user explicitly picked phonk/lofi.
                 val matchesChosenArtist = chosenArtists.any {
                     cand.artist.contains(it, ignoreCase = true) || cand.title.contains(it, ignoreCase = true)
                 }
-                val chosenArtistBoost = if (matchesChosenArtist) 6.5f else 0f
+                val userTasteContext = com.example.myplayer.data.recommendation.strategy.SongContextClassifier.analyze(
+                    chosenGenres.joinToString(" "),
+                    chosenArtists.take(5).joinToString(" "),
+                    ""
+                )
+                val candContext = com.example.myplayer.data.recommendation.strategy.SongContextClassifier.analyze(
+                    cand.title,
+                    cand.artist,
+                    ""
+                )
+                val genrePenalty = if (!matchesChosenArtist &&
+                    com.example.myplayer.data.recommendation.strategy.SongContextClassifier.genreConflict(userTasteContext, candContext)
+                ) {
+                    -14.0f
+                } else {
+                    0f
+                }
+                val chosenArtistBoost = (if (matchesChosenArtist) 6.5f else 0f) + genrePenalty
 
                 var learnedArtistBoost = 0f
                 for ((art, w) in artistScores) {

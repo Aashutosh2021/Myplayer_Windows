@@ -1463,7 +1463,7 @@ private fun OpenTuneReplayDialog(
                                 text = selectedRange.uppercase() + " REPLAY",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFFD2F83A),
+                                color = MyPlayerAppearanceThemeBridge.accentOption.color,
                                 letterSpacing = 1.sp
                             )
                             Spacer(Modifier.height(8.dp))

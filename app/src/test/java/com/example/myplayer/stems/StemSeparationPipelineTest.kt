@@ -3,6 +3,16 @@ package com.example.myplayer.stems
 import com.example.myplayer.stems.data.StemAudioDecoder
 import com.example.myplayer.stems.engine.HtDemucsStft
 import com.example.myplayer.stems.engine.OnnxStemSeparator
+import com.example.myplayer.stems.engine.StemSpatial8dEngine
+import com.example.myplayer.stems.model.StemGestureLoopMode
+import com.example.myplayer.stems.model.StemManualMotionStyle
+import com.example.myplayer.stems.model.StemManualPath
+import com.example.myplayer.stems.model.StemPathKeyframe
+import com.example.myplayer.stems.model.StemRecordedGesture
+import com.example.myplayer.stems.model.StemSpatial8dConfig
+import com.example.myplayer.stems.model.StemSpatialAnchor
+import com.example.myplayer.stems.model.StemSpatialMotionMode
+import com.example.myplayer.stems.model.StemSpatialPoint
 import com.example.myplayer.stems.model.StemType
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -459,5 +469,172 @@ class StemSeparationPipelineTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun spatial8dEngine_manual3dPositions_localizeEachStemIndependentlyAndSmoothly() {
+        val sr = 44_100
+        val frames = 1024
+        val engine = StemSpatial8dEngine(sr)
+
+        // Vocals dragged hard Left, Bass dragged hard Right, others silent
+        val stemV = FloatArray(frames * 2) { i -> (0.35 * sin(2.0 * PI * 900.0 * (i / 2) / sr)).toFloat() }
+        val stemD = FloatArray(frames * 2)
+        val stemB = FloatArray(frames * 2) { i -> (0.35 * sin(2.0 * PI * 140.0 * (i / 2) / sr)).toFloat() }
+        val stemO = FloatArray(frames * 2)
+        val outMix = FloatArray(frames * 2)
+
+        val cfgVocalsLeft = StemSpatial8dConfig(
+            enabled = true,
+            mode = StemSpatialMotionMode.MANUAL_3D,
+            depth = 1.0f,
+            roomAmbience = 0.0f,
+            manualPositions = StemSpatial8dConfig.defaultManualPositions() + mapOf(
+                StemType.VOCALS to StemSpatialPoint(x = -1f, y = 0f, z = 0f),
+                StemType.BASS to StemSpatialPoint(x = 1f, y = 0f, z = 0f)
+            )
+        )
+
+        // 1. Solo Vocals at Left -> Left channel must dominate
+        val gainsV = floatArrayOf(1f, 0f, 0f, 0f)
+        val targetsV = floatArrayOf(1f, 0f, 0f, 0f)
+        repeat(4) {
+            engine.processBlock(stemV, stemD, stemB, stemO, gainsV, targetsV, 1f, frames, cfgVocalsLeft, outMix)
+        }
+        val vocL = FloatArray(frames) { outMix[it * 2] }
+        val vocR = FloatArray(frames) { outMix[it * 2 + 1] }
+        assertTrue("Manual 3D Vocals dragged Left must be louder in Left ear", rms(vocL, 128) > rms(vocR, 128) * 1.8f)
+
+        // 2. Drag Vocals live from Left -> Right -> smooth glide and Right channel must dominate
+        val cfgVocalsRight = cfgVocalsLeft.copy(
+            manualPositions = cfgVocalsLeft.manualPositions + (StemType.VOCALS to StemSpatialPoint(x = 1f, y = 0f, z = 0f))
+        )
+        repeat(6) {
+            engine.processBlock(stemV, stemD, stemB, stemO, gainsV, targetsV, 1f, frames, cfgVocalsRight, outMix)
+            for (sample in outMix) {
+                assertTrue("Dragged sample must stay finite", sample.isFinite())
+                assertTrue("Dragged sample must not blow up", abs(sample) < 4.0f)
+            }
+        }
+        val vocMovedL = FloatArray(frames) { outMix[it * 2] }
+        val vocMovedR = FloatArray(frames) { outMix[it * 2 + 1] }
+        assertTrue("Manual 3D Vocals dragged Right must shift to Right ear", rms(vocMovedR, 128) > rms(vocMovedL, 128) * 1.8f)
+
+        // 3. Solo Bass at Right -> Right channel must dominate
+        engine.reset(resetPhase = true)
+        val gainsB = floatArrayOf(0f, 0f, 1f, 0f)
+        val targetsB = floatArrayOf(0f, 0f, 1f, 0f)
+        repeat(4) {
+            engine.processBlock(stemV, stemD, stemB, stemO, gainsB, targetsB, 1f, frames, cfgVocalsLeft, outMix)
+        }
+        val bassL = FloatArray(frames) { outMix[it * 2] }
+        val bassR = FloatArray(frames) { outMix[it * 2 + 1] }
+        assertTrue("Manual 3D Bass dragged Right must be louder in Right ear", rms(bassR, 128) > rms(bassL, 128) * 1.6f)
+    }
+
+    @Test
+    fun spatial8dEngine_manualCustomPaths_localizeAndAnimate() {
+        val sr = 44100
+        val frames = 4096
+        val engine = StemSpatial8dEngine(sampleRateHz = sr)
+        val config = StemSpatial8dConfig(
+            enabled = true,
+            mode = StemSpatialMotionMode.MANUAL_CUSTOM,
+            depth = 1.0f,
+            roomAmbience = 0.0f,
+            manualPaths = StemSpatial8dConfig.defaultManualPaths() + (
+                StemType.VOCALS to StemManualPath(
+                    style = StemManualMotionStyle.FIXED,
+                    fromAnchor = StemSpatialAnchor.RIGHT,
+                    elevation = 0.0f
+                )
+            )
+        )
+        val stemV = FloatArray(frames * 2) { i -> (0.35 * sin(2.0 * PI * 900.0 * (i / 2) / sr)).toFloat() }
+        val silence = FloatArray(frames * 2)
+        val outMix = FloatArray(frames * 2)
+        val gainsV = floatArrayOf(1f, 0f, 0f, 0f)
+        val targetsV = floatArrayOf(1f, 0f, 0f, 0f)
+
+        repeat(4) {
+            engine.processBlock(stemV, silence, silence, silence, gainsV, targetsV, 1f, frames, config, outMix)
+        }
+        val vocL = FloatArray(frames) { outMix[it * 2] }
+        val vocR = FloatArray(frames) { outMix[it * 2 + 1] }
+        assertTrue("Expected Manual 8D FIXED RIGHT to favor right channel", rms(vocR, 128) > rms(vocL, 128) * 1.8f)
+        assertEquals("Manual 8D", engine.snapshotTelemetry(config).directionLabel)
+    }
+
+    @Test
+    fun recordedGesture_fromRawSamples_rejectsShortTapAndReplaysPingPongSmoothly() {
+        // Short tap (< 250 ms) must be rejected
+        val shortTap = listOf(
+            StemPathKeyframe(0L, -0.5f, 0.2f, 0.5f),
+            StemPathKeyframe(120L, 0.5f, 0.2f, 0.5f)
+        )
+        org.junit.Assert.assertNull(StemRecordedGesture.fromRawSamples(shortTap))
+
+        // Valid 1000 ms Left -> Right sweep for Vocals
+        val vocalSweep = StemRecordedGesture.fromRawSamples(
+            listOf(
+                StemPathKeyframe(1000L, -1f, 0.1f, 0.2f),
+                StemPathKeyframe(1500L, 0f, 0.1f, 0.2f),
+                StemPathKeyframe(2000L, 1f, 0.1f, 0.2f)
+            ),
+            loopMode = StemGestureLoopMode.PING_PONG
+        )
+        org.junit.Assert.assertNotNull(vocalSweep)
+        val g = vocalSweep!!
+        assertEquals(-1f, g.sampleAt(0.0).x, 0.05f)
+        assertEquals(1f, g.sampleAt(1000.0).x, 0.05f)
+        assertEquals(0f, g.sampleAt(1500.0).x, 0.05f)
+        assertEquals(-1f, g.sampleAt(2000.0).x, 0.05f)
+
+        // Drive StemSpatial8dEngine with recorded gesture and verify Left -> Right acoustic shift
+        val sr = 44100
+        val frames = 4096
+        val engine = StemSpatial8dEngine(sampleRateHz = sr)
+        val config = StemSpatial8dConfig(
+            enabled = true,
+            mode = StemSpatialMotionMode.MANUAL_3D,
+            depth = 1.0f,
+            roomAmbience = 0.0f,
+            recordedGestures = mapOf(StemType.VOCALS to g)
+        )
+        val stemV = FloatArray(frames * 2) { i -> (0.35 * sin(2.0 * PI * 900.0 * (i / 2) / sr)).toFloat() }
+        val silence = FloatArray(frames * 2)
+        val outMix = FloatArray(frames * 2)
+        val gains = floatArrayOf(1f, 0f, 0f, 0f)
+        val targets = floatArrayOf(1f, 0f, 0f, 0f)
+
+        // First ~185 ms -> still near Left (-1f)
+        repeat(2) {
+            engine.processBlock(stemV, silence, silence, silence, gains, targets, 1f, frames, config, outMix)
+        }
+        val earlyL = rms(FloatArray(frames) { outMix[it * 2] }, 128)
+        val earlyR = rms(FloatArray(frames) { outMix[it * 2 + 1] }, 128)
+        assertTrue("Early part of Left->Right recorded gesture should favor Left ear", earlyL > earlyR * 1.3f)
+
+        // Advance ~850 ms more -> now near Right (+1f)
+        repeat(9) {
+            engine.processBlock(stemV, silence, silence, silence, gains, targets, 1f, frames, config, outMix)
+            for (sample in outMix) {
+                assertTrue("Recorded gesture audio sample must stay finite", sample.isFinite())
+            }
+        }
+        val lateL = rms(FloatArray(frames) { outMix[it * 2] }, 128)
+        val lateR = rms(FloatArray(frames) { outMix[it * 2 + 1] }, 128)
+        assertTrue("Late part of Left->Right recorded gesture should favor Right ear", lateR > lateL * 1.3f)
+        assertEquals("Manual 3D \u2022 Auto", engine.snapshotTelemetry(config).directionLabel)
+    }
+
+    private fun rms(samples: FloatArray, startIdx: Int): Float {
+        var sum = 0.0
+        val count = (samples.size - startIdx).coerceAtLeast(1)
+        for (i in startIdx until samples.size) {
+            val v = samples[i].toDouble()
+            sum += v * v
+        }
+        return sqrt(sum / count).toFloat()
     }
 }

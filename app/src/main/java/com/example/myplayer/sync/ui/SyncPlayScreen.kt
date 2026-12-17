@@ -1691,7 +1691,7 @@ private fun OnlineListenTogetherSection(
                 shape = themeShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = PureWhite
+                    contentColor = Color.White
                 )
             ) {
                 Icon(Icons.Default.ExitToApp, contentDescription = null)

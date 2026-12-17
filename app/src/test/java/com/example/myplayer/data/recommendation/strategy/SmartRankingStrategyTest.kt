@@ -128,4 +128,94 @@ class SmartRankingStrategyTest {
         assertEquals("The Beatles", ranked[1].artist)
         assertEquals("The Rolling Stones", ranked[2].artist)
     }
+
+    @Test
+    fun scoreAndRank_keepsPhonkSessionAwayFromBollywoodAndMainstreamPop() {
+        val seed = RecommendationSeed(
+            songId = "phonk_seed",
+            artist = "KORDHELL",
+            title = "Murder In My Mind (Phonk)",
+            genre = "phonk"
+        )
+
+        val candidates = listOf(
+            RecommendationSong(
+                videoId = "pop_1",
+                title = "Espresso",
+                artist = "Sabrina Carpenter",
+                durationMs = 175_000L,
+                thumbnailUrl = "",
+                popularityScore = 95
+            ),
+            RecommendationSong(
+                videoId = "bolly_1",
+                title = "Kesariya",
+                artist = "Arijit Singh",
+                durationMs = 260_000L,
+                thumbnailUrl = "",
+                popularityScore = 90
+            ),
+            RecommendationSong(
+                videoId = "phonk_1",
+                title = "Close Eyes (Phonk)",
+                artist = "DVRST",
+                durationMs = 132_000L,
+                thumbnailUrl = "",
+                popularityScore = 50
+            ),
+            RecommendationSong(
+                videoId = "phonk_2",
+                title = "Metamorphosis",
+                artist = "INTERWORLD",
+                durationMs = 143_000L,
+                thumbnailUrl = "",
+                popularityScore = 55
+            ),
+            RecommendationSong(
+                videoId = "phonk_3",
+                title = "Override",
+                artist = "KSLV Noh",
+                durationMs = 152_000L,
+                thumbnailUrl = "",
+                popularityScore = 45
+            ),
+            RecommendationSong(
+                videoId = "phonk_4",
+                title = "Sahara",
+                artist = "Hensonn",
+                durationMs = 171_000L,
+                thumbnailUrl = "",
+                popularityScore = 48
+            ),
+            RecommendationSong(
+                videoId = "phonk_5",
+                title = "Neon Blade",
+                artist = "MoonDeity",
+                durationMs = 240_000L,
+                thumbnailUrl = "",
+                popularityScore = 42
+            )
+        )
+
+        val ranked = strategy.scoreAndRank(seed, candidates)
+        assertTrue(ranked.none { it.videoId == "pop_1" })
+        assertTrue(ranked.none { it.videoId == "bolly_1" })
+        assertEquals(5, ranked.size)
+    }
+
+    @Test
+    fun songContextClassifier_detectsPhonkLofiAndConflicts() {
+        val phonk = SongContextClassifier.analyze("Murder In My Mind", "KORDHELL")
+        val lofi = SongContextClassifier.analyze("Rainy Night Study Beats", "Lofi Girl")
+        val pop = SongContextClassifier.analyze("Espresso", "Sabrina Carpenter")
+        val bolly = SongContextClassifier.analyze("Kesariya", "Arijit Singh")
+
+        assertTrue("phonk" in phonk.genre)
+        assertTrue("lofi" in lofi.genre)
+        assertTrue("pop" in pop.genre)
+        assertTrue(SongContextClassifier.genreConflict(phonk, pop))
+        assertTrue(SongContextClassifier.genreConflict(phonk, bolly))
+        assertTrue(SongContextClassifier.genreConflict(lofi, pop))
+        assertFalse(SongContextClassifier.genreConflict(phonk, SongContextClassifier.analyze("Close Eyes", "DVRST")))
+    }
 }

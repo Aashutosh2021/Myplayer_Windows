@@ -421,6 +421,12 @@ class MusicController @Inject constructor(
                             updateCurrentSong()
                             return
                         }
+                        if (resolvedAudioFeatureManagers?.isCrossfading != true &&
+                            !DesktopAudioBackend.isCrossfading &&
+                            !sleepTimerManager.isFading
+                        ) {
+                            DesktopAudioBackend.setCrossfadeEnvelope(1.0f)
+                        }
                     }
                     playbackRouter.onTrackTransition(scope, this@MusicController, resolvedQueueIdx)
                 }

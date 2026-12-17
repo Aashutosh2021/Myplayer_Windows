@@ -4,6 +4,7 @@ import android.util.Log
 import com.example.myplayer.data.online.model.OnlineSong
 import com.example.myplayer.data.recommendation.model.RecommendationSeed
 import com.example.myplayer.data.recommendation.state.RecommendationUserStateDetector
+import com.example.myplayer.data.recommendation.strategy.SongContextClassifier
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -44,6 +45,25 @@ class RecommendationSourceRouter @Inject constructor(
 
         val candidates = selectedSource.fetchRawRecommendations(seed)
         if (candidates.isNotEmpty()) {
+            if (selectedSource !== lastFmSource) {
+                // Check if YouTube Radio drifted off-vibe (e.g. Phonk/Lofi -> Bollywood/Mainstream Pop).
+                // When fewer than 6 candidates stay on-vibe, blend in the user's on-device taste profile.
+                val seedCtx = SongContextClassifier.analyze(seed.title, seed.artist, seed.album)
+                val offVibeCount = candidates.count { cand ->
+                    val candCtx = SongContextClassifier.analyze(cand.title, cand.artist, "")
+                    SongContextClassifier.languageConflict(seedCtx, candCtx) ||
+                        SongContextClassifier.genreConflict(seedCtx, candCtx)
+                }
+                val onVibeCount = candidates.size - offVibeCount
+                if (offVibeCount > 0 && onVibeCount < 6) {
+                    val tasteCandidates = runCatching { lastFmSource.fetchRawRecommendations(seed) }
+                        .getOrDefault(emptyList())
+                    if (tasteCandidates.isNotEmpty()) {
+                        val seen = HashSet<String>(candidates.size + tasteCandidates.size)
+                        return (candidates + tasteCandidates).filter { seen.add(it.videoId) }
+                    }
+                }
+            }
             return candidates
         }
 

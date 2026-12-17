@@ -1,12 +1,24 @@
 package com.example.myplayer.telemetry
 
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class MyPlayerTelemetryEmailTest {
+
+    @Before
+    fun setUp() {
+        MyPlayerTelemetry.resetForTesting()
+    }
+
+    @After
+    fun tearDown() {
+        MyPlayerTelemetry.resetForTesting()
+    }
 
     @Test
     fun emailValidation_acceptsValidAndRejectsMalformed() {

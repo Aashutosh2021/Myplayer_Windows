@@ -103,6 +103,7 @@ class OnlineSearchViewModel @Inject constructor(
                     val artists = runCatching {
                         artistSearchRepository.search(q, limit = 6)
                     }.getOrNull().orEmpty()
+                        .distinctBy { it.name.trim().lowercase() }
                     emit(artists)
                 }
             }

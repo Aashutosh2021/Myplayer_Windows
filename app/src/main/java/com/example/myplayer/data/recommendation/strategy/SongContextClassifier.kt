@@ -147,6 +147,37 @@ object SongContextClassifier {
     private val GENRE_CLASSICAL = norm("classical", "sitar", "tabla", "raga", "ghazal", "qawwali", "sufi", "carnatic")
     private val GENRE_ACOUSTIC = norm("acoustic", "unplugged", "folk", "singer-songwriter")
     private val GENRE_BLUES = norm("blues", "jazz", "soul", "r&b", "rhythm & blues")
+    private val GENRE_PHONK = norm(
+        "phonk", "drift phonk", "brazilian phonk", "krushfunk", "montagem", "automotivo",
+        "cowbell", "memphis", "phonk house", "aggressive phonk", "mega funk", "funk",
+        "ultra slowed", "super slowed", "slowed reverb", "slowed + reverb"
+    )
+    private val GENRE_LOFI = norm(
+        "lofi", "lo-fi", "lo fi", "chillhop", "study beats", "beats to study", "beats to relax",
+        "lofi beats", "lofi hip hop", "lofi chill", "sleep beats", "chill beats", "vaporwave",
+        "chillwave", "ambient beats", "lofi girl"
+    )
+    private val PHONK_ARTISTS = listOf(
+        "kordhell", "dvrst", "interworld", "kslv", "kslv noh", "moon deity", "playaphonk",
+        "sxmpra", "ghostface playa", "hensonn", "lxst cxntury", "pharmacos", "pharmacist",
+        "ogryzek", "kxllswxtch", "dxrk", "shadxwbxrn", "mc orsen", "hxvrmxn", "eternxlkz",
+        "slowboy", "freddie dredd", "haarper", "mishashi sensei", "kute", "scxr soul",
+        "ncts", "sayfalse", "zxcursed", "nakama", "dj paul", "prxsxnt fxture", "raizer"
+    )
+    private val LOFI_ARTISTS = listOf(
+        "lofi girl", "chilledcow", "jinsang", "idealism", "eevee", "nujabes", "kupla",
+        "potsu", "sleepy fish", "swum", "rook1e", "elijah who", "saib", "jhove",
+        "hoogway", "blue wednesday", "sugi wa", "dryhope", "mell o", "casiio",
+        "mondo loops", "purrple cat", "drwn", "cxlt", "bcalm", "less people"
+    )
+    private val MAINSTREAM_POP_ARTISTS = listOf(
+        "sabrina carpenter", "taylor swift", "ariana grande", "dua lipa", "justin bieber",
+        "olivia rodrigo", "katy perry", "selena gomez", "ed sheeran", "billie eilish",
+        "miley cyrus", "camila cabello", "shawn mendes", "charlie puth", "harry styles",
+        "maroon 5", "lady gaga", "bruno mars", "adele", "rihanna", "beyonce", "sia",
+        "sam smith", "lewis capaldi", "doja cat", "one direction", "the weeknd", "weeknd",
+        "ellie goulding", "tones and i"
+    )
     private val GENRE_DEVOTIONAL = norm(
         "devotional", "bhajan", "bhakti", "gurbani", "bhajan mandir", "shabad", "kirtan", "satsang",
         "aarti", "mantra", "chalisa", "jaap",
@@ -187,6 +218,27 @@ object SongContextClassifier {
 
     /** Religious / devotional content (naat, nasheed, bhajan, aarti, gurbani ...). */
     fun isDevotional(c: SongContext): Boolean = "devotional" in c.genre
+
+    /** True when the seed is a specialized vibe (phonk/lofi) and the candidate is mainstream pop/Bollywood/devotional. */
+    fun genreConflict(seed: SongContext, candidate: SongContext): Boolean {
+        if (seed.genre.isEmpty()) return false
+        val seedPhonk = "phonk" in seed.genre
+        val seedLofi = "lofi" in seed.genre
+        if (seedPhonk) {
+            if ("phonk" in candidate.genre) return false
+            if ("filmy" in candidate.genre || "pop" in candidate.genre || "devotional" in candidate.genre || "indian classical" in candidate.genre) {
+                return true
+            }
+            if ("indian" in candidate.language) return true
+        }
+        if (seedLofi) {
+            if ("lofi" in candidate.genre || "chill" in candidate.mood || "focus" in candidate.mood) return false
+            if ("filmy" in candidate.genre || "pop" in candidate.genre || "devotional" in candidate.genre || "rock" in candidate.genre) {
+                return true
+            }
+        }
+        return false
+    }
 
     /** True when one side is clearly upbeat and the other clearly slow/sad (happy -> sad shift). */
     fun moodOpposes(a: Set<String>, b: Set<String>): Boolean {
@@ -238,8 +290,11 @@ object SongContextClassifier {
         ind += minOf(strong, 2) * 2
         if (weak >= 2) ind += 1
 
-        // 5. Plain-English heuristic, only when nothing Indian was found
-        if (ind == 0 && core.size >= 2 && core.count { it in ENGLISH }.toDouble() / core.size >= 0.6) west += 2
+        // 5. Plain-English heuristic, only when nothing Indian was found and not an instrumental phonk/lofi track
+        val isPhonkOrLofi = hits(all, GENRE_PHONK) || hits(all, GENRE_LOFI) ||
+            PHONK_ARTISTS.any { artistPadded.contains(" $it ") } ||
+            LOFI_ARTISTS.any { artistPadded.contains(" $it ") }
+        if (ind == 0 && !isPhonkOrLofi && core.size >= 2 && core.count { it in ENGLISH }.toDouble() / core.size >= 0.6) west += 2
 
         val out = mutableSetOf<String>()
         if (ind >= 2 && ind >= west) out += "indian"
@@ -267,7 +322,9 @@ object SongContextClassifier {
         val artistPadded = padded(artist)
         return buildSet {
             if (hits(p, GENRE_FILMY)) add("filmy")
-            if (hits(p, GENRE_POP)) add("pop")
+            if (hits(p, GENRE_POP) || MAINSTREAM_POP_ARTISTS.any { artistPadded.contains(" $it ") }) add("pop")
+            if (hits(p, GENRE_PHONK) || PHONK_ARTISTS.any { artistPadded.contains(" $it ") }) add("phonk")
+            if (hits(p, GENRE_LOFI) || LOFI_ARTISTS.any { artistPadded.contains(" $it ") }) add("lofi")
             if (hits(p, GENRE_HIPHOP)) add("hip hop")
             if (hits(p, GENRE_ROCK)) add("rock")
             if (hits(p, GENRE_ELECTRONIC)) add("electronic")

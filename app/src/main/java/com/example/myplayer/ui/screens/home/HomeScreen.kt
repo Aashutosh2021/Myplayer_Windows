@@ -1104,7 +1104,14 @@ private fun DarkRecommendationListItem(
             .padding(horizontal = 20.dp, vertical = 3.dp)
             .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
             .clip(themeShape(16.dp))
-            .background(if (isPlaying) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+            .background(
+                if (ThemeState.isCrimsonTheme) {
+                    if (isPlaying) CrimsonGold else CrimsonDaySurface
+                } else {
+                    if (isPlaying) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent
+                }
+            )
+            .then(if (ThemeState.isCrimsonTheme) Modifier.border(1.5.dp, CrimsonDayInk, themeShape(16.dp)) else Modifier)
             .bouncyPopClick(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1417,7 +1424,6 @@ private fun StitchTrackRow(
         modifier = modifier
             .fillMaxWidth()
             .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
-            .then(if (ThemeState.isCrimsonTheme && isPlaying) Modifier.brutalistShadow(offsetX = 3.dp, offsetY = 3.dp) else Modifier)
             .clip(themeShape(14.dp))
             .background(
                 if (ThemeState.isCrimsonTheme) {

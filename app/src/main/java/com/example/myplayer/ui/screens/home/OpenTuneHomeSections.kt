@@ -486,11 +486,12 @@ fun OpenTuneDaylistHeroCard(
             Spacer(Modifier.width(16.dp))
 
             Column(Modifier.weight(1f)) {
+                val daylistAccent = com.example.myplayer.ui.myplayer.MyPlayerAppearanceThemeBridge.accentOption.color
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Filled.AutoAwesome,
                         contentDescription = null,
-                        tint = Color(0xFFD2F83A),
+                        tint = daylistAccent,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(Modifier.width(5.dp))
@@ -498,7 +499,7 @@ fun OpenTuneDaylistHeroCard(
                         text = "DAYLIST • FOR RIGHT NOW",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFFD2F83A),
+                        color = daylistAccent,
                         letterSpacing = 0.8.sp
                     )
                 }
@@ -600,17 +601,21 @@ fun OpenTuneQuickPicksSection(
 
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val isWide = maxWidth >= 680.dp
+            val isCrimson = ThemeState.isCrimsonTheme
             HorizontalPager(
                 state = pagerState,
                 pageSize = if (isWide) PageSize.Fixed(340.dp) else PageSize.Fill,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(66.dp * 4),
+                    .height(if (isCrimson) 72.dp * 4 else 66.dp * 4),
                 contentPadding = if (isWide) PaddingValues(horizontal = 20.dp) else PaddingValues(start = 20.dp, end = 44.dp),
                 pageSpacing = 12.dp,
                 verticalAlignment = Alignment.Top
             ) { page ->
-                Column(Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(if (isCrimson) 6.dp else 0.dp)
+                ) {
                     for (i in page * 4 until minOf(page * 4 + 4, shown.size)) {
                         val song = shown[i]
                         val isPlaying = currentPlayingId != null && currentPlayingId == song.videoId
@@ -618,12 +623,17 @@ fun OpenTuneQuickPicksSection(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(64.dp)
-                                .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+                                .then(if (isCrimson) Modifier.brutalistShadow(offsetX = 3.dp, offsetY = 3.dp) else Modifier)
                                 .clip(themeShape(14.dp))
                                 .background(
-                                    if (isPlaying) MaterialTheme.colorScheme.surfaceContainerHigh
-                                    else Color.Transparent
+                                    if (isCrimson) {
+                                        if (isPlaying) CrimsonGold else CrimsonDaySurface
+                                    } else {
+                                        if (isPlaying) MaterialTheme.colorScheme.surfaceContainerHigh
+                                        else Color.Transparent
+                                    }
                                 )
+                                .then(if (isCrimson) Modifier.border(1.5.dp, CrimsonDayInk, themeShape(14.dp)) else Modifier)
                                 .clickable { onPlaySongAt(i) }
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically

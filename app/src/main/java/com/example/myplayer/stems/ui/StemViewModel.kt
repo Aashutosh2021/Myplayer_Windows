@@ -4,19 +4,24 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myplayer.stems.data.StemCacheManager
+import com.example.myplayer.stems.data.StemGesturePresetStore
 import com.example.myplayer.stems.data.StemModelDownloader
-import com.example.myplayer.stems.engine.StemManualPath
 import com.example.myplayer.stems.engine.StemPlaybackMixer
 import com.example.myplayer.stems.engine.StemSeparationCoordinator
 import com.example.myplayer.stems.engine.StemSeparationService
-import com.example.myplayer.stems.engine.StemSpatial8dConfig
-import com.example.myplayer.stems.engine.StemSpatialMotionMode
-import com.example.myplayer.stems.engine.StemSpatialTelemetry
 import com.example.myplayer.stems.model.SeparatedStemTrack
+import com.example.myplayer.stems.model.StemGestureLoopMode
+import com.example.myplayer.stems.model.StemGesturePreset
+import com.example.myplayer.stems.model.StemManualPath
 import com.example.myplayer.stems.model.StemMixPreset
 import com.example.myplayer.stems.model.StemMixState
 import com.example.myplayer.stems.model.StemModelTier
+import com.example.myplayer.stems.model.StemRecordedGesture
 import com.example.myplayer.stems.model.StemSeparationState
+import com.example.myplayer.stems.model.StemSpatial8dConfig
+import com.example.myplayer.stems.model.StemSpatialMotionMode
+import com.example.myplayer.stems.model.StemSpatialPoint
+import com.example.myplayer.stems.model.StemSpatialTelemetry
 import com.example.myplayer.stems.model.StemType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -41,7 +46,8 @@ class StemViewModel @Inject constructor(
     private val coordinator: StemSeparationCoordinator,
     private val mixer: StemPlaybackMixer,
     private val modelDownloader: StemModelDownloader,
-    private val cacheManager: StemCacheManager
+    private val cacheManager: StemCacheManager,
+    private val gesturePresetStore: StemGesturePresetStore
 ) : ViewModel() {
 
     val separationState: StateFlow<StemSeparationState> = coordinator.state
@@ -61,10 +67,17 @@ class StemViewModel @Inject constructor(
     private val _savedTracks = MutableStateFlow<List<SeparatedStemTrack>>(emptyList())
     val savedTracks: StateFlow<List<SeparatedStemTrack>> = _savedTracks.asStateFlow()
 
+    private val _gesturePresets = MutableStateFlow<List<StemGesturePreset>>(emptyList())
+    val gesturePresets: StateFlow<List<StemGesturePreset>> = _gesturePresets.asStateFlow()
+
     private var modelDownloadJob: Job? = null
 
     init {
         refreshSavedTracks()
+        _gesturePresets.value = gesturePresetStore.loadPresets()
+        gesturePresetStore.loadActiveState()?.let { saved ->
+            mixer.restoreSavedManual3dState(saved.manualPositions, saved.recordedGestures)
+        }
     }
 
     fun refreshSavedTracks() {
@@ -248,6 +261,63 @@ class StemViewModel @Inject constructor(
     fun setSpatial8dSwapLeftRight(swap: Boolean) = mixer.setSpatial8dSwapLeftRight(swap)
     fun setStemManualPath(stem: StemType, path: StemManualPath) = mixer.setStemManualPath(stem, path)
     fun resetManualSpatialPaths() = mixer.resetManualSpatialPaths()
+
+    private fun persistActiveManual3dState() {
+        val cfg = mixer.spatial8dConfig.value
+        gesturePresetStore.saveActiveState(cfg.manualPositions, cfg.recordedGestures)
+    }
+
+    fun setStemManualPosition(stem: StemType, point: StemSpatialPoint) {
+        mixer.setStemManualPosition(stem, point)
+        persistActiveManual3dState()
+    }
+
+    fun captureAndMoveStem(stem: StemType, point: StemSpatialPoint) {
+        mixer.captureAndMoveStem(stem, point)
+        persistActiveManual3dState()
+    }
+
+    fun resetManualSpatialPositions() {
+        mixer.resetManualSpatialPositions()
+        persistActiveManual3dState()
+    }
+
+    fun setStemRecordedGesture(stem: StemType, gesture: StemRecordedGesture) {
+        mixer.setStemRecordedGesture(stem, gesture)
+        persistActiveManual3dState()
+    }
+
+    fun updateStemGestureSettings(
+        stem: StemType,
+        loopMode: StemGestureLoopMode? = null,
+        speedMultiplier: Float? = null
+    ) {
+        mixer.updateStemGestureSettings(stem, loopMode, speedMultiplier)
+        persistActiveManual3dState()
+    }
+
+    fun clearStemRecordedGesture(stem: StemType) {
+        mixer.clearStemRecordedGesture(stem)
+        persistActiveManual3dState()
+    }
+
+    fun saveCurrentAsGesturePreset(name: String) {
+        val cfg = mixer.spatial8dConfig.value
+        _gesturePresets.value = gesturePresetStore.savePreset(
+            name = name,
+            manualPositions = cfg.manualPositions,
+            recordedGestures = cfg.recordedGestures
+        )
+    }
+
+    fun applyGesturePreset(preset: StemGesturePreset) {
+        mixer.applyGesturePreset(preset)
+        persistActiveManual3dState()
+    }
+
+    fun deleteGesturePreset(presetId: String) {
+        _gesturePresets.value = gesturePresetStore.deletePreset(presetId)
+    }
 
     /**
      * Exports a single separated stem WAV file to `~/Music/MyPlayer_Stems/` on Windows Desktop.

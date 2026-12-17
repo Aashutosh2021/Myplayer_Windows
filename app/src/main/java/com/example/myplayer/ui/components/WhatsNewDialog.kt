@@ -50,24 +50,39 @@ object WhatsNewRepository {
 
     fun getCurrentFeatures(): List<WhatsNewFeature> = listOf(
         WhatsNewFeature(
-            icon = Icons.Filled.Palette,
-            title = "New UI Option — Crimson UI & Color Studio",
-            description = "Switch live between Original UI (Light & Dark) and the Neo-Brutalist Crimson Poster UI in Settings → Appearance, with Color Studio customization and Floating Mini-Player pop-out."
+            icon = Icons.Filled.GraphicEq,
+            title = "On-Device 4-Stem AI Separation",
+            description = "Split any song locally into Vocals, Drums, Bass, and Music & BG using HTDemucs ONNX AI with live per-stem volume faders, solo/mute controls, cached track management, and WAV export."
         ),
         WhatsNewFeature(
             icon = Icons.Filled.Headphones,
-            title = "Bug Fix — Spatial 360°, DualBud & DSP Pipeline",
-            description = "Upgraded Multiband 8D/16D Spatial Orbit & 3D Sims with clean DSP state resets, DualBud audio routing fixes, and smoother Pro DJ AutoMix transitions."
+            title = "Manual 3D Stem Stage & Dual 8D Editor",
+            description = "Place each stem freely on an interactive 3D Sims-style stage (horizontal position, elevation & distance) or switch anytime to the classic Manual 8D radar and path editor."
         ),
         WhatsNewFeature(
-            icon = Icons.Filled.FolderOpen,
-            title = "Bug Fix — Local Media Scan, Proxy & Lyrics",
-            description = "Fixed Windows MediaScanner indexing, chunk proxy streaming & offline playback reliability, LRCLIB synced lyrics matching, and playlist/search persistence."
+            icon = Icons.Filled.TouchApp,
+            title = "Recordable 3D Gesture Paths & Saved Presets",
+            description = "Record custom 1-pointer Flat L-R or Up \u2195 Down motion for any stem, loop or ping-pong it at your preferred speed with live 3D glowing trails, and save or load named 3D presets."
+        ),
+        WhatsNewFeature(
+            icon = Icons.Filled.Palette,
+            title = "Custom Color Picker & Artist Hub",
+            description = "Customize accents and surfaces live with the Color Picker in Settings \u2192 Appearance alongside Original & Crimson UI, and explore rich Artist Hub detail pages with discography & top songs."
+        ),
+        WhatsNewFeature(
+            icon = Icons.Filled.Bolt,
+            title = "Smart Playback Essentials & AutoSense Loudness",
+            description = "Zero-Volume Auto-Pause & Auto-Resume, AutoSense dynamic loudness leveling, upgraded Sleep Timer, and smooth crossfade envelope recovery."
+        ),
+        WhatsNewFeature(
+            icon = Icons.Filled.Widgets,
+            title = "Floating Mini-Player Styles & Developer Playlists",
+            description = "Redesigned floating desktop Mini-Player widget styles (Compact Pill, Square, Wide) with instant transport controls plus curated Developer Playlists on Home."
         ),
         WhatsNewFeature(
             icon = Icons.Filled.BugReport,
-            title = "Bug Fix — Installer, Updater & UI Polish",
-            description = "Fixed Windows MSI/EXE installer launch actions, in-app update install flow, and scroll/layout polish across Settings, SyncPlay, Downloads, and Now Playing."
+            title = "Lyrics Engine, Telemetry, Phonk/Lofi & Spotify Fixes",
+            description = "Upgraded multi-provider lyrics matching & script conversion, atomic crash telemetry, Phonk/Lofi recommendation continuity, and hardened Spotify 429/401 & playlist sync."
         )
     )
 }
@@ -148,7 +163,7 @@ fun WhatsNewDialog(
                 Spacer(Modifier.height(4.dp))
 
                 Text(
-                    text = "New desktop shortcuts, separated playlist sources, and rock-solid streaming for Windows.",
+                    text = "4-Stem AI Stage, Recordable 3D Paths, Artist Hub, Color Picker, and stability upgrades.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

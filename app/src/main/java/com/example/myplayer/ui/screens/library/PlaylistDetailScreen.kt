@@ -149,15 +149,16 @@ fun PlaylistDetailScreen(
     val itemSpacingPx = with(LocalDensity.current) { 12.dp.toPx() }
     val defaultItemStridePx = with(LocalDensity.current) { 82.dp.toPx() }
 
-    var localSongs by remember(playlistId) { mutableStateOf(songs) }
-    if (draggedSongId == null && !isSavingOrder && localSongs != songs) {
-        localSongs = songs
+    val uniqueSongs = remember(songs) { songs.distinctBy { it.id } }
+    var localSongs by remember(playlistId) { mutableStateOf(uniqueSongs) }
+    if (draggedSongId == null && !isSavingOrder && localSongs != uniqueSongs) {
+        localSongs = uniqueSongs
     }
 
     // Sync localSongs with DB songs only when not dragging or saving reorder
-    LaunchedEffect(songs, draggedSongId, isSavingOrder) {
+    LaunchedEffect(uniqueSongs, draggedSongId, isSavingOrder) {
         if (draggedSongId == null && !isSavingOrder) {
-            localSongs = songs
+            localSongs = uniqueSongs
         }
     }
 
@@ -957,7 +958,7 @@ fun AddSongsSheet(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    itemsIndexed(filtered, key = { _, s -> s.id }) { _, song ->
+                    itemsIndexed(filtered, key = { index, s -> "${s.id}_$index" }) { _, song ->
                         val alreadyAdded = song.id in playlistSongIds
                         val isSelected = song.id in selectedIds
 

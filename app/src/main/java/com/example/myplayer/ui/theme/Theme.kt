@@ -31,13 +31,13 @@ import kotlin.math.sin
  * - Crimson UI: Light-Mode-ONLY Neo-Brutalist Poster UI (sharp 0.dp square edges, solid black ink borders, multi-color bands)
  * - Liquid Glass: Optical Skiko glass over animated silk/prism backdrop
  */
-private val MyPlayerNightColorScheme = darkColorScheme(
-    primary                 = PureWhite,                 // white accent on dark
-    onPrimary               = CharcoalPrimary,           // dark text/icon on white
+internal val MyPlayerNightColorScheme = darkColorScheme(
+    primary                 = Color(0xFFFFFFFF),         // crisp white accent on dark
+    onPrimary               = Color(0xFF171C26),         // dark text/icon on white
     primaryContainer        = Color(0xFF3A3A42),         // MyPlayer primary pill
     onPrimaryContainer      = Color(0xFFFFFFFF),
     secondary               = Color(0xFF9A9AA6),         // MyPlayer secondary text
-    onSecondary             = CharcoalPrimary,
+    onSecondary             = Color(0xFF171C26),
     secondaryContainer      = Color(0xFF1B1B20),         // MyPlayer secondary pill
     onSecondaryContainer    = Color(0xFFFFFFFF),
     tertiary                = Color(0xFF8B5CF6),         // MyPlayer accent purple
@@ -56,7 +56,7 @@ private val MyPlayerNightColorScheme = darkColorScheme(
     outline                 = Color(0xFF282830),         // MyPlayerCardBorder
     outlineVariant          = Color(0xFF282830),
     error                   = Color(0xFFFF5252),
-    onError                 = PureWhite,
+    onError                 = Color(0xFFFFFFFF),
     errorContainer          = Color(0xFF3A1A1C),
     onErrorContainer        = Color(0xFFFFB4AB)
 )

@@ -109,6 +109,7 @@ class Uri private constructor(private val uriString: String) {
         fun encode(s: String?): String {
             if (s == null) return ""
             return java.net.URLEncoder.encode(s, java.nio.charset.StandardCharsets.UTF_8.name())
+                .replace("+", "%20")
         }
 
         @JvmStatic

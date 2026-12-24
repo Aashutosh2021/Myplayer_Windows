@@ -125,7 +125,7 @@ object MyPlayerTelemetry {
         else -> 10
     }
 
-    private fun isRunningUnderUnitTest(): Boolean =
+    internal fun isRunningUnderUnitTest(): Boolean =
         System.getProperty("org.gradle.test.worker") != null
 
     internal fun isValidEndpointUrl(url: String): Boolean {

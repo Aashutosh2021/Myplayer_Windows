@@ -363,12 +363,18 @@ fun HomeScreen(
                             .clip(themeCircleOrSquare())
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             .border(BorderStroke(if (ThemeState.isCrimsonTheme) 2.dp else 1.dp, if (ThemeState.isCrimsonTheme) CrimsonDayInk else MaterialTheme.colorScheme.outlineVariant), themeCircleOrSquare())
-                            .clickable { ThemeState.toggle() },
+                            .clickable {
+                                if (ThemeState.isCrimsonTheme) ThemeState.toggleUiTheme() else ThemeState.toggle()
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = if (ThemeState.isDarkMode) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                            contentDescription = "Switch Theme",
+                            imageVector = when {
+                                ThemeState.isCrimsonTheme -> Icons.Filled.Palette
+                                ThemeState.effectiveDarkMode -> Icons.Filled.LightMode
+                                else -> Icons.Filled.DarkMode
+                            },
+                            contentDescription = if (ThemeState.isCrimsonTheme) "Switch UI Theme" else "Switch Day/Night Mode",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(19.dp)
                         )

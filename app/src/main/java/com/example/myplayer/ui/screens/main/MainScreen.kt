@@ -177,7 +177,8 @@ fun MainScreen(
     }
 
     val context = LocalContext.current
-    var showDualUiTour by remember { mutableStateOf(DualUiTourPrefs.shouldShow(context)) }
+    // Do not auto-hijack startup with the click-gated Dual UI tour; keep it launchable from Settings -> Help & Tour.
+    var showDualUiTour by remember { mutableStateOf(false) }
     val playbackError by viewModel.playbackError.collectAsStateWithLifecycle()
     LaunchedEffect(playbackError) {
         playbackError?.let {

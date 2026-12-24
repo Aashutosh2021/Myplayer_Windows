@@ -113,6 +113,8 @@ fun DualUiInteractiveTourOverlay(
 
     var step by remember { mutableIntStateOf(0) }
     val totalSteps = 5
+    val initialUiTheme = remember { ThemeState.uiTheme }
+    val initialCrimsonPalette = remember { ThemeState.crimsonPalette }
     val isCrimson = ThemeState.isCrimsonTheme
 
     val infinite = rememberInfiniteTransition(label = "dualUiTourPulse")
@@ -211,20 +213,46 @@ fun DualUiInteractiveTourOverlay(
                         if (step < totalSteps - 1) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.TouchApp,
-                                    contentDescription = null,
-                                    tint = if (isCrimson) CrimsonGold else spotlightColor,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "TAP TO ADVANCE",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (isCrimson) CrimsonGold else spotlightColor
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.TouchApp,
+                                        contentDescription = null,
+                                        tint = if (isCrimson) CrimsonGold else spotlightColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "TAP TO ADVANCE",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (isCrimson) CrimsonGold else spotlightColor
+                                    )
+                                }
+                                Surface(
+                                    shape = themeCircleOrSquare(),
+                                    color = if (isCrimson) CrimsonDaySurface else Color.White.copy(alpha = 0.14f),
+                                    border = BorderStroke(
+                                        width = if (isCrimson) 2.dp else 1.dp,
+                                        color = if (isCrimson) CrimsonDayInk else Color.White.copy(alpha = 0.45f)
+                                    ),
+                                    modifier = Modifier.clickable {
+                                        ThemeState.setCrimsonPalette(initialCrimsonPalette)
+                                        ThemeState.setUiTheme(initialUiTheme)
+                                        onComplete()
+                                    }
+                                ) {
+                                    Text(
+                                        text = "Skip (Keep UI)",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (isCrimson) CrimsonDayInk else Color.White,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -473,23 +501,26 @@ fun DualUiInteractiveTourOverlay(
                         }
                     }
 
-                    // STEP 3: Tap "Crimson UI" card to trigger LIVE theme transformation
+                    // STEP 3: Choose between keeping Original UI or activating Crimson UI live
                     2 -> {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            // Original UI card (dimmed / locked for this step)
+                            // Original UI card (clickable so users are never forced into Crimson UI)
                             Surface(
                                 shape = themeShape(18.dp),
                                 color = cardBg,
                                 border = BorderStroke(
-                                    1.dp,
-                                    if (isCrimson) CrimsonDayInk.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.12f)
+                                    1.5.dp,
+                                    if (isCrimson) CrimsonDayInk else Color.White.copy(alpha = 0.35f)
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .alpha(0.45f)
+                                    .clickable {
+                                        ThemeState.setUiTheme(AppUiTheme.ORIGINAL)
+                                        step = 4
+                                    }
                             ) {
                                 Row(
                                     modifier = Modifier.padding(16.dp),
@@ -504,7 +535,7 @@ fun DualUiInteractiveTourOverlay(
                                     Spacer(Modifier.width(12.dp))
                                     Column {
                                         Text(
-                                            text = "Original UI",
+                                            text = "Original UI — Tap to keep",
                                             fontWeight = FontWeight.Bold,
                                             color = primaryText
                                         )

@@ -116,19 +116,122 @@ object DesktopAudioBackend {
     private var simulatedStartTime: Long = 0L
     private var simulatedPauseTime: Long = 0L
     private var isSimulatedPlaying: Boolean = false
+    @Volatile private var preloadedVlcDir: String? = null
+    @Volatile private var javaSoundFallbackLine: SourceDataLine? = null
+    private var javaSoundFallbackJob: Job? = null
 
-    fun discoverWindowsVlcPath(): File? {
+    /**
+     * Checks that [dllFile] is a valid Windows PE DLL whose COFF Machine header matches the JVM bitness.
+     * Prevents loading a 32-bit VLC DLL into a 64-bit JVM (or vice versa), which otherwise fails silently.
+     */
+    internal fun isCompatiblePeDll(
+        dllFile: File,
+        jvmIs64Bit: Boolean = System.getProperty("os.arch").orEmpty().contains("64")
+    ): Boolean {
+        if (!dllFile.isFile || dllFile.length() < 64L) return false
+        return runCatching {
+            java.io.RandomAccessFile(dllFile, "r").use { raf ->
+                val mz0 = raf.readUnsignedByte()
+                val mz1 = raf.readUnsignedByte()
+                if (mz0 != 'M'.code || mz1 != 'Z'.code) return@use false
+                raf.seek(0x3CL)
+                val b0 = raf.readUnsignedByte()
+                val b1 = raf.readUnsignedByte()
+                val b2 = raf.readUnsignedByte()
+                val b3 = raf.readUnsignedByte()
+                val peOffset = (b0 or (b1 shl 8) or (b2 shl 16) or (b3 shl 24)).toLong()
+                if (peOffset < 64L || peOffset + 6L > dllFile.length()) return@use false
+                raf.seek(peOffset)
+                if (raf.readUnsignedByte() != 'P'.code ||
+                    raf.readUnsignedByte() != 'E'.code ||
+                    raf.readUnsignedByte() != 0 ||
+                    raf.readUnsignedByte() != 0
+                ) {
+                    return@use false
+                }
+                val m0 = raf.readUnsignedByte()
+                val m1 = raf.readUnsignedByte()
+                val machine = m0 or (m1 shl 8)
+                if (jvmIs64Bit) {
+                    machine == 0x8664 || machine == 0xAA64
+                } else {
+                    machine == 0x014C
+                }
+            }
+        }.getOrDefault(false)
+    }
+
+    fun discoverWindowsVlcPath(): File? = discoverWindowsVlcPath(emptyList())
+
+    fun discoverWindowsVlcPath(extraCandidates: List<File>): File? {
         val candidates = buildList {
-            System.getenv("VLC_PLUGIN_PATH")?.let { add(File(it).parentFile ?: File(it)) }
-            System.getenv("ProgramFiles")?.let { add(File(it, "VideoLAN\\VLC")) }
-            System.getenv("ProgramFiles(x86)")?.let { add(File(it, "VideoLAN\\VLC")) }
-            System.getenv("LOCALAPPDATA")?.let { add(File(it, "Programs\\VideoLAN\\VLC")) }
+            addAll(extraCandidates)
+            System.getProperty("compose.application.resources.dir")?.takeIf { it.isNotBlank() }?.let {
+                add(File(it, "vlc"))
+            }
+            System.getProperty("jpackage.app-path")?.takeIf { it.isNotBlank() }?.let { appPath ->
+                File(appPath).parentFile?.let { installRoot ->
+                    add(File(installRoot, "app/resources/vlc"))
+                    add(File(installRoot, "vlc"))
+                }
+            }
+            val userDir = System.getProperty("user.dir", ".")
+            add(File(userDir, "app/build/generated/vlc-runtime/vlc"))
+            add(File(userDir, "build/generated/vlc-runtime/vlc"))
+            add(File(userDir, "vlc"))
+            System.getenv("VLC_SDK_DIR")?.takeIf { it.isNotBlank() }?.let { add(File(it)) }
+            System.getenv("VLC_PLUGIN_PATH")?.takeIf { it.isNotBlank() }?.let {
+                add(File(it).parentFile ?: File(it))
+            }
+            System.getenv("ProgramFiles")?.takeIf { it.isNotBlank() }?.let { add(File(it, "VideoLAN\\VLC")) }
             add(File("C:\\Program Files\\VideoLAN\\VLC"))
+            System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let { add(File(it, "Programs\\VideoLAN\\VLC")) }
+            System.getenv("ProgramFiles(x86)")?.takeIf { it.isNotBlank() }?.let { add(File(it, "VideoLAN\\VLC")) }
             add(File("C:\\Program Files (x86)\\VideoLAN\\VLC"))
-        }
+        }.distinctBy { it.absolutePath.lowercase() }
+
         return candidates.firstOrNull { dir ->
-            dir.exists() && dir.isDirectory && File(dir, "libvlc.dll").exists()
+            dir.isDirectory &&
+                isCompatiblePeDll(File(dir, "libvlc.dll")) &&
+                isCompatiblePeDll(File(dir, "libvlccore.dll"))
         }
+    }
+
+    /**
+     * Points JNA & VLC at the highest-priority compatible (bundled first, then system) VLC runtime
+     * and eagerly loads `libvlccore.dll` -> `libvlc.dll` so plugin loading succeeds on clean Windows PCs.
+     */
+    fun prepareVlcNativeEnvironment(): File? {
+        System.setProperty("jna.encoding", "UTF-8")
+        val dir = discoverWindowsVlcPath() ?: return null
+        System.setProperty("jna.library.path", dir.absolutePath)
+        val pluginsDir = File(dir, "plugins")
+        if (pluginsDir.isDirectory) {
+            System.setProperty("VLC_PLUGIN_PATH", pluginsDir.absolutePath)
+        }
+        synchronized(this) {
+            if (preloadedVlcDir != dir.absolutePath) {
+                runCatching { System.load(File(dir, "libvlccore.dll").absolutePath) }
+                runCatching { System.load(File(dir, "libvlc.dll").absolutePath) }
+                preloadedVlcDir = dir.absolutePath
+            }
+        }
+        runCatching { NativeDiscovery().discover() }
+        return dir
+    }
+
+    fun buildVlcFactoryArgs(
+        vararg baseArgs: String,
+        vlcDir: File? = discoverWindowsVlcPath()
+    ): Array<String> {
+        val args = baseArgs.toMutableList()
+        if (vlcDir != null) {
+            val pluginsDir = File(vlcDir, "plugins")
+            if (pluginsDir.isDirectory && args.none { it.startsWith("--plugin-path=") }) {
+                args.add("--plugin-path=${pluginsDir.absolutePath}")
+            }
+        }
+        return args.toTypedArray()
     }
 
     @Volatile private var initStarted: Boolean = false
@@ -149,20 +252,18 @@ object DesktopAudioBackend {
         DesktopMyPlayerDspPipeline.install()
         backendScope.launch(Dispatchers.IO) {
             try {
-                System.setProperty("jna.encoding", "UTF-8")
-                val fastVlcDir = discoverWindowsVlcPath()
-                if (fastVlcDir != null) {
-                    System.setProperty("jna.library.path", fastVlcDir.absolutePath)
-                }
-                NativeDiscovery().discover()
+                val vlcDir = prepareVlcNativeEnvironment()
                 val factory = MediaPlayerFactory(
-                    "--no-video",
-                    "--quiet",
-                    "--no-stats",
-                    "--no-osd",
-                    "--network-caching=1500",
-                    "--file-caching=1000",
-                    "--audio-resampler=soxr"
+                    *buildVlcFactoryArgs(
+                        "--no-video",
+                        "--quiet",
+                        "--no-stats",
+                        "--no-osd",
+                        "--network-caching=1500",
+                        "--file-caching=1000",
+                        "--audio-resampler=soxr",
+                        vlcDir = vlcDir
+                    )
                 )
                 mediaPlayerFactory = factory
                 val primaryDeck = createDeckPlayer(factory, DEFAULT_CALLBACK_RATE)
@@ -171,7 +272,7 @@ object DesktopAudioBackend {
                 activeSampleRateHz = DEFAULT_CALLBACK_RATE
                 ensureOutgoingCrossmixConfigured(DEFAULT_CALLBACK_RATE)
                 isVlcAvailable = true
-                println("[DesktopAudioBackend] Async VLC Media Engine initialized (Dual-Deck Crossfade ready).")
+                println("[DesktopAudioBackend] Async VLC Media Engine initialized from ${vlcDir?.absolutePath ?: "system"} (Dual-Deck Crossfade ready).")
             } catch (t: Throwable) {
                 println("[DesktopAudioBackend] VLC native engine not available: ${t.message}. Using fallback playback.")
                 isVlcAvailable = false
@@ -217,6 +318,7 @@ object DesktopAudioBackend {
             override fun playing(mp: MediaPlayer?) {
                 if (mp !== mediaPlayer) return
                 isPaused = false
+                applyEffectiveVolume()
                 backendScope.launch {
                     onPlayingChangedCallback?.invoke(true)
                 }
@@ -248,14 +350,28 @@ object DesktopAudioBackend {
         })
 
         var deckLine: SourceDataLine? = null
+        var actualDeckRateHz = deckRateHz
         try {
-            val lineFormat = javax.sound.sampled.AudioFormat(
-                deckRateHz.toFloat(), 16, CALLBACK_CHANNELS, true, false
-            )
-            val line = AudioSystem.getSourceDataLine(lineFormat)
-            val bufferBytes = (((deckRateHz * BLOCK_ALIGN * 150) / 1000) / BLOCK_ALIGN) * BLOCK_ALIGN
-            line.open(lineFormat, bufferBytes)
-            line.start()
+            fun openLine(rate: Int): SourceDataLine {
+                val fmt = javax.sound.sampled.AudioFormat(
+                    rate.toFloat(), 16, CALLBACK_CHANNELS, true, false
+                )
+                val line = AudioSystem.getSourceDataLine(fmt)
+                val bufferBytes = (((rate * BLOCK_ALIGN * 150) / 1000) / BLOCK_ALIGN) * BLOCK_ALIGN
+                line.open(fmt, bufferBytes)
+                line.start()
+                return line
+            }
+            val line = try {
+                openLine(deckRateHz)
+            } catch (firstErr: Throwable) {
+                if (deckRateHz != 44100) {
+                    actualDeckRateHz = 44100
+                    openLine(44100)
+                } else {
+                    throw firstErr
+                }
+            }
             deckLine = line
 
             // Per-deck high-pass state for outgoing crossfade mud-guard
@@ -285,7 +401,7 @@ object DesktopAudioBackend {
                         val frames = alignedByteCount / BLOCK_ALIGN
 
                         if (mp === mediaPlayer) {
-                            val ptsUs = ((activeMediaFrameCursor * 1_000_000.0) / deckRateHz.toDouble()).toLong()
+                            val ptsUs = ((activeMediaFrameCursor * 1_000_000.0) / actualDeckRateHz.toDouble()).toLong()
                             activeMediaFrameCursor += frames * currentRate.toDouble()
                             val frame = DesktopMyPlayerDspPipeline.process(samples, alignedByteCount, ptsUs)
                             val writeLen = (frame.size / BLOCK_ALIGN) * BLOCK_ALIGN
@@ -366,8 +482,8 @@ object DesktopAudioBackend {
                     }
                 }
             }
-            player.audio().callback("S16N", deckRateHz, CALLBACK_CHANNELS, adapter)
-            DesktopMyPlayerDspPipeline.beginStream(deckRateHz, CALLBACK_CHANNELS)
+            player.audio().callback("S16N", actualDeckRateHz, CALLBACK_CHANNELS, adapter)
+            DesktopMyPlayerDspPipeline.beginStream(actualDeckRateHz, CALLBACK_CHANNELS)
             DesktopMyPlayerDspPipeline.markCallbackMode()
         } catch (t: Throwable) {
             println("[DesktopAudioBackend] Callback audio fallback on deck: ${t.message}")
@@ -756,9 +872,112 @@ object DesktopAudioBackend {
                 println("[DesktopAudioBackend] Error playing via VLC: ${e.message}")
             }
         }
+        stopJavaSoundFallback()
+        if (localFile != null && tryPlayViaJavaSoundFallback(localFile, resolvedStartMs)) {
+            return
+        }
+        if (!com.example.myplayer.telemetry.MyPlayerTelemetry.isRunningUnderUnitTest()) {
+            val errMsg = "Audio engine unavailable on this PC. Please reinstall MyPlayer v7.4+."
+            (AppContainer.resolveDependency(PlaybackErrorHandler::class.java) as? PlaybackErrorHandler)
+                ?.setCustomError(errMsg)
+            com.example.myplayer.telemetry.MyPlayerTelemetry.recordMessage(
+                "DesktopAudioBackend",
+                "VLC native engine unavailable during play",
+                mapOf(
+                    "osArch" to System.getProperty("os.arch").orEmpty(),
+                    "isLocal" to (localFile != null).toString()
+                )
+            )
+            isSimulatedPlaying = false
+            onPlayingChangedCallback?.invoke(false)
+            return
+        }
         simulatedStartTime = System.currentTimeMillis() - resolvedStartMs
         isSimulatedPlaying = true
         onPlayingChangedCallback?.invoke(true)
+    }
+
+    private fun stopJavaSoundFallback() {
+        javaSoundFallbackJob?.cancel()
+        javaSoundFallbackJob = null
+        val line = javaSoundFallbackLine
+        javaSoundFallbackLine = null
+        if (line != null) {
+            runCatching { line.stop(); line.flush(); line.close() }
+        }
+    }
+
+    private fun tryPlayViaJavaSoundFallback(file: File, startPositionMs: Long): Boolean {
+        val ext = file.extension.lowercase(Locale.US)
+        if (ext !in setOf("wav", "wave", "aiff", "aif", "aifc", "au")) return false
+        return runCatching {
+            val rawStream = AudioSystem.getAudioInputStream(file)
+            val base = rawStream.format
+            val targetFormat = javax.sound.sampled.AudioFormat(
+                javax.sound.sampled.AudioFormat.Encoding.PCM_SIGNED,
+                base.sampleRate.takeIf { it > 0f } ?: DEFAULT_CALLBACK_RATE.toFloat(),
+                16,
+                base.channels.coerceIn(1, 2),
+                base.channels.coerceIn(1, 2) * 2,
+                base.sampleRate.takeIf { it > 0f } ?: DEFAULT_CALLBACK_RATE.toFloat(),
+                false
+            )
+            val pcmStream = AudioSystem.getAudioInputStream(targetFormat, rawStream)
+            val line = AudioSystem.getSourceDataLine(targetFormat)
+            line.open(targetFormat)
+            line.start()
+            javaSoundFallbackLine = line
+            simulatedStartTime = System.currentTimeMillis() - startPositionMs.coerceAtLeast(0L)
+            isSimulatedPlaying = true
+            isPaused = false
+            onPlayingChangedCallback?.invoke(true)
+            javaSoundFallbackJob = backendScope.launch(Dispatchers.IO) {
+                try {
+                    if (startPositionMs > 0L) {
+                        val bytesPerMs = ((targetFormat.sampleRate * targetFormat.frameSize) / 1000.0).toLong()
+                        var toSkip = (startPositionMs * bytesPerMs / targetFormat.frameSize) * targetFormat.frameSize
+                        while (toSkip > 0L && isActive) {
+                            val skipped = pcmStream.skip(toSkip)
+                            if (skipped <= 0L) break
+                            toSkip -= skipped
+                        }
+                    }
+                    val buf = ByteArray(8192)
+                    while (isActive) {
+                        if (isPaused) {
+                            delay(40L)
+                            continue
+                        }
+                        val read = pcmStream.read(buf, 0, buf.size)
+                        if (read <= 0) break
+                        val gain = userTargetVolume.coerceIn(0f, 1f).toDouble()
+                        if (gain < 0.999) {
+                            var i = 0
+                            while (i <= read - 2) {
+                                val s = ((buf[i].toInt() and 0xFF) or (buf[i + 1].toInt() shl 8)).toShort().toInt()
+                                val scaled = (s * gain).roundToInt().coerceIn(-32768, 32767)
+                                buf[i] = (scaled and 0xFF).toByte()
+                                buf[i + 1] = (scaled shr 8).toByte()
+                                i += 2
+                            }
+                        }
+                        line.write(buf, 0, (read / targetFormat.frameSize) * targetFormat.frameSize)
+                    }
+                    line.drain()
+                    if (isActive) {
+                        isSimulatedPlaying = false
+                        onCompletionCallback?.invoke()
+                    }
+                } catch (_: Throwable) {
+                } finally {
+                    runCatching { pcmStream.close() }
+                    runCatching { rawStream.close() }
+                    runCatching { line.stop(); line.close() }
+                    if (javaSoundFallbackLine === line) javaSoundFallbackLine = null
+                }
+            }
+            true
+        }.getOrDefault(false)
     }
 
     fun pause() {
@@ -858,6 +1077,7 @@ object DesktopAudioBackend {
                 mediaPlayer?.controls()?.stop()
             } catch (_: Exception) {}
         }
+        stopJavaSoundFallback()
         isSimulatedPlaying = false
         onPlayingChangedCallback?.invoke(false)
     }
@@ -1033,6 +1253,7 @@ object DesktopAudioBackend {
             pauseFadeJob?.cancel()
             manualCrossfadeRampInJob?.cancel()
             stopOutgoingDeckImmediate()
+            stopJavaSoundFallback()
             val player = mediaPlayer
             val factory = mediaPlayerFactory
             val line = soundLine

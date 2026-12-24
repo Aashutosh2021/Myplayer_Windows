@@ -45,12 +45,13 @@ internal object StreamPcmDecoder {
         synchronized(factoryLock) {
             vlcDecodeFactory?.let { return it }
             return runCatching {
-                System.setProperty("jna.encoding", "UTF-8")
-                DesktopAudioBackend.discoverWindowsVlcPath()?.let { dir ->
-                    System.setProperty("jna.library.path", dir.absolutePath)
-                }
-                NativeDiscovery().discover()
-                MediaPlayerFactory("--no-video", "--quiet", "--no-stats", "--no-osd")
+                val vlcDir = DesktopAudioBackend.prepareVlcNativeEnvironment()
+                MediaPlayerFactory(
+                    *DesktopAudioBackend.buildVlcFactoryArgs(
+                        "--no-video", "--quiet", "--no-stats", "--no-osd",
+                        vlcDir = vlcDir
+                    )
+                )
             }.getOrNull()?.also { vlcDecodeFactory = it }
         }
     }

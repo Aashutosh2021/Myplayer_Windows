@@ -1569,7 +1569,13 @@ fun SettingsScreen(
                     },
                     checked = ThemeState.effectiveDarkMode,
                     onCheckedChange = { enabled ->
-                        if (!ThemeState.isCrimsonTheme && !ThemeState.isLiquidGlassTheme) {
+                        if (ThemeState.isCrimsonTheme || ThemeState.isLiquidGlassTheme) {
+                            Toast.makeText(
+                                context,
+                                "Crimson UI is Light Mode only — select Original UI above for Dark Mode",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
                             ThemeState.setDark(enabled)
                         }
                     }

@@ -179,54 +179,118 @@ fun FloatingNavBar(
 
         Spacer(Modifier.weight(1f))
 
-        val themeInteraction = remember { MutableInteractionSource() }
-        val isThemeHovered by themeInteraction.collectIsHoveredAsState()
-        val themeBaseBg = when {
+        val uiSwitchInteraction = remember { MutableInteractionSource() }
+        val isUiSwitchHovered by uiSwitchInteraction.collectIsHoveredAsState()
+        val uiSwitchBg = when {
             isCrimson -> ThemeState.crimsonPalette.band4
             ThemeState.effectiveDarkMode -> Color(0xFF1F2532)
             else -> SoftGraySurface
         }
+        val uiSwitchInk = when {
+            isCrimson -> contrastInkFor(uiSwitchBg)
+            ThemeState.effectiveDarkMode -> Color(0xFFF5F5F7)
+            else -> CharcoalPrimary
+        }
+
+        val themeInteraction = remember { MutableInteractionSource() }
+        val isThemeHovered by themeInteraction.collectIsHoveredAsState()
+        val themeBaseBg = when {
+            isCrimson -> ThemeState.crimsonPalette.cardSurface
+            ThemeState.effectiveDarkMode -> Color(0xFF1F2532)
+            else -> SoftGraySurface
+        }
         val themeBtnShape = if (isCrimson) RectangleShape else themeShape(12.dp)
-        val themeBtnInk = if (isCrimson) contrastInkFor(themeBaseBg) else CharcoalPrimary
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (isCrimson) Modifier.brutalistShadow(offsetX = 3.dp, offsetY = 3.dp) else Modifier)
-                .clip(themeBtnShape)
-                .background(if (isThemeHovered) themeBaseBg.copy(alpha = 0.85f) else themeBaseBg)
-                .then(if (isCrimson) Modifier.border(2.dp, CrimsonDayInk, themeBtnShape) else Modifier)
-                .pointerHoverIcon(PointerIcon.Hand)
-                .clickable(
-                    interactionSource = themeInteraction,
-                    indication = null,
-                    onClick = {
-                        if (isCrimson) ThemeState.toggleUiTheme() else ThemeState.toggle()
-                    }
-                )
-                .padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        val themeBtnInk = when {
+            isCrimson -> contrastInkFor(themeBaseBg)
+            ThemeState.effectiveDarkMode -> Color(0xFFF5F5F7)
+            else -> CharcoalPrimary
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                imageVector = when {
-                    isCrimson -> Icons.Filled.Palette
-                    ThemeState.effectiveDarkMode -> Icons.Filled.DarkMode
-                    else -> Icons.Filled.LightMode
-                },
-                contentDescription = "Toggle Theme",
-                tint = themeBtnInk,
-                modifier = Modifier.size(22.dp)
-            )
-            Text(
-                text = when {
-                    isCrimson -> "Crimson UI"
-                    ThemeState.effectiveDarkMode -> "Night Mode"
-                    else -> "Day Mode"
-                },
-                fontSize = 14.sp,
-                fontWeight = if (isCrimson) FontWeight.Bold else FontWeight.Medium,
-                color = themeBtnInk
-            )
+            // 1. Always-visible bidirectional UI Style Switcher (Original UI <-> Crimson UI)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (isCrimson) Modifier.brutalistShadow(offsetX = 3.dp, offsetY = 3.dp) else Modifier)
+                    .clip(themeBtnShape)
+                    .background(if (isUiSwitchHovered) uiSwitchBg.copy(alpha = 0.85f) else uiSwitchBg)
+                    .then(if (isCrimson) Modifier.border(2.dp, CrimsonDayInk, themeBtnShape) else Modifier)
+                    .pointerHoverIcon(PointerIcon.Hand)
+                    .clickable(
+                        interactionSource = uiSwitchInteraction,
+                        indication = null,
+                        onClick = { ThemeState.toggleUiTheme() }
+                    )
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Palette,
+                    contentDescription = "Switch UI Style",
+                    tint = uiSwitchInk,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = if (isCrimson) "UI: Crimson  ⇄" else "UI: Original  ⇄",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = uiSwitchInk
+                )
+            }
+
+            // 2. Day / Night Mode Button (explains Light-only lock in Crimson UI)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (isCrimson) Modifier.brutalistShadow(offsetX = 3.dp, offsetY = 3.dp) else Modifier)
+                    .clip(themeBtnShape)
+                    .background(if (isThemeHovered) themeBaseBg.copy(alpha = 0.85f) else themeBaseBg)
+                    .then(if (isCrimson) Modifier.border(2.dp, CrimsonDayInk, themeBtnShape) else Modifier)
+                    .pointerHoverIcon(PointerIcon.Hand)
+                    .clickable(
+                        interactionSource = themeInteraction,
+                        indication = null,
+                        onClick = {
+                            if (isCrimson) {
+                                android.widget.Toast.makeText(
+                                    android.content.Context.DEFAULT,
+                                    "Crimson UI is Light Mode only — switch to Original UI above for Night Mode",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                ThemeState.toggle()
+                            }
+                        }
+                    )
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = when {
+                        isCrimson -> Icons.Filled.LightMode
+                        ThemeState.effectiveDarkMode -> Icons.Filled.DarkMode
+                        else -> Icons.Filled.LightMode
+                    },
+                    contentDescription = if (isCrimson) "Light Mode Locked" else "Toggle Day/Night Mode",
+                    tint = themeBtnInk,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = when {
+                        isCrimson -> "Light Mode (Locked)"
+                        ThemeState.effectiveDarkMode -> "Night Mode"
+                        else -> "Day Mode"
+                    },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = themeBtnInk
+                )
+            }
         }
     }
 }

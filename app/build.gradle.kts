@@ -1,4 +1,6 @@
 import java.io.File
+import java.io.RandomAccessFile
+import java.util.Locale
 import java.util.Properties
 
 plugins {
@@ -26,6 +28,142 @@ tasks.withType<JavaCompile>().configureEach {
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     compilerOptions {
         freeCompilerArgs.add("-Xjsr305=strict")
+    }
+}
+
+fun isPe64Dll(file: File): Boolean {
+    if (!file.isFile || file.length() < 64L) return false
+    return runCatching {
+        RandomAccessFile(file, "r").use { raf ->
+            val mz0 = raf.readUnsignedByte()
+            val mz1 = raf.readUnsignedByte()
+            if (mz0 != 'M'.code || mz1 != 'Z'.code) return@use false
+            raf.seek(0x3CL)
+            val b0 = raf.readUnsignedByte()
+            val b1 = raf.readUnsignedByte()
+            val b2 = raf.readUnsignedByte()
+            val b3 = raf.readUnsignedByte()
+            val peOffset = (b0 or (b1 shl 8) or (b2 shl 16) or (b3 shl 24)).toLong()
+            if (peOffset < 64L || peOffset + 6L > file.length()) return@use false
+            raf.seek(peOffset)
+            if (raf.readUnsignedByte() != 'P'.code ||
+                raf.readUnsignedByte() != 'E'.code ||
+                raf.readUnsignedByte() != 0 ||
+                raf.readUnsignedByte() != 0
+            ) {
+                return@use false
+            }
+            val m0 = raf.readUnsignedByte()
+            val m1 = raf.readUnsignedByte()
+            val machine = m0 or (m1 shl 8)
+            machine == 0x8664 || machine == 0xAA64
+        }
+    }.getOrDefault(false)
+}
+
+val stageBundledVlc = tasks.register("stageBundledVlc") {
+    val outDir = layout.buildDirectory.dir("generated/vlc-runtime/vlc")
+    outputs.dir(outDir)
+    doLast {
+        val targetDir = outDir.get().asFile
+        val markerLib = File(targetDir, "libvlc.dll")
+        val markerCore = File(targetDir, "libvlccore.dll")
+        val markerPlugin = File(targetDir, "plugins/audio_output/libamem_plugin.dll")
+        if (isPe64Dll(markerLib) && isPe64Dll(markerCore) && markerPlugin.isFile) {
+            logger.lifecycle("stageBundledVlc: using cached 64-bit audio-only VLC runtime at ${targetDir.absolutePath}")
+            return@doLast
+        }
+
+        val candidates = listOfNotNull(
+            System.getenv("VLC_SDK_DIR")?.takeIf { it.isNotBlank() }?.let(::File),
+            File("C:/Program Files/VideoLAN/VLC"),
+            System.getenv("ProgramFiles")?.takeIf { it.isNotBlank() }?.let { File(it, "VideoLAN/VLC") },
+            System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let { File(it, "Programs/VideoLAN/VLC") }
+        ).distinctBy { it.absolutePath.lowercase() }
+
+        val srcDir = candidates.firstOrNull { dir ->
+            dir.isDirectory &&
+                isPe64Dll(File(dir, "libvlc.dll")) &&
+                isPe64Dll(File(dir, "libvlccore.dll")) &&
+                File(dir, "plugins").isDirectory
+        }
+        if (srcDir == null) {
+            logger.warn("stageBundledVlc: no 64-bit VLC runtime found in ${candidates.map { it.absolutePath }}; installer will not bundle libvlc.")
+            return@doLast
+        }
+
+        if (targetDir.exists()) targetDir.deleteRecursively()
+        targetDir.mkdirs()
+
+        File(srcDir, "libvlc.dll").copyTo(File(targetDir, "libvlc.dll"), overwrite = true)
+        File(srcDir, "libvlccore.dll").copyTo(File(targetDir, "libvlccore.dll"), overwrite = true)
+        val copying = File(srcDir, "COPYING.txt")
+        if (copying.isFile) copying.copyTo(File(targetDir, "COPYING.txt"), overwrite = true)
+
+        val keepPluginDirs = setOf(
+            "access",
+            "audio_filter",
+            "audio_mixer",
+            "audio_output",
+            "codec",
+            "demux",
+            "keystore",
+            "logger",
+            "meta_engine",
+            "misc",
+            "packetizer",
+            "stream_extractor",
+            "stream_filter"
+        )
+        val codecExcludes = listOf(
+            "x264", "x265", "vpx", "aom", "dav1d", "theora", "schroedinger",
+            "crystalhd", "d3d", "dxva", "qsv", "nvdec", "mft", "libass",
+            "zvbi", "svcdsub", "spudec", "substx3g", "subsusf", "subsdec",
+            "ttml", "webvtt", "kate", "aribsub", "cvdsub", "dvbsub", "scte",
+            "jpeg", "png", "svgdec", "bpg", "sdl_image"
+        )
+        val accessExcludes = listOf(
+            "dshow", "screen", "vnc", "bluray", "dvd", "vcd", "cdda", "live555", "dtv"
+        )
+
+        var copiedBytes = File(targetDir, "libvlc.dll").length() + File(targetDir, "libvlccore.dll").length()
+        var copiedDlls = 2
+        val srcPlugins = File(srcDir, "plugins")
+        val dstPlugins = File(targetDir, "plugins")
+        for (dirName in keepPluginDirs) {
+            val subSrc = File(srcPlugins, dirName)
+            if (!subSrc.isDirectory) continue
+            val subDst = File(dstPlugins, dirName)
+            subDst.mkdirs()
+            subSrc.listFiles()?.forEach { f ->
+                if (!f.isFile || !f.name.endsWith(".dll", ignoreCase = true)) return@forEach
+                val lower = f.name.lowercase()
+                val excluded = when (dirName) {
+                    "codec" -> codecExcludes.any { lower.contains(it) }
+                    "access" -> accessExcludes.any { lower.contains(it) }
+                    else -> false
+                }
+                if (!excluded) {
+                    f.copyTo(File(subDst, f.name), overwrite = true)
+                    copiedBytes += f.length()
+                    copiedDlls++
+                }
+            }
+        }
+        val sizeMb = String.format(Locale.US, "%.1f", copiedBytes / (1024.0 * 1024.0))
+        logger.lifecycle("stageBundledVlc: staged $copiedDlls 64-bit audio-only VLC DLLs ($sizeMb MB) from ${srcDir.absolutePath}")
+    }
+}
+
+tasks.matching { it.name == "prepareAppResources" }.configureEach {
+    dependsOn(stageBundledVlc)
+    doLast {
+        val stagedVlc = layout.buildDirectory.dir("generated/vlc-runtime/vlc").get().asFile
+        if (stagedVlc.isDirectory) {
+            val targetVlc = layout.buildDirectory.dir("compose/tmp/resources/vlc").get().asFile
+            if (targetVlc.exists()) targetVlc.deleteRecursively()
+            stagedVlc.copyRecursively(targetVlc, overwrite = true)
+        }
     }
 }
 
@@ -153,6 +291,7 @@ compose.desktop {
 }
 
 tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
+    dependsOn(stageBundledVlc)
     iconFile.set(project.file("icons/MyPlayer.ico"))
     val winResDir = project.file("package-resources/windows")
     val icoFile = project.file("icons/MyPlayer.ico")
@@ -188,31 +327,60 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
         if (winResDir.exists() && icoFile.exists()) {
             runCatching { icoFile.copyTo(File(winResDir, "MyPlayer.ico"), overwrite = true) }
         }
+        val stagedVlc = layout.buildDirectory.dir("generated/vlc-runtime/vlc").get().asFile
+        if (stagedVlc.isDirectory) {
+            val tmpResVlc = layout.buildDirectory.dir("compose/tmp/resources/vlc").get().asFile
+            if (!File(tmpResVlc, "libvlc.dll").isFile) {
+                stagedVlc.copyRecursively(tmpResVlc, overwrite = true)
+            }
+        }
     }
 
-    if (isPackageInstaller && winResDir.exists()) {
+    val isCreateDistributable = taskName.equals("createDistributable", ignoreCase = true)
+    if ((isPackageInstaller && winResDir.exists()) || isCreateDistributable) {
         doLast {
-            // Compose clears compose/tmp/resources during AbstractJPackageTask execution and appends it last.
-            // Rewrite the generated args file to point --resource-dir at package-resources/windows so custom main.wxs is applied.
             if (!argsFile.exists()) return@doLast
-            val lines = argsFile.readLines(Charsets.UTF_8)
-            val patched = mutableListOf<String>()
-            val quotedWinRes = "\"${winResDir.absolutePath.replace("\\", "\\\\")}\""
-            var i = 0
-            while (i < lines.size) {
-                if (lines[i].trim() == "--resource-dir" && i + 1 < lines.size) {
-                    patched.add("--resource-dir")
-                    patched.add(quotedWinRes)
-                    i += 2
-                } else {
-                    patched.add(lines[i])
-                    i += 1
-                }
+            val stagedVlc = layout.buildDirectory.dir("generated/vlc-runtime/vlc").get().asFile
+            val taskLibsResVlc = layout.buildDirectory.dir("compose/tmp/$taskName/libs/resources/vlc").get().asFile
+            if (stagedVlc.isDirectory) {
+                if (taskLibsResVlc.exists()) taskLibsResVlc.deleteRecursively()
+                stagedVlc.copyRecursively(taskLibsResVlc, overwrite = true)
+                logger.lifecycle("$taskName: bundled audio-only VLC runtime into ${taskLibsResVlc.absolutePath}")
+            } else {
+                logger.warn("$taskName: staged VLC runtime missing at ${stagedVlc.absolutePath}")
             }
-            argsFile.writeText(patched.joinToString(System.lineSeparator()), Charsets.UTF_8)
 
-            val outSub = if (taskName.equals("packageExe", ignoreCase = true)) "exe" else "msi"
-            File(binariesBase, outSub).listFiles()?.forEach { it.delete() }
+            if (isPackageInstaller && winResDir.exists()) {
+                // Compose clears compose/tmp/resources during AbstractJPackageTask execution and appends it last.
+                // Rewrite the generated args file to point --resource-dir at package-resources/windows so custom main.wxs is applied.
+                val lines = argsFile.readLines(Charsets.UTF_8)
+                val patched = mutableListOf<String>()
+                val quotedWinRes = "\"${winResDir.absolutePath.replace("\\", "\\\\")}\""
+                var i = 0
+                while (i < lines.size) {
+                    if (lines[i].trim() == "--resource-dir" && i + 1 < lines.size) {
+                        patched.add("--resource-dir")
+                        patched.add(quotedWinRes)
+                        i += 2
+                    } else {
+                        patched.add(lines[i])
+                        i += 1
+                    }
+                }
+                argsFile.writeText(patched.joinToString(System.lineSeparator()), Charsets.UTF_8)
+            }
+
+            val outSub = when {
+                taskName.equals("packageExe", ignoreCase = true) -> "exe"
+                taskName.equals("packageMsi", ignoreCase = true) -> "msi"
+                else -> "app"
+            }
+            val outDir = File(binariesBase, outSub)
+            if (outSub == "app") {
+                File(outDir, "MyPlayer").deleteRecursively()
+            } else {
+                outDir.listFiles()?.forEach { it.delete() }
+            }
 
             val resolvedJdk = javaHomeProp.orNull?.takeIf { it.isNotBlank() } ?: System.getProperty("java.home")
             val jpackageExe = File(resolvedJdk, "bin/jpackage.exe").absolutePath
@@ -227,7 +395,7 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
             val procOut = proc.inputStream.bufferedReader().readText()
             val exitCode = proc.waitFor()
             if (exitCode != 0) {
-                throw GradleException("jpackage custom resource repack failed for $taskName (exit $exitCode):\n$procOut")
+                throw GradleException("jpackage repack with bundled VLC failed for $taskName (exit $exitCode):\n$procOut")
             }
         }
     }

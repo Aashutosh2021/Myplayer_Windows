@@ -303,18 +303,19 @@ open class ExoPlayer(
 
     private suspend fun tryDecodeWithVlcPcmTranscode(cleanPath: String): Boolean {
         return try {
-            val vlcDir = File("C:\\Program Files\\VideoLAN\\VLC")
-            if (vlcDir.exists()) {
-                System.setProperty("jna.library.path", vlcDir.absolutePath)
-            }
-            NativeDiscovery().discover()
+            val vlcDir = com.example.myplayer.playback.DesktopAudioBackend.prepareVlcNativeEnvironment()
 
             val outPcmFile = File.createTempFile("myplayer_dualbud_pcm_", ".raw").apply {
                 deleteOnExit()
             }
             tempPcmFile = outPcmFile
 
-            val factory = MediaPlayerFactory("--no-video", "--quiet")
+            val factory = MediaPlayerFactory(
+                *com.example.myplayer.playback.DesktopAudioBackend.buildVlcFactoryArgs(
+                    "--no-video", "--quiet",
+                    vlcDir = vlcDir
+                )
+            )
             vlcFactory = factory
             val player = factory.mediaPlayers().newMediaPlayer()
             vlcPlayer = player

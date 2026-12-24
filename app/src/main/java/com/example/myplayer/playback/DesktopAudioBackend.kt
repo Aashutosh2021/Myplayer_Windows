@@ -877,7 +877,7 @@ object DesktopAudioBackend {
             return
         }
         if (!com.example.myplayer.telemetry.MyPlayerTelemetry.isRunningUnderUnitTest()) {
-            val errMsg = "Audio engine unavailable on this PC. Please reinstall MyPlayer v7.4+."
+            val errMsg = "Audio engine unavailable on this PC. Please reinstall MyPlayer v7.5+."
             (AppContainer.resolveDependency(PlaybackErrorHandler::class.java) as? PlaybackErrorHandler)
                 ?.setCustomError(errMsg)
             com.example.myplayer.telemetry.MyPlayerTelemetry.recordMessage(

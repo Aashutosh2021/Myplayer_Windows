@@ -81,6 +81,6 @@ class MyPlayerTelemetryEmailTest {
         assertEquals("user@example.com", payload.getString("email"))
         assertEquals("Aashutosh", payload.getString("user_name"))
         assertEquals("Microsoft Windows", payload.getString("device_manufacturer"))
-        assertEquals(74, payload.getInt("version_code"))
+        assertEquals(com.example.myplayer.BuildConfig.VERSION_CODE, payload.getInt("version_code"))
     }
 }

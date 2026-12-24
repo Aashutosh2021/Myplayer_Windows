@@ -69,7 +69,12 @@ val stageBundledVlc = tasks.register("stageBundledVlc") {
         val markerLib = File(targetDir, "libvlc.dll")
         val markerCore = File(targetDir, "libvlccore.dll")
         val markerPlugin = File(targetDir, "plugins/audio_output/libamem_plugin.dll")
-        if (isPe64Dll(markerLib) && isPe64Dll(markerCore) && markerPlugin.isFile) {
+        val markerMux = File(targetDir, "plugins/mux/libmux_wav_plugin.dll")
+        val markerTranscode = File(targetDir, "plugins/stream_out/libstream_out_transcode_plugin.dll")
+        val markerAccessOut = File(targetDir, "plugins/access_output/libaccess_output_file_plugin.dll")
+        if (isPe64Dll(markerLib) && isPe64Dll(markerCore) &&
+            markerPlugin.isFile && markerMux.isFile && markerTranscode.isFile && markerAccessOut.isFile
+        ) {
             logger.lifecycle("stageBundledVlc: using cached 64-bit audio-only VLC runtime at ${targetDir.absolutePath}")
             return@doLast
         }
@@ -102,6 +107,7 @@ val stageBundledVlc = tasks.register("stageBundledVlc") {
 
         val keepPluginDirs = setOf(
             "access",
+            "access_output",
             "audio_filter",
             "audio_mixer",
             "audio_output",
@@ -111,9 +117,20 @@ val stageBundledVlc = tasks.register("stageBundledVlc") {
             "logger",
             "meta_engine",
             "misc",
+            "mux",
             "packetizer",
             "stream_extractor",
-            "stream_filter"
+            "stream_filter",
+            "stream_out"
+        )
+        val minimalAllowLists = mapOf(
+            "mux" to setOf("libmux_wav_plugin.dll", "libmux_dummy_plugin.dll"),
+            "stream_out" to setOf(
+                "libstream_out_transcode_plugin.dll",
+                "libstream_out_standard_plugin.dll",
+                "libstream_out_dummy_plugin.dll"
+            ),
+            "access_output" to setOf("libaccess_output_file_plugin.dll", "libaccess_output_dummy_plugin.dll")
         )
         val codecExcludes = listOf(
             "x264", "x265", "vpx", "aom", "dav1d", "theora", "schroedinger",
@@ -138,9 +155,11 @@ val stageBundledVlc = tasks.register("stageBundledVlc") {
             subSrc.listFiles()?.forEach { f ->
                 if (!f.isFile || !f.name.endsWith(".dll", ignoreCase = true)) return@forEach
                 val lower = f.name.lowercase()
-                val excluded = when (dirName) {
-                    "codec" -> codecExcludes.any { lower.contains(it) }
-                    "access" -> accessExcludes.any { lower.contains(it) }
+                val allowList = minimalAllowLists[dirName]
+                val excluded = when {
+                    allowList != null -> lower !in allowList
+                    dirName == "codec" -> codecExcludes.any { lower.contains(it) }
+                    dirName == "access" -> accessExcludes.any { lower.contains(it) }
                     else -> false
                 }
                 if (!excluded) {
@@ -256,7 +275,7 @@ compose.desktop {
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Exe
             )
             packageName = "MyPlayer"
-            packageVersion = "7.4.0"
+            packageVersion = "7.5.0"
             vendor = "MyPlayer"
             description = "MyPlayer Desktop Audiophile Music Player"
             appResourcesRootDir.set(project.layout.projectDirectory.dir("package-resources"))

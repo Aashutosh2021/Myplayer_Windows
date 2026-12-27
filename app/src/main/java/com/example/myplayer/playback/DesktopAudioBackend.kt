@@ -109,6 +109,7 @@ object DesktopAudioBackend {
 
     private var onCompletionCallback: (() -> Unit)? = null
     private var onPlayingChangedCallback: ((Boolean) -> Unit)? = null
+    private var onErrorCallback: ((String) -> Unit)? = null
     @Volatile var currentPath: String? = null
         private set
     @Volatile var isPaused: Boolean = false
@@ -261,7 +262,6 @@ object DesktopAudioBackend {
                         "--no-osd",
                         "--network-caching=1500",
                         "--file-caching=1000",
-                        "--audio-resampler=soxr",
                         vlcDir = vlcDir
                     )
                 )
@@ -302,7 +302,8 @@ object DesktopAudioBackend {
 
     private fun createDeckPlayer(
         factory: MediaPlayerFactory,
-        targetRateHz: Int = DEFAULT_CALLBACK_RATE
+        targetRateHz: Int = DEFAULT_CALLBACK_RATE,
+        isPrimary: Boolean = true
     ): Pair<MediaPlayer, SourceDataLine?> {
         val deckRateHz = targetRateHz.coerceAtLeast(8000)
         val player = factory.mediaPlayers().newMediaPlayer()
@@ -345,6 +346,7 @@ object DesktopAudioBackend {
                 isPaused = false
                 backendScope.launch {
                     onPlayingChangedCallback?.invoke(false)
+                    onErrorCallback?.invoke("Audio playback error: unable to decode or stream media.")
                 }
             }
         })
@@ -379,6 +381,50 @@ object DesktopAudioBackend {
             var outHpfOutL = 0.0
             var outHpfInR = 0.0
             var outHpfOutR = 0.0
+            var lastLineReopenAttemptMs = 0L
+
+            fun tryReopenLine(mp: MediaPlayer?): SourceDataLine? {
+                val now = System.currentTimeMillis()
+                if (now - lastLineReopenAttemptMs < 2_000L) return null
+                lastLineReopenAttemptMs = now
+                val old = deckLine
+                try { old?.stop(); old?.close() } catch (_: Throwable) {}
+                return try {
+                    val reopened = openLine(actualDeckRateHz)
+                    deckLine = reopened
+                    if (mp === mediaPlayer) {
+                        soundLine = reopened
+                    } else if (mp === outgoingMediaPlayer) {
+                        outgoingSoundLine = reopened
+                    }
+                    println("[DesktopAudioBackend] Reopened audio output line at ${actualDeckRateHz} Hz.")
+                    reopened
+                } catch (e: Throwable) {
+                    deckLine = null
+                    println("[DesktopAudioBackend] Failed to reopen audio output line: ${e.message}")
+                    null
+                }
+            }
+
+            fun writeWithRecover(mp: MediaPlayer?, data: ByteArray, length: Int) {
+                if (length <= 0) return
+                var line = deckLine
+                if (line == null || !line.isOpen) {
+                    line = tryReopenLine(mp) ?: return
+                }
+                if (!line.isRunning) line.start()
+                try {
+                    line.write(data, 0, length)
+                } catch (e: Throwable) {
+                    println("[DesktopAudioBackend] Audio line write failed (${e.message}), attempting reopen...")
+                    val reopened = tryReopenLine(mp) ?: return
+                    try {
+                        reopened.write(data, 0, length)
+                    } catch (retryErr: Throwable) {
+                        println("[DesktopAudioBackend] Audio line write retry failed: ${retryErr.message}")
+                    }
+                }
+            }
 
             val adapter = object : DefaultAudioCallbackAdapter(BLOCK_ALIGN) {
                 override fun onPlay(
@@ -396,8 +442,6 @@ object DesktopAudioBackend {
                         val alignedByteCount = (rawBytes / BLOCK_ALIGN) * BLOCK_ALIGN
                         if (alignedByteCount <= 0) return
 
-                        val activeLine = deckLine ?: return
-                        if (!activeLine.isRunning) activeLine.start()
                         val frames = alignedByteCount / BLOCK_ALIGN
 
                         if (mp === mediaPlayer) {
@@ -406,7 +450,7 @@ object DesktopAudioBackend {
                             val frame = DesktopMyPlayerDspPipeline.process(samples, alignedByteCount, ptsUs)
                             val writeLen = (frame.size / BLOCK_ALIGN) * BLOCK_ALIGN
                             if (writeLen > 0) {
-                                activeLine.write(frame, 0, writeLen)
+                                writeWithRecover(mp, frame, writeLen)
                             }
                         } else if (mp === outgoingMediaPlayer) {
                             val outRate = outgoingDeckRateHz.coerceAtLeast(8000).toDouble()
@@ -418,7 +462,7 @@ object DesktopAudioBackend {
                                 val outBytes = processOutgoingCrossmix(samples, alignedByteCount, outPtsUs)
                                 val writeLen = (outBytes.size / BLOCK_ALIGN) * BLOCK_ALIGN
                                 if (writeLen > 0) {
-                                    activeLine.write(outBytes, 0, writeLen)
+                                    writeWithRecover(mp, outBytes, writeLen)
                                 }
                                 return
                             }
@@ -451,7 +495,7 @@ object DesktopAudioBackend {
                                 frame[i + 3] = (outR shr 8).toByte()
                                 i += 4
                             }
-                            activeLine.write(frame, 0, frame.size)
+                            writeWithRecover(mp, frame, frame.size)
                         }
                     } catch (t: Throwable) {
                         println("[DesktopAudioBackend] DSP play failed: ${t.message}")
@@ -489,7 +533,9 @@ object DesktopAudioBackend {
             println("[DesktopAudioBackend] Callback audio fallback on deck: ${t.message}")
             try { deckLine?.stop(); deckLine?.close() } catch (_: Throwable) {}
             deckLine = null
-            DesktopMyPlayerDspPipeline.setCallbackMode(false)
+            if (isPrimary) {
+                DesktopMyPlayerDspPipeline.setCallbackMode(false)
+            }
         }
         return player to deckLine
     }
@@ -556,7 +602,7 @@ object DesktopAudioBackend {
             outgoingEnvelope = crossfadeEnvelope.coerceIn(0.15f, 1.0f)
             ensureOutgoingCrossmixConfigured(outgoingDeckRateHz)
 
-            val newDeck = createDeckPlayer(factory, activeSampleRateHz)
+            val newDeck = createDeckPlayer(factory, activeSampleRateHz, isPrimary = false)
             mediaPlayer = newDeck.first
             soundLine = newDeck.second
             lastDspSignature = null
@@ -1156,7 +1202,7 @@ object DesktopAudioBackend {
                 if (length > 0L) return length
             } catch (_: Exception) {}
         }
-        return 180_000L
+        return if (isSimulatedPlaying) 180_000L else 0L
     }
 
     fun isPlaying(): Boolean {
@@ -1246,6 +1292,10 @@ object DesktopAudioBackend {
 
     fun setOnPlayingChanged(callback: (Boolean) -> Unit) {
         onPlayingChangedCallback = callback
+    }
+
+    fun setOnError(callback: (String) -> Unit) {
+        onErrorCallback = callback
     }
 
     fun release() {

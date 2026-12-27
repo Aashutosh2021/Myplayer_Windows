@@ -54,9 +54,19 @@ class UpdateNotifier @Inject constructor(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val notificationTitle = if (
+            update.isSameVersionBuildUpdate &&
+            update.versionCode != null &&
+            !update.versionName.contains(update.versionCode.toString())
+        ) {
+            "New MyPlayer ${update.versionName} (Build ${update.versionCode}) is available"
+        } else {
+            "MyPlayer ${update.versionName} is available"
+        }
+
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("MyPlayer ${update.versionName} is available")
+            .setContentTitle(notificationTitle)
             .setContentText("Tap to visit official website and update")
             .setStyle(NotificationCompat.BigTextStyle().bigText(update.releaseNotes.ifBlank { "A new version of MyPlayer is available. Tap to visit our official website at ${UpdateChecker.UPDATE_WEBSITE_URL} and update." }.take(400)))
             .setContentIntent(pendingIntent)

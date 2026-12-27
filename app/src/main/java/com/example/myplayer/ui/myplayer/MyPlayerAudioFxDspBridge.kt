@@ -194,7 +194,7 @@ object MyPlayerAudioFxDspBridge {
     @Volatile var volumeLimit: Float = 1.0f
 
     // ---- 4. MyPlayer Smooth Crossfade, Crossmix Style & Pause Fade ----
-    @Volatile var crossfadeEnabled: Boolean = true
+    @Volatile var crossfadeEnabled: Boolean = false
     @Volatile var manualCrossfadeEnabled: Boolean = false
     @Volatile var crossfadeSeconds: Float = 5.0f
     @Volatile var crossmixStyle: MyPlayerCrossmixStyle = MyPlayerCrossmixStyle.SilkBlend
@@ -698,7 +698,7 @@ object MyPlayerAudioFxDspBridge {
         dolbyAtmosMode = DolbyAtmosMode.fromId(p.getString("fx_atmos_mode", dolbyAtmosMode.id))
         atmosObjectSeparation = p.getFloat("fx_atmos_sep", atmosObjectSeparation).coerceIn(0f, 1f)
         atmosDomeImmersion = p.getFloat("fx_atmos_immersion", atmosDomeImmersion).coerceIn(0f, 1f)
-        crossfadeEnabled = p.getBoolean("al_auto_xfade", crossfadeEnabled)
+        crossfadeEnabled = p.getBoolean("al_auto_xfade", false)
         manualCrossfadeEnabled = p.getBoolean("al_manual_xfade", manualCrossfadeEnabled)
         crossfadeSeconds = p.getFloat("al_xfade_len", crossfadeSeconds).coerceIn(1f, 12f)
         keepGaplessAlbums = p.getBoolean("al_gapless", p.getBoolean("al_gapless_albums", keepGaplessAlbums))

@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -28,12 +29,16 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -283,16 +288,40 @@ fun main(args: Array<String> = emptyArray()) {
                             shortcutState.onSeekDeltaMs?.invoke(10_000L)
                             true
                         }
+                        event.isCtrlPressed && event.isShiftPressed && !event.isAltPressed && !event.isMetaPressed &&
+                            event.key == Key.U -> {
+                            ThemeState.toggleUiTheme()
+                            android.widget.Toast.makeText(
+                                null,
+                                "Switched to ${ThemeState.uiTheme.displayName}",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                            true
+                        }
                         isAlt && event.key == Key.DirectionLeft -> {
                             shortcutState.onSeekDeltaMs?.invoke(-10_000L)
                             true
                         }
-                        !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed && !event.isShiftPressed &&
-                            event.key == Key.Spacebar && shortcutState.isOnNowPlaying && !modalActive && !textFocused -> {
-                            shortcutState.onPlayPause?.invoke()
-                            true
-                        }
                         else -> false
+                    }
+                }
+            },
+            onKeyEvent = { event ->
+                if (event.type != KeyEventType.KeyDown) {
+                    false
+                } else {
+                    val textFocused = shortcutState.isTextFieldFocused
+                    val hasWindowModal = (showWhatsNewState == true) ||
+                        availableUpdateState != null ||
+                        MyPlayerRemoteNotificationManager.activeRemotePopup != null
+                    val modalActive = hasWindowModal || shortcutState.hasActiveModal
+                    if (!event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed && !event.isShiftPressed &&
+                        event.key == Key.Spacebar && shortcutState.isOnNowPlaying && !modalActive && !textFocused
+                    ) {
+                        shortcutState.onPlayPause?.invoke()
+                        true
+                    } else {
+                        false
                     }
                 }
             }
@@ -444,7 +473,7 @@ fun main(args: Array<String> = emptyArray()) {
                                         availableUpdate = null
                                     },
                                     onSnooze24h = {
-                                        AppContainer.get(UpdateChecker::class.java)?.snoozeUpdateFor24Hours(update.versionName)
+                                        AppContainer.get(UpdateChecker::class.java)?.snoozeUpdateFor24Hours(update.updateKey)
                                         availableUpdate = null
                                     }
                                 )
@@ -502,6 +531,40 @@ fun main(args: Array<String> = emptyArray()) {
                                         )
                                     }
                                 }
+                            }
+                        }
+
+                        // In-app Toast pill overlay
+                        android.widget.Toast.activeToast?.let { toast ->
+                            LaunchedEffect(toast.first) {
+                                delay(2600L)
+                                android.widget.Toast.dismiss()
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 28.dp, start = 24.dp, end = 24.dp)
+                                    .widthIn(max = 520.dp)
+                                    .pointerHoverIcon(PointerIcon.Hand)
+                                    .clickable { android.widget.Toast.dismiss() },
+                                shape = themeShape(999.dp),
+                                color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.96f),
+                                border = BorderStroke(
+                                    if (ThemeState.isCrimsonTheme) 2.dp else 1.dp,
+                                    if (ThemeState.isCrimsonTheme) com.example.myplayer.ui.theme.CrimsonDayInk
+                                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                ),
+                                shadowElevation = 10.dp
+                            ) {
+                                Text(
+                                    text = toast.second,
+                                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                                )
                             }
                         }
 

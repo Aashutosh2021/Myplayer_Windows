@@ -50,6 +50,26 @@ object DesktopChunkStreamProxy {
     private const val USER_AGENT =
         "com.google.android.youtube/19.09.37 (Linux; U; Android 14) gzip"
 
+    fun resolveUserAgentForUrl(url: String): String {
+        val uri = runCatching { java.net.URI(url) }.getOrNull()
+        val host = uri?.host?.lowercase().orEmpty()
+        val isYouTubeHost = host == "googlevideo.com" || host.endsWith(".googlevideo.com") ||
+            host == "youtube.com" || host.endsWith(".youtube.com")
+        if (!isYouTubeHost) return USER_AGENT
+        val clientParam = parseQueryParams(uri?.rawQuery.orEmpty())["c"]?.uppercase()
+        return when (clientParam) {
+            "VISIONOS" ->
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
+            "IOS" ->
+                "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)"
+            "ANDROID_VR" ->
+                "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+            "TVHTML5_SIMPLY_EMBEDDED_PLAYER", "WEB", "WEB_EMBEDDED_PLAYER", "MWEB" ->
+                "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+            else -> USER_AGENT
+        }
+    }
+
     private val proxyScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -444,7 +464,7 @@ object DesktopChunkStreamProxy {
                 try {
                     val req = Request.Builder()
                         .url(currentUrl)
-                        .addHeader("User-Agent", USER_AGENT)
+                        .addHeader("User-Agent", resolveUserAgentForUrl(currentUrl))
                         .addHeader("Range", "bytes=$startByte-$endByte")
                         .build()
 
@@ -457,12 +477,23 @@ object DesktopChunkStreamProxy {
                             renewedOnce = true
                             val videoId = songKey.takeIf { it.matches(Regex("^[a-zA-Z0-9_-]{11}$")) }
                                 ?: extractVideoIdOrHash(currentUrl).takeIf { it.matches(Regex("^[a-zA-Z0-9_-]{11}$")) }
+                            val failedClient = runCatching {
+                                val rawQuery = java.net.URI(currentUrl).rawQuery.orEmpty()
+                                parseQueryParams(rawQuery)["c"]?.uppercase()?.takeIf { it.isNotBlank() }
+                            }.getOrNull()
+                            val innertube = com.example.myplayer.di.AppContainer.get(
+                                com.example.myplayer.data.online.InnertubeApi::class.java
+                            )
                             val resolver = com.example.myplayer.di.AppContainer.get(PlaybackSourceResolver::class.java)
-                            val freshUrl = if (videoId != null && resolver != null) {
-                                runCatching { resolver.resolveFreshStreamUrl(videoId) }.getOrNull()
+                            val freshUrl = if (videoId != null) {
+                                val excluded = setOfNotNull(failedClient)
+                                runCatching {
+                                    innertube?.getStreamUrl(videoId, forceRefresh = true, excludedClients = excluded)
+                                }.getOrNull()?.takeIf { it.isNotBlank() }
+                                    ?: resolver?.let { runCatching { it.resolveFreshStreamUrl(videoId) }.getOrNull() }
                             } else null
                             if (!freshUrl.isNullOrBlank()) {
-                                Log.i(TAG, "Renewed expired stream URL (HTTP ${response.code}) for $songKey on chunk $chunkIndex")
+                                Log.i(TAG, "Renewed expired stream URL (HTTP ${response.code}, failedClient=$failedClient) for $songKey on chunk $chunkIndex")
                                 currentUrl = freshUrl
                                 activeUpstreamUrls[songKey] = freshUrl
                                 urlToSongKey[freshUrl] = songKey

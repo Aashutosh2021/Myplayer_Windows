@@ -72,7 +72,7 @@ fun MyPlayerInAppUpdateDialog(
     val onAccentPrimary = colorScheme.onPrimary
     val accentSecondary = colorScheme.secondary
 
-    LaunchedEffect(updateInfo.tagName) {
+    LaunchedEffect(updateInfo.updateKey, updateInfo.apkUrl) {
         inAppUpdateManager.syncExistingDownloadState(updateInfo)
     }
 
@@ -126,7 +126,11 @@ fun MyPlayerInAppUpdateDialog(
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = "Update Available",
+                                    text = if (updateInfo.isSameVersionBuildUpdate) {
+                                        "New v${BuildConfig.VERSION_NAME} Build"
+                                    } else {
+                                        "Update Available"
+                                    },
                                     color = onSurface,
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold
@@ -150,7 +154,16 @@ fun MyPlayerInAppUpdateDialog(
                                 }
                             }
                             Text(
-                                text = "v${BuildConfig.VERSION_NAME}  →  ${updateInfo.versionName}",
+                                text = if (updateInfo.isSameVersionBuildUpdate && updateInfo.versionCode != null) {
+                                    val remoteLabel = if (updateInfo.versionName.contains(updateInfo.versionCode.toString())) {
+                                        updateInfo.versionName
+                                    } else {
+                                        "${updateInfo.versionName} (Build ${updateInfo.versionCode})"
+                                    }
+                                    "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})  →  $remoteLabel"
+                                } else {
+                                    "v${BuildConfig.VERSION_NAME}  →  ${updateInfo.versionName}"
+                                },
                                 color = onSurfaceMuted,
                                 fontSize = 13.sp,
                                 fontFamily = FontFamily.Monospace
@@ -188,7 +201,7 @@ fun MyPlayerInAppUpdateDialog(
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = updateInfo.apkName ?: "MyPlayer-${updateInfo.tagName}.msi",
+                                text = inAppUpdateManager.installerFileFor(updateInfo).name,
                                 color = onSurface,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,

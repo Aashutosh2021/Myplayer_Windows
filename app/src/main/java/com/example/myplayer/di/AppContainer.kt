@@ -32,6 +32,8 @@ object AppContainer {
     @Volatile private var masterAudioState = com.example.myplayer.data.preferences.AudioPlaybackState()
     @Volatile private var masterLegacyPreampDb: Float = 0f
     @Volatile private var isInitialized: Boolean = false
+    @Volatile var userTouchedTheme: Boolean = false
+    @Volatile var userTouchedDarkMode: Boolean = false
     private val initLock = Any()
 
     private fun applyMasterDsp() {
@@ -87,11 +89,13 @@ object AppContainer {
         register(SettingsDataStore::class.java, settingsDataStore)
 
         com.example.myplayer.ui.theme.ThemeState.onThemeChanged = { isDark ->
+            userTouchedDarkMode = true
             scope.launch {
                 settingsDataStore.setDarkMode(isDark)
             }
         }
         com.example.myplayer.ui.theme.ThemeState.onUiThemeChanged = { nextTheme ->
+            userTouchedTheme = true
             scope.launch {
                 settingsDataStore.setUiThemeKey(nextTheme.key)
             }
@@ -109,7 +113,14 @@ object AppContainer {
         scope.launch {
             val savedUiThemeKey = settingsDataStore.uiThemeKey.firstOrNull()
             val resolvedTheme = com.example.myplayer.ui.theme.AppUiTheme.fromKey(savedUiThemeKey)
-            com.example.myplayer.ui.theme.ThemeState.uiTheme = resolvedTheme
+            if (!userTouchedTheme) {
+                com.example.myplayer.ui.theme.ThemeState.uiTheme = resolvedTheme
+            }
+            val activeTheme = if (userTouchedTheme) {
+                com.example.myplayer.ui.theme.ThemeState.uiTheme
+            } else {
+                resolvedTheme
+            }
             val savedBackdropKey = settingsDataStore.liquidGlassBackdropKey.firstOrNull()
             com.example.myplayer.ui.theme.ThemeState.liquidGlassBackdrop =
                 com.example.myplayer.ui.theme.LiquidGlassBackdrop.fromKey(savedBackdropKey)
@@ -119,13 +130,15 @@ object AppContainer {
                     com.example.myplayer.ui.theme.CrimsonCustomPalette.deserialize(savedPaletteRaw)
             }
             val savedDark = settingsDataStore.isDarkMode.firstOrNull()
-            when (resolvedTheme) {
-                com.example.myplayer.ui.theme.AppUiTheme.CRIMSON_POSTER ->
-                    com.example.myplayer.ui.theme.ThemeState.isDarkMode = false
-                com.example.myplayer.ui.theme.AppUiTheme.LIQUID_GLASS ->
-                    com.example.myplayer.ui.theme.ThemeState.isDarkMode = true
-                com.example.myplayer.ui.theme.AppUiTheme.ORIGINAL ->
-                    if (savedDark != null) com.example.myplayer.ui.theme.ThemeState.isDarkMode = savedDark
+            if (!userTouchedDarkMode) {
+                when (activeTheme) {
+                    com.example.myplayer.ui.theme.AppUiTheme.CRIMSON_POSTER ->
+                        com.example.myplayer.ui.theme.ThemeState.isDarkMode = false
+                    com.example.myplayer.ui.theme.AppUiTheme.LIQUID_GLASS ->
+                        com.example.myplayer.ui.theme.ThemeState.isDarkMode = true
+                    com.example.myplayer.ui.theme.AppUiTheme.ORIGINAL ->
+                        if (savedDark != null) com.example.myplayer.ui.theme.ThemeState.isDarkMode = savedDark
+                }
             }
         }
 

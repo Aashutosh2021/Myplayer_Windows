@@ -23,6 +23,8 @@ import javax.inject.Singleton
 data class UpdateInfo(
     val versionName: String,
     val tagName: String = versionName,
+    val versionCode: Int? = null,
+    val isSameVersionBuildUpdate: Boolean = false,
     val releaseUrl: String = UpdateChecker.UPDATE_WEBSITE_URL,
     val releaseNotes: String = "",
     val apkUrl: String? = null,
@@ -31,7 +33,11 @@ data class UpdateInfo(
     val publishedAt: String = "",
     val isPreRelease: Boolean = false,
     val githubReleaseUrl: String? = null
-)
+) {
+    /** Unique key per release + build so snooze/notification never collide across same-version builds. */
+    val updateKey: String
+        get() = if (versionCode != null) "${versionName}#${versionCode}" else versionName
+}
 
 class NoInternetException(
     message: String = "No internet connection detected. Please check your network."
@@ -68,6 +74,77 @@ class UpdateChecker @Inject constructor(
         private const val KEY_INCLUDE_BETA = "update_include_beta"
 
         private val VERSION_REGEX = Regex("""(?i)\bv?(\d+(?:\.\d+)+)\b""")
+        private val EXPLICIT_VC_REGEX = Regex("""(?i)(?:version[\s_-]*code|versioncode|build[\s_-]*number|vc)\s*[:=#-]?\s*(\d{2,6})\b""")
+        private val COMPACT_VC_REGEX = Regex("""(?i)(?:[-_.\s(]|\b)(?:vc|b)(\d{2,6})(?:\b|[)_.\-\s])|\((\d{2,6})\)""")
+        private val VERSION_META_VC_REGEX = Regex("""(?i)\bv?\d+(?:\.\d+)+\s*[-+._]\s*(?:vc|b)?(\d{2,6})\b""")
+
+        fun extractVersion(
+            tagName: String,
+            releaseName: String,
+            assetName: String? = null,
+            body: String = ""
+        ): String {
+            VERSION_REGEX.find(tagName)?.groupValues?.get(1)?.let { return it }
+            VERSION_REGEX.find(releaseName)?.groupValues?.get(1)?.let { return it }
+            if (!assetName.isNullOrBlank()) {
+                VERSION_REGEX.find(assetName)?.groupValues?.get(1)?.let { return it }
+            }
+            VERSION_REGEX.find(body)?.groupValues?.get(1)?.let { return it }
+            val clean = tagName.removePrefix("v").removePrefix("V").trim()
+            return clean.ifBlank { "0.0" }
+        }
+
+        fun extractVersionCode(
+            tagName: String,
+            releaseName: String,
+            assetName: String? = null,
+            releaseNotes: String = ""
+        ): Int? {
+            fun matchMetadata(source: String?): Int? {
+                if (source.isNullOrBlank()) return null
+                EXPLICIT_VC_REGEX.find(source)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
+                VERSION_META_VC_REGEX.find(source)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
+                COMPACT_VC_REGEX.find(source)?.let { m ->
+                    val raw = m.groupValues.getOrNull(1)?.takeIf { it.isNotBlank() }
+                        ?: m.groupValues.getOrNull(2)?.takeIf { it.isNotBlank() }
+                    raw?.toIntOrNull()?.let { return it }
+                }
+                return null
+            }
+
+            matchMetadata(tagName)?.let { return it }
+            matchMetadata(releaseName)?.let { return it }
+            matchMetadata(assetName)?.let { return it }
+            if (releaseNotes.isNotBlank()) {
+                EXPLICIT_VC_REGEX.find(releaseNotes)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
+            }
+            return null
+        }
+
+        fun compareVersions(remote: String, local: String): Int {
+            val r = remote.split(".").mapNotNull { it.filter(Char::isDigit).toIntOrNull() }
+            val l = local.split(".").mapNotNull { it.filter(Char::isDigit).toIntOrNull() }
+            val maxLen = maxOf(r.size, l.size)
+            for (i in 0 until maxLen) {
+                val rv = r.getOrElse(i) { 0 }
+                val lv = l.getOrElse(i) { 0 }
+                if (rv != lv) return rv.compareTo(lv)
+            }
+            return 0
+        }
+
+        fun isNewerVersion(remote: String, local: String): Boolean = compareVersions(remote, local) > 0
+
+        fun isNewerRelease(
+            remoteVersion: String,
+            remoteVersionCode: Int?,
+            localVersion: String,
+            localVersionCode: Int
+        ): Boolean {
+            val cmp = compareVersions(remoteVersion, localVersion)
+            if (cmp != 0) return cmp > 0
+            return remoteVersionCode != null && remoteVersionCode > localVersionCode
+        }
     }
 
     private val prefs: SharedPreferences =
@@ -121,7 +198,17 @@ class UpdateChecker @Inject constructor(
         }
     }
 
+    private fun resolveLocalVersion(): String {
+        val jpackageVersion = System.getProperty("jpackage.app-version").orEmpty()
+        return if (jpackageVersion.isNotBlank() && isNewerVersion(jpackageVersion, BuildConfig.VERSION_NAME)) {
+            jpackageVersion
+        } else {
+            BuildConfig.VERSION_NAME
+        }
+    }
+
     private fun fetchBestReleaseJson(includeBeta: Boolean): JSONObject? {
+        val localVersion = resolveLocalVersion()
         val listReq = Request.Builder()
             .url(ALL_RELEASES_URL)
             .header("Accept", "application/vnd.github+json")
@@ -134,13 +221,30 @@ class UpdateChecker @Inject constructor(
             if (resp.isSuccessful) {
                 val arr = runCatching { JSONArray(resp.body?.string().orEmpty()) }.getOrNull()
                 if (arr != null && arr.length() > 0) {
+                    var bestJson: JSONObject? = null
+                    var bestVersion = localVersion
+                    var bestVersionCode = BuildConfig.VERSION_CODE
+
                     for (i in 0 until arr.length()) {
                         val rel = arr.optJSONObject(i) ?: continue
                         if (rel.optBoolean("draft", false)) continue
                         val isPre = rel.optBoolean("prerelease", false)
                         if (isPre && !includeBeta) continue
-                        return rel
+
+                        val parsed = parseReleaseToUpdateInfo(rel, localVersion) ?: continue
+                        val candidateVersion = extractVersion(
+                            parsed.tagName,
+                            parsed.versionName,
+                            parsed.apkName,
+                            parsed.releaseNotes
+                        )
+                        if (isNewerRelease(candidateVersion, parsed.versionCode, bestVersion, bestVersionCode)) {
+                            bestVersion = candidateVersion
+                            bestVersionCode = parsed.versionCode ?: 0
+                            bestJson = rel
+                        }
                     }
+                    return bestJson
                 }
             }
         }
@@ -160,7 +264,10 @@ class UpdateChecker @Inject constructor(
         }
     }
 
-    private fun parseReleaseToUpdateInfo(json: JSONObject): UpdateInfo? {
+    private fun parseReleaseToUpdateInfo(
+        json: JSONObject,
+        localVersion: String = resolveLocalVersion()
+    ): UpdateInfo? {
         val tagName = json.optString("tag_name", "")
         val releaseName = json.optString("name", "")
         val notes = json.optString("body", "")
@@ -193,24 +300,29 @@ class UpdateChecker @Inject constructor(
             }
         }
 
-        val remoteVersion = extractVersion(tagName, releaseName, notes, bestName)
+        val remoteVersion = extractVersion(tagName, releaseName, bestName, notes)
+        val remoteVersionCode = extractVersionCode(tagName, releaseName, bestName, notes)
+        if (!isNewerRelease(remoteVersion, remoteVersionCode, localVersion, BuildConfig.VERSION_CODE)) {
+            return null
+        }
+
+        val isSameVerNewBuild = compareVersions(remoteVersion, localVersion) == 0 &&
+            remoteVersionCode != null && remoteVersionCode > BuildConfig.VERSION_CODE
         val defaultUrl = "https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases"
         val releaseHtmlUrl = json.optString("html_url", defaultUrl)
-        val displayName = releaseName.ifBlank { "v$remoteVersion" }
-
-        val jpackageVersion = System.getProperty("jpackage.app-version").orEmpty()
-        val localVersion = if (jpackageVersion.isNotBlank() && isNewerVersion(jpackageVersion, BuildConfig.VERSION_NAME)) {
-            jpackageVersion
-        } else {
-            BuildConfig.VERSION_NAME
-        }
-        if (!isNewerVersion(remoteVersion, localVersion)) {
-            return null
+        val displayName = releaseName.ifBlank {
+            if (isSameVerNewBuild && remoteVersionCode != null) {
+                "v$remoteVersion (Build $remoteVersionCode)"
+            } else {
+                "v$remoteVersion"
+            }
         }
 
         return UpdateInfo(
             versionName = displayName,
             tagName = tagName.ifBlank { "v$remoteVersion" },
+            versionCode = remoteVersionCode,
+            isSameVersionBuildUpdate = isSameVerNewBuild,
             releaseUrl = UPDATE_WEBSITE_URL,
             releaseNotes = notes,
             apkUrl = bestUrl,
@@ -223,12 +335,12 @@ class UpdateChecker @Inject constructor(
     }
 
     fun shouldNotifyFor(update: UpdateInfo): Boolean {
-        if (isUpdateSnoozed(update.versionName)) return false
-        return prefs.getString(KEY_LAST_NOTIFIED_VERSION, null) != update.versionName
+        if (isUpdateSnoozed(update.updateKey)) return false
+        return prefs.getString(KEY_LAST_NOTIFIED_VERSION, null) != update.updateKey
     }
 
     fun markNotified(update: UpdateInfo) {
-        prefs.edit().putString(KEY_LAST_NOTIFIED_VERSION, update.versionName).apply()
+        prefs.edit().putString(KEY_LAST_NOTIFIED_VERSION, update.updateKey).apply()
     }
 
     fun extractVersion(
@@ -236,26 +348,7 @@ class UpdateChecker @Inject constructor(
         releaseName: String,
         body: String,
         assetName: String?
-    ): String {
-        VERSION_REGEX.find(tagName)?.groupValues?.get(1)?.let { return it }
-        VERSION_REGEX.find(releaseName)?.groupValues?.get(1)?.let { return it }
-        if (!assetName.isNullOrBlank()) {
-            VERSION_REGEX.find(assetName)?.groupValues?.get(1)?.let { return it }
-        }
-        VERSION_REGEX.find(body)?.groupValues?.get(1)?.let { return it }
-        val clean = tagName.removePrefix("v").removePrefix("V").trim()
-        return clean.ifBlank { "0.0" }
-    }
+    ): String = Companion.extractVersion(tagName, releaseName, assetName, body)
 
-    fun isNewerVersion(remote: String, local: String): Boolean {
-        val r = remote.split(".").mapNotNull { it.filter(Char::isDigit).toIntOrNull() }
-        val l = local.split(".").mapNotNull { it.filter(Char::isDigit).toIntOrNull() }
-        val maxLen = maxOf(r.size, l.size)
-        for (i in 0 until maxLen) {
-            val rv = r.getOrElse(i) { 0 }
-            val lv = l.getOrElse(i) { 0 }
-            if (rv != lv) return rv > lv
-        }
-        return false
-    }
+    fun isNewerVersion(remote: String, local: String): Boolean = Companion.isNewerVersion(remote, local)
 }

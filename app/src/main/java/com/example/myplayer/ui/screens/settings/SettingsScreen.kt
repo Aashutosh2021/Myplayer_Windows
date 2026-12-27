@@ -399,7 +399,8 @@ fun SettingsScreen(
             onDismissRequest = {
                 DualUiTourPrefs.markCompleted(context)
                 showDualUiTour = false
-            }
+            },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             DualUiInteractiveTourOverlay(
                 onComplete = {
@@ -1074,7 +1075,7 @@ fun SettingsScreen(
                 inAppUpdateManager = viewModel.inAppUpdateManager,
                 onDismiss = { viewModel.resetUpdateState() },
                 onSnooze24h = {
-                    viewModel.updateChecker.snoozeUpdateFor24Hours(state.updateInfo.versionName)
+                    viewModel.updateChecker.snoozeUpdateFor24Hours(state.updateInfo.updateKey)
                     viewModel.resetUpdateState()
                 }
             )
@@ -1100,7 +1101,7 @@ fun SettingsScreen(
 
                     Text(
 
-                        "You're using the latest version of MyPlayer (v${com.example.myplayer.BuildConfig.VERSION_NAME.removePrefix("v").removePrefix("V")}).",
+                        "You're using the latest version of MyPlayer v${com.example.myplayer.BuildConfig.VERSION_NAME.removePrefix("v").removePrefix("V")} (Build ${com.example.myplayer.BuildConfig.VERSION_CODE}).",
 
                         color = MaterialTheme.colorScheme.onSurfaceVariant
 
@@ -1570,9 +1571,14 @@ fun SettingsScreen(
                     checked = ThemeState.effectiveDarkMode,
                     onCheckedChange = { enabled ->
                         if (ThemeState.isCrimsonTheme || ThemeState.isLiquidGlassTheme) {
+                            val msg = if (ThemeState.isLiquidGlassTheme) {
+                                "Liquid Glass UI is Dark Mode only — select Original UI above to switch"
+                            } else {
+                                "Crimson UI is Light Mode only — select Original UI above for Dark Mode"
+                            }
                             Toast.makeText(
                                 context,
-                                "Crimson UI is Light Mode only — select Original UI above for Dark Mode",
+                                msg,
                                 Toast.LENGTH_SHORT
                             ).show()
                         } else {

@@ -79,6 +79,11 @@ class MediaController : Player {
         com.example.myplayer.playback.DesktopAudioBackend.setOnPlayingChanged { playing ->
             listeners.forEach { it.onIsPlayingChanged(playing) }
         }
+        com.example.myplayer.playback.DesktopAudioBackend.setOnError { msg ->
+            listeners.forEach {
+                it.onPlayerError(PlaybackException(msg, null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
+            }
+        }
     }
 
     private fun handleTrackCompletion() {
@@ -118,12 +123,15 @@ class MediaController : Player {
         val item = currentMediaItem ?: return
         internalPlayWhenReady = true
         val uri = item.localConfiguration?.uri?.toString() ?: item.mediaId
+        com.example.myplayer.playback.DesktopAudioBackend.play(uri)
         playbackState = Player.STATE_READY
+        val nowPlaying = com.example.myplayer.playback.DesktopAudioBackend.isPlaying()
         listeners.forEach {
             it.onPlaybackStateChanged(Player.STATE_READY)
-            it.onIsPlayingChanged(true)
+            if (nowPlaying) {
+                it.onIsPlayingChanged(true)
+            }
         }
-        com.example.myplayer.playback.DesktopAudioBackend.play(uri)
     }
 
     override fun pause() {

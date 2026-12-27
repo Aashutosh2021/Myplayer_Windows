@@ -139,7 +139,18 @@ class InAppUpdateManager @Inject constructor(
         val rawName = update.apkName?.takeIf {
             it.endsWith(".msi", true) || it.endsWith(".exe", true)
         } ?: "MyPlayer-$safeVer.msi"
-        return File(getUpdatesDir(), rawName)
+        val vc = update.versionCode
+        val finalName = if (vc != null && !rawName.contains(vc.toString())) {
+            val dotIdx = rawName.lastIndexOf('.')
+            if (dotIdx > 0) {
+                "${rawName.substring(0, dotIdx)}-b$vc${rawName.substring(dotIdx)}"
+            } else {
+                "$rawName-b$vc"
+            }
+        } else {
+            rawName
+        }
+        return File(getUpdatesDir(), finalName)
     }
 
     fun isDownloaded(update: UpdateInfo): Boolean {

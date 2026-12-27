@@ -50,39 +50,29 @@ object WhatsNewRepository {
 
     fun getCurrentFeatures(): List<WhatsNewFeature> = listOf(
         WhatsNewFeature(
-            icon = Icons.Filled.GraphicEq,
-            title = "On-Device 4-Stem AI Separation",
-            description = "Split any song locally into Vocals, Drums, Bass, and Music & BG using HTDemucs ONNX AI with live per-stem volume faders, solo/mute controls, cached track management, and WAV export."
-        ),
-        WhatsNewFeature(
-            icon = Icons.Filled.Headphones,
-            title = "Manual 3D Stem Stage & Dual 8D Editor",
-            description = "Place each stem freely on an interactive 3D Sims-style stage (horizontal position, elevation & distance) or switch anytime to the classic Manual 8D radar and path editor."
-        ),
-        WhatsNewFeature(
-            icon = Icons.Filled.TouchApp,
-            title = "Recordable 3D Gesture Paths & Saved Presets",
-            description = "Record custom 1-pointer Flat L-R or Up \u2195 Down motion for any stem, loop or ping-pong it at your preferred speed with live 3D glowing trails, and save or load named 3D presets."
-        ),
-        WhatsNewFeature(
-            icon = Icons.Filled.Palette,
-            title = "Custom Color Picker & Artist Hub",
-            description = "Customize accents and surfaces live with the Color Picker in Settings \u2192 Appearance alongside Original & Crimson UI, and explore rich Artist Hub detail pages with discography & top songs."
+            icon = Icons.Filled.VolumeUp,
+            title = "Bundled 64-Bit Audio Engine & Sound Recovery",
+            description = "Ships with bundled 64-bit VLC audio runtime for clean PCs, forwards playback errors for auto-retry, removes fake 3:00 duration drift, and auto-reopens audio output lines on device switches."
         ),
         WhatsNewFeature(
             icon = Icons.Filled.Bolt,
-            title = "Smart Playback Essentials & AutoSense Loudness",
-            description = "Zero-Volume Auto-Pause & Auto-Resume, AutoSense dynamic loudness leveling, upgraded Sleep Timer, and smooth crossfade envelope recovery."
+            title = "Fast VISIONOS Streaming & Client Alignment",
+            description = "Switched primary YouTube stream lookup to VISIONOS with cached visitorData, aligned chunk-proxy User-Agent headers, upgraded NewPipeExtractor to v0.26.5, and defaulted Crossfade to Off."
         ),
         WhatsNewFeature(
-            icon = Icons.Filled.Widgets,
-            title = "Floating Mini-Player Styles & Developer Playlists",
-            description = "Redesigned floating desktop Mini-Player widget styles (Compact Pill, Square, Wide) with instant transport controls plus curated Developer Playlists on Home."
+            icon = Icons.Filled.Palette,
+            title = "Fixed Mouse & Keyboard UI Switching + Live Toasts",
+            description = "Added visible in-app Desktop toasts, Ctrl+Shift+U UI toggle shortcut, Enter/Space/focus support on theme switchers, clickable Player Style cards & dots with arrow keys, and Escape/Enter in the Dual UI tour."
         ),
         WhatsNewFeature(
-            icon = Icons.Filled.BugReport,
-            title = "Lyrics Engine, Telemetry, Phonk/Lofi & Spotify Fixes",
-            description = "Upgraded multi-provider lyrics matching & script conversion, atomic crash telemetry, Phonk/Lofi recommendation continuity, and hardened Spotify 429/401 & playlist sync."
+            icon = Icons.Filled.SystemUpdate,
+            title = "Same-Version Build Update Detection (vc76)",
+            description = "Matches Android's updater by detecting newer versionCode builds under the same versionName (e.g. v7.5-vc76), disambiguates cached installer filenames (-b76), and tracks snooze per build."
+        ),
+        WhatsNewFeature(
+            icon = Icons.Filled.GraphicEq,
+            title = "On-Device 4-Stem AI Separation & 3D Stage (Retained)",
+            description = "HTDemucs ONNX local 4-stem separation with Manual 3D Stage, recordable gesture paths, WAV export, and 1-Click Automatic Browser Sign-In for Spotify & YouTube Music."
         )
     )
 }

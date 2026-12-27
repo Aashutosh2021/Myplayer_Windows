@@ -164,6 +164,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 
 
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 
 
@@ -935,7 +944,7 @@ class MyPlayerUiStateHolder(context: Context) {
 
 
 
-    var autoCrossfade by mutableStateOf(true)
+    var autoCrossfade by mutableStateOf(false)
 
 
 
@@ -1213,7 +1222,7 @@ class MyPlayerUiStateHolder(context: Context) {
 
 
 
-        autoCrossfade = prefs.getBoolean("al_auto_xfade", autoCrossfade)
+        autoCrossfade = prefs.getBoolean("al_auto_xfade", false)
 
 
 
@@ -10574,6 +10583,14 @@ fun MyPlayerPlayerStylesPickerScreen(
 
 
 
+    val coroutineScope = rememberCoroutineScope()
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
+
+
+
 
 
 
@@ -10599,6 +10616,37 @@ fun MyPlayerPlayerStylesPickerScreen(
 
 
             .navigationBarsPadding()
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) {
+                    false
+                } else {
+                    when (event.key) {
+                        Key.DirectionLeft -> {
+                            val prevPage = (pagerState.currentPage - 1).coerceAtLeast(0)
+                            if (prevPage != pagerState.currentPage) {
+                                coroutineScope.launch { pagerState.animateScrollToPage(prevPage) }
+                            }
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            val nextPage = (pagerState.currentPage + 1).coerceAtMost(styles.lastIndex)
+                            if (nextPage != pagerState.currentPage) {
+                                coroutineScope.launch { pagerState.animateScrollToPage(nextPage) }
+                            }
+                            true
+                        }
+                        Key.Enter, Key.NumPadEnter -> {
+                            val targetStyle = styles.getOrElse(pagerState.currentPage.coerceIn(0, styles.lastIndex)) { currentHighlighted }
+                            runCatching { myplayerState.updatePlayerStyle(targetStyle) }
+                            onBack()
+                            true
+                        }
+                        else -> false
+                    }
+                }
+            }
 
 
 
@@ -10771,6 +10819,10 @@ fun MyPlayerPlayerStylesPickerScreen(
 
 
                     .clip(themeShape(32.dp))
+                    .pointerHoverIcon(PointerIcon.Hand)
+                    .clickable {
+                        coroutineScope.launch { pagerState.animateScrollToPage(page) }
+                    }
 
 
 
@@ -10874,15 +10926,36 @@ fun MyPlayerPlayerStylesPickerScreen(
 
 
 
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
 
 
 
-            horizontalArrangement = Arrangement.Center
+            horizontalArrangement = Arrangement.Center,
+
+
+
+            verticalAlignment = Alignment.CenterVertically
 
 
 
         ) {
+
+
+
+            IconButton(
+                onClick = {
+                    val prevPage = (pagerState.currentPage - 1).coerceAtLeast(0)
+                    coroutineScope.launch { pagerState.animateScrollToPage(prevPage) }
+                },
+                enabled = pagerState.currentPage > 0,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.ChevronLeft,
+                    contentDescription = "Previous style",
+                    tint = if (pagerState.currentPage > 0) MyPlayerTextPrimary else MyPlayerTextPrimary.copy(alpha = 0.28f)
+                )
+            }
 
 
 
@@ -10915,6 +10988,10 @@ fun MyPlayerPlayerStylesPickerScreen(
 
 
                         .background(if (active) MyPlayerTextPrimary else MyPlayerTextPrimary.copy(alpha = 0.28f))
+                        .pointerHoverIcon(PointerIcon.Hand)
+                        .clickable {
+                            coroutineScope.launch { pagerState.animateScrollToPage(idx) }
+                        }
 
 
 
@@ -10922,6 +10999,23 @@ fun MyPlayerPlayerStylesPickerScreen(
 
 
 
+            }
+
+
+
+            IconButton(
+                onClick = {
+                    val nextPage = (pagerState.currentPage + 1).coerceAtMost(styles.lastIndex)
+                    coroutineScope.launch { pagerState.animateScrollToPage(nextPage) }
+                },
+                enabled = pagerState.currentPage < styles.lastIndex,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.ChevronRight,
+                    contentDescription = "Next style",
+                    tint = if (pagerState.currentPage < styles.lastIndex) MyPlayerTextPrimary else MyPlayerTextPrimary.copy(alpha = 0.28f)
+                )
             }
 
 
@@ -17780,6 +17874,7 @@ fun MyPlayerAppearanceSettingsScreen(
     onOpenStylesPicker: () -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val infinite = rememberInfiniteTransition(label = "appearanceShaderPreview")
     val shaderShift by infinite.animateFloat(
         initialValue = 0f,
@@ -18093,13 +18188,37 @@ fun MyPlayerAppearanceSettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    UiThemePickerSection(
+                        selectedTheme = ThemeState.uiTheme,
+                        onSelectTheme = { ThemeState.setUiTheme(it) }
+                    )
                     MyPlayerSwitchRow(
                         title = "Dark Mode",
-                        subtitle = if (ThemeState.isDarkMode) "Night theme active across all screens" else "Day light theme active",
-                        checked = ThemeState.isDarkMode,
-                        onCheckedChange = { ThemeState.setDark(it) }
+                        subtitle = when {
+                            ThemeState.isCrimsonTheme -> "Light Mode locked (Crimson UI is Light Mode only)"
+                            ThemeState.isLiquidGlassTheme -> "Dark Mode locked (Liquid Glass UI)"
+                            ThemeState.effectiveDarkMode -> "Night theme active across all screens"
+                            else -> "Day light theme active"
+                        },
+                        checked = ThemeState.effectiveDarkMode,
+                        onCheckedChange = { enabled ->
+                            if (ThemeState.isCrimsonTheme || ThemeState.isLiquidGlassTheme) {
+                                val msg = if (ThemeState.isLiquidGlassTheme) {
+                                    "Liquid Glass UI is Dark Mode only — select Original UI above to switch"
+                                } else {
+                                    "Crimson UI is Light Mode only — select Original UI above for Dark Mode"
+                                }
+                                android.widget.Toast.makeText(
+                                    context,
+                                    msg,
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                ThemeState.setDark(enabled)
+                            }
+                        }
                     )
-                    if (ThemeState.isDarkMode) {
+                    if (ThemeState.effectiveDarkMode) {
                         MyPlayerSwitchRow(
                             title = "AMOLED Pitch Black",
                             subtitle = "Pure #000000 OLED background for maximum contrast",
@@ -23959,7 +24078,10 @@ private fun MyPlayerSwitchRow(
 
 
 
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerHoverIcon(PointerIcon.Hand)
+            .clickable { onCheckedChange(!checked) },
 
 
 

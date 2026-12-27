@@ -1,9 +1,9 @@
-# 🎵 MyPlayer for Windows (v7.4)
+# 🎵 MyPlayer for Windows (v7.5-vc76)
 
 <div align="center">
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/Version-v7.4-brightgreen?style=for-the-badge)
+![Version](https://img.shields.io/badge/Version-v7.5--vc76-brightgreen?style=for-the-badge)
 ![Kotlin](https://img.shields.io/badge/Kotlin-100%25-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
 ![Compose Multiplatform](https://img.shields.io/badge/UI-Compose%20Multiplatform-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)
 ![Audio Engine](https://img.shields.io/badge/Audio-JavaSound%20%2B%20VLCJ-E95420?style=for-the-badge)
@@ -16,10 +16,10 @@
 
 <p align="center">
   <a href="https://github.com/Aashutosh2021/Myplayer_Windows/releases/latest">
-    <img src="https://img.shields.io/badge/Download-Windows%20(v7.4)-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows Release" />
+    <img src="https://img.shields.io/badge/Download-Windows%20(v7.5--vc76)-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows Release" />
   </a>
   <a href="https://github.com/Aashutosh2021/MyPlayer_Android">
-    <img src="https://img.shields.io/badge/Android%20Mobile-MyPlayer%20v7.4-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="MyPlayer for Android" />
+    <img src="https://img.shields.io/badge/Android%20Mobile-MyPlayer%20v7.5%20(vc80)-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="MyPlayer for Android" />
   </a>
 </p>
 
@@ -67,7 +67,14 @@
 
 ---
 
-## 🌟 What's New in v7.4
+## 🌟 What's New in v7.5-vc76
+
+- **🔊 Bundled 64-Bit Audio Engine & Sound Recovery (Fixes #4)**: Ships with a bundled 64-bit audio-only VLC runtime (no system VLC required), removes unbundled `--audio-resampler=soxr`, forwards VLC errors to `Player.Listener.onPlayerError` for auto-retry, prevents secondary crossfade failures from breaking primary audio routing, and adds `2s`-cooldown `SourceDataLine` reopen recovery when switching/unplugging audio devices.
+- **⚡ Fast `VISIONOS` Streaming & Accurate Playback Timing**: Switched primary YouTube stream lookup to `VISIONOS` (`0.1`) with cached `sw.js_data` `visitorData`, aligned chunk-proxy `User-Agent` headers per client (`c=`) with failed-client exclusion on HTTP 403/410 renewal, upgraded `NewPipeExtractor` to `v0.26.5`, replaced the fake `180_000L` idle duration fallback with `0L`, and defaulted Crossfade to **Off**.
+- **🎨 Mouse & Keyboard UI Switching + Live Desktop Toasts (Fixes #5)**: Added visible bottom-center in-app Toast feedback (`2.6s`), `Ctrl+Shift+U` UI theme toggle shortcut, focus rings + `Enter`/`Space` handling on sidebar & theme picker cards, clickable Player Style cards/dots with Prev/Next + `ArrowLeft`/`ArrowRight`/`Enter`, full-row clickable switches, `Escape`/`Enter` + full-size layout on the Dual UI tour dialog, and startup theme-load race protection.
+- **🔄 Same-Version Build Update Detection (`vc76`, Android Parity)**: Detects newer `versionCode` builds under the same `versionName` (`v7.5-vc76`), disambiguates cached installer files (`-b76`), displays build numbers in the update dialog & notification, and snoozes per build key.
+
+### Previous v7.4 Highlights (Retained)
 
 - **🔐 1-Click Automatic Browser Sign-In (+ Manual Cookie Paste) for Spotify & YouTube Music**: Sign in directly via a clean Microsoft Edge / Google Chrome / Brave popup window (`DesktopBrowserCookieCapture`) that automatically captures session cookies and completes setup when login finishes, while keeping manual cookie paste (and YouTube Playlist Link import) available as fallback.
 - **🌓 Dark Mode, Crimson UI & Artwork Contrast Polish**: Fixed dark-on-dark Material 3 button/control text in Dark Mode, removed unwanted neon-green default accents (auto-migrated to Pure Silver), fixed Crimson UI card shadows/contrast on Quick Picks and Home rows, and added automatic YouTube thumbnail recovery for Developer Playlist and legacy Android artwork URIs.
@@ -95,8 +102,8 @@
   - Windows `.msi` and `.exe` installers feature an interactive checkbox allowing users to choose whether to create desktop and start menu shortcuts upon installation (`--win-shortcut-prompt`).
 - **🔗 Search via YouTube / YouTube Music Link**:
   - Direct URL search bar pasting: paste any YouTube or YouTube Music link to immediately resolve, stream, and match metadata.
-- **🚀 "What's New in v7.4" In-App Dialog**:
-  - Automatic startup changelog highlighting HTDemucs 4-Stem AI separation, 3D Stem Stage & gesture presets, automatic Spotify/YouTube browser sign-in, Crimson UI & Live Color Picker, Lyrics Engine v2, and desktop UI polish fixes.
+- **🚀 "What's New in v7.5 (Build 76)" In-App Dialog**:
+  - Automatic startup changelog highlighting the bundled 64-bit VLC audio recovery, fast `VISIONOS` streaming, mouse & keyboard UI switching, live Desktop toasts, and same-version `vc76` update detection.
 - **☕ In-App Developer Support (UPI / Coffee)**:
   - Support ad-free open-source development directly via GPay, PhonePe, or UPI QR code.
 - **🎧 Dual Bud Mode (Split Earbud Playback)**:
@@ -204,14 +211,14 @@ MyPlayer_Windows/
   .\gradlew.bat :app:packageMsi
   ```
   The installer `.msi` will be output to:
-  `app\build\compose\binaries\main\msi\MyPlayer-7.4.0.msi`
+  `app\build\compose\binaries\main\msi\MyPlayer-7.5.0.msi`
 
 - **Build Windows Executable Installer**:
   ```bash
   .\gradlew.bat :app:packageExe
   ```
   The installer `.exe` will be output to:
-  `app\build\compose\binaries\main\exe\MyPlayer-7.4.0.exe`
+  `app\build\compose\binaries\main\exe\MyPlayer-7.5.0.exe`
 
 ---
 

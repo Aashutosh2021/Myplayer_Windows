@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.border
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,9 +27,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -181,6 +189,7 @@ fun FloatingNavBar(
 
         val uiSwitchInteraction = remember { MutableInteractionSource() }
         val isUiSwitchHovered by uiSwitchInteraction.collectIsHoveredAsState()
+        val isUiSwitchFocused by uiSwitchInteraction.collectIsFocusedAsState()
         val uiSwitchBg = when {
             isCrimson -> ThemeState.crimsonPalette.band4
             ThemeState.effectiveDarkMode -> Color(0xFF1F2532)
@@ -194,6 +203,19 @@ fun FloatingNavBar(
 
         val themeInteraction = remember { MutableInteractionSource() }
         val isThemeHovered by themeInteraction.collectIsHoveredAsState()
+        val isThemeFocused by themeInteraction.collectIsFocusedAsState()
+        val focusBorderColor = if (isCrimson) CrimsonRoyalBlue else MaterialTheme.colorScheme.primary
+        val toggleDayNightAction: () -> Unit = {
+            if (isCrimson) {
+                android.widget.Toast.makeText(
+                    android.content.Context.DEFAULT,
+                    "Crimson UI is Light Mode only — switch to Original UI above for Night Mode",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                ThemeState.toggle()
+            }
+        }
         val themeBaseBg = when {
             isCrimson -> ThemeState.crimsonPalette.cardSurface
             ThemeState.effectiveDarkMode -> Color(0xFF1F2532)
@@ -217,11 +239,28 @@ fun FloatingNavBar(
                     .then(if (isCrimson) Modifier.brutalistShadow(offsetX = 3.dp, offsetY = 3.dp) else Modifier)
                     .clip(themeBtnShape)
                     .background(if (isUiSwitchHovered) uiSwitchBg.copy(alpha = 0.85f) else uiSwitchBg)
-                    .then(if (isCrimson) Modifier.border(2.dp, CrimsonDayInk, themeBtnShape) else Modifier)
+                    .then(
+                        when {
+                            isUiSwitchFocused -> Modifier.border(2.dp, focusBorderColor, themeBtnShape)
+                            isCrimson -> Modifier.border(2.dp, CrimsonDayInk, themeBtnShape)
+                            else -> Modifier
+                        }
+                    )
                     .pointerHoverIcon(PointerIcon.Hand)
+                    .onKeyEvent {
+                        if (it.type == KeyEventType.KeyDown &&
+                            (it.key == Key.Enter || it.key == Key.NumPadEnter || it.key == Key.Spacebar)
+                        ) {
+                            ThemeState.toggleUiTheme()
+                            true
+                        } else {
+                            false
+                        }
+                    }
                     .clickable(
                         interactionSource = uiSwitchInteraction,
                         indication = null,
+                        role = Role.Button,
                         onClick = { ThemeState.toggleUiTheme() }
                     )
                     .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -249,22 +288,29 @@ fun FloatingNavBar(
                     .then(if (isCrimson) Modifier.brutalistShadow(offsetX = 3.dp, offsetY = 3.dp) else Modifier)
                     .clip(themeBtnShape)
                     .background(if (isThemeHovered) themeBaseBg.copy(alpha = 0.85f) else themeBaseBg)
-                    .then(if (isCrimson) Modifier.border(2.dp, CrimsonDayInk, themeBtnShape) else Modifier)
+                    .then(
+                        when {
+                            isThemeFocused -> Modifier.border(2.dp, focusBorderColor, themeBtnShape)
+                            isCrimson -> Modifier.border(2.dp, CrimsonDayInk, themeBtnShape)
+                            else -> Modifier
+                        }
+                    )
                     .pointerHoverIcon(PointerIcon.Hand)
+                    .onKeyEvent {
+                        if (it.type == KeyEventType.KeyDown &&
+                            (it.key == Key.Enter || it.key == Key.NumPadEnter || it.key == Key.Spacebar)
+                        ) {
+                            toggleDayNightAction()
+                            true
+                        } else {
+                            false
+                        }
+                    }
                     .clickable(
                         interactionSource = themeInteraction,
                         indication = null,
-                        onClick = {
-                            if (isCrimson) {
-                                android.widget.Toast.makeText(
-                                    android.content.Context.DEFAULT,
-                                    "Crimson UI is Light Mode only — switch to Original UI above for Night Mode",
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
-                            } else {
-                                ThemeState.toggle()
-                            }
-                        }
+                        role = Role.Button,
+                        onClick = toggleDayNightAction
                     )
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,

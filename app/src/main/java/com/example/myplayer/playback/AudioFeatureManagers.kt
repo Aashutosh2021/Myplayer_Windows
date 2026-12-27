@@ -116,6 +116,13 @@ class AudioFeatureManagers @Inject constructor(
 
         internal val sharedTelemetry = MutableStateFlow(AutoMixTelemetry())
 
+        internal fun shouldRunCrossfadeMonitor(
+            bitPerfectBlocked: Boolean,
+            crossfadeStoreEnabled: Boolean,
+            dspCrossfadeEnabled: Boolean,
+            activePlaylistMixItEnabled: Boolean
+        ): Boolean = !bitPerfectBlocked && (crossfadeStoreEnabled || dspCrossfadeEnabled || activePlaylistMixItEnabled)
+
         internal fun equalPowerGains(progress: Float): Pair<Float, Float> {
             val p = progress.coerceIn(0f, 1f)
             val theta = p * (PI / 2.0)
@@ -166,12 +173,12 @@ class AudioFeatureManagers @Inject constructor(
 
                 val audioFx = AppContainer.resolveDependency(AudioFxService::class.java) as? AudioFxService
                 val bitPerfectBlocked = DesktopAudioBackend.bitPerfectActive || audioFx?.bitPerfectBypass == true
-                val mixEnabled = !bitPerfectBlocked && (
-                    isEnabled() ||
-                        MyPlayerAudioFxDspBridge.crossfadeEnabled ||
-                        autoMixProEnabled ||
-                        activePlaylistMixItEnabled
-                    )
+                val mixEnabled = shouldRunCrossfadeMonitor(
+                    bitPerfectBlocked = bitPerfectBlocked,
+                    crossfadeStoreEnabled = isEnabled(),
+                    dspCrossfadeEnabled = MyPlayerAudioFxDspBridge.crossfadeEnabled,
+                    activePlaylistMixItEnabled = activePlaylistMixItEnabled
+                )
 
                 if (!mixEnabled) {
                     if (!isCrossfading && player.volume < 1f) player.volume = 1f

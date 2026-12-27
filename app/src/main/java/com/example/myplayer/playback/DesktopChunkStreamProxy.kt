@@ -47,8 +47,28 @@ object DesktopChunkStreamProxy {
     const val CHUNK_SIZE_BYTES = 160 * 1024L // 160 KB (~9 seconds at 128-140 kbps)
     private const val ROLLING_PREFETCH_CHUNKS = 2 // Prefetch next 2 chunks (total 3 chunks = ~27s rolling window)
     private const val MAX_CHUNK_RETRIES = 4
+    private const val MAX_FAILED_URLS = 256
+    private val YOUTUBE_VIDEO_ID_REGEX = Regex("^[a-zA-Z0-9_-]{11}$")
     private const val USER_AGENT =
         "com.google.android.youtube/19.09.37 (Linux; U; Android 14) gzip"
+
+    internal fun isYouTubeVideoId(id: String): Boolean = id.matches(YOUTUBE_VIDEO_ID_REGEX)
+
+    internal fun extractStreamSignature(url: String): String {
+        val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return "raw_${url.hashCode().toUInt().toString(16)}"
+        val host = uri.host?.lowercase().orEmpty()
+        val isYouTubeHost = host == "googlevideo.com" || host.endsWith(".googlevideo.com") ||
+            host == "youtube.com" || host.endsWith(".youtube.com")
+        if (isYouTubeHost) {
+            val params = parseQueryParams(uri.rawQuery.orEmpty())
+            val itag = params["itag"].orEmpty()
+            val clen = params["clen"].orEmpty()
+            if (itag.isNotBlank() && clen.isNotBlank()) return "itag=$itag&clen=$clen"
+            if (itag.isNotBlank()) return "itag=$itag"
+        }
+        val path = uri.rawPath.orEmpty()
+        return "hp_${(host + path).hashCode().toUInt().toString(16)}"
+    }
 
     fun resolveUserAgentForUrl(url: String): String {
         val uri = runCatching { java.net.URI(url) }.getOrNull()
@@ -87,11 +107,88 @@ object DesktopChunkStreamProxy {
 
     private val urlToSongKey = ConcurrentHashMap<String, String>()
     private val activeUpstreamUrls = ConcurrentHashMap<String, String>()
+    private val failedUpstreamUrls = ConcurrentHashMap<String, Long>()
+    private val streamSignatureCache = ConcurrentHashMap<String, String>()
+    private val recentStreamFailures = ConcurrentHashMap<String, Pair<Long, String>>()
     private val totalLengthCache = ConcurrentHashMap<String, Long>()
     private val contentTypeCache = ConcurrentHashMap<String, String>()
     private val inFlightChunks = ConcurrentHashMap<String, CompletableDeferred<ByteArray?>>()
     private val chunkWriteLock = Any()
     private val localFileRegistry = ConcurrentHashMap<String, File>()
+
+    internal fun markUpstreamUrlFailed(url: String) {
+        if (url.isBlank()) return
+        if (failedUpstreamUrls.size >= MAX_FAILED_URLS) {
+            val oldestKey = failedUpstreamUrls.entries.minByOrNull { it.value }?.key
+            if (oldestKey != null) failedUpstreamUrls.remove(oldestKey)
+        }
+        failedUpstreamUrls[url] = System.currentTimeMillis()
+    }
+
+    internal fun shouldUpdateActiveUpstreamUrl(songKey: String, incomingUrl: String): Boolean {
+        val currentActive = activeUpstreamUrls[songKey]
+        if (failedUpstreamUrls.containsKey(incomingUrl) &&
+            !currentActive.isNullOrBlank() &&
+            currentActive != incomingUrl &&
+            !failedUpstreamUrls.containsKey(currentActive)
+        ) {
+            return false
+        }
+        return true
+    }
+
+    internal fun resolveRenewalVideoId(
+        songKey: String,
+        currentUrl: String,
+        fallbackLookup: (String) -> String? = { key ->
+            com.example.myplayer.di.AppContainer.get(PlaybackSourceResolver::class.java)
+                ?.lookupMappedYouTubeId(key)
+        }
+    ): String? {
+        val cleanKey = sanitizeKey(songKey)
+        if (isYouTubeVideoId(cleanKey)) return cleanKey
+        val mappedFromUrl = urlToSongKey[currentUrl]?.let { sanitizeKey(it) }
+        if (mappedFromUrl != null && isYouTubeVideoId(mappedFromUrl)) return mappedFromUrl
+        val fromFallback = fallbackLookup(cleanKey)?.trim()
+        if (!fromFallback.isNullOrBlank() && isYouTubeVideoId(fromFallback)) return fromFallback
+        val fromQuery = extractVideoIdOrHash(currentUrl)
+        return fromQuery.takeIf { isYouTubeVideoId(it) }
+    }
+
+    fun extractProxySongKey(url: String?): String? {
+        if (url.isNullOrBlank()) return null
+        if (!url.startsWith("http://127.0.0.1:") && !url.startsWith("http://localhost:")) return null
+        val pathAndQuery = url.substringAfter("://").substringAfter("/", "")
+        if (!pathAndQuery.startsWith("stream")) return null
+        val query = pathAndQuery.substringAfter("?", "")
+        val id = parseQueryParams(query)["id"]?.takeIf { it.isNotBlank() } ?: return null
+        return sanitizeKey(id)
+    }
+
+    fun recordMidStreamFailure(songKey: String, reason: String) {
+        val cleanKey = sanitizeKey(songKey)
+        recentStreamFailures[cleanKey] = System.currentTimeMillis() to reason
+    }
+
+    fun consumeRecentStreamFailure(songKey: String, maxAgeMs: Long = 15_000L): String? {
+        val cleanKey = sanitizeKey(songKey)
+        val entry = recentStreamFailures.remove(cleanKey) ?: return null
+        return if ((System.currentTimeMillis() - entry.first) <= maxAgeMs) entry.second else null
+    }
+
+    internal fun clearTestStateForUnitTests() {
+        urlToSongKey.clear()
+        activeUpstreamUrls.clear()
+        failedUpstreamUrls.clear()
+        streamSignatureCache.clear()
+        recentStreamFailures.clear()
+        totalLengthCache.clear()
+        contentTypeCache.clear()
+    }
+
+    internal fun getMappedSongKeyForUrl(streamUrl: String): String? = urlToSongKey[streamUrl]
+
+    internal fun getActiveUpstreamUrl(songKey: String): String? = activeUpstreamUrls[sanitizeKey(songKey)]
 
     @Volatile
     private var serverSocket: ServerSocket? = null
@@ -127,8 +224,15 @@ object DesktopChunkStreamProxy {
     fun registerSongStream(songId: String, streamUrl: String) {
         val cleanKey = sanitizeKey(songId)
         if (cleanKey.isNotBlank() && streamUrl.startsWith("http")) {
-            urlToSongKey[streamUrl] = cleanKey
-            activeUpstreamUrls[cleanKey] = streamUrl
+            val existingKey = urlToSongKey[streamUrl]
+            val effectiveKey = if (existingKey != null && isYouTubeVideoId(existingKey) && !isYouTubeVideoId(cleanKey)) {
+                existingKey
+            } else {
+                cleanKey
+            }
+            urlToSongKey[streamUrl] = effectiveKey
+            activeUpstreamUrls[effectiveKey] = streamUrl
+            failedUpstreamUrls.remove(streamUrl)
         }
     }
 
@@ -214,12 +318,16 @@ object DesktopChunkStreamProxy {
             // Route 2: Online 9-Second Chunk Streaming (`/stream?id=...&url=...`)
             val upstreamUrl = params["url"] ?: return
             val songKey = sanitizeKey(params["id"] ?: extractVideoIdOrHash(upstreamUrl))
-            // Always refresh active upstream URL when a fresh stream URL arrives (prevents reusing expired YouTube URLs)
-            activeUpstreamUrls[songKey] = upstreamUrl
+            // Always refresh active upstream URL when a fresh stream URL arrives,
+            // but never let a failed/expired URL from a reconnect overwrite a renewed URL.
+            if (shouldUpdateActiveUpstreamUrl(songKey, upstreamUrl)) {
+                activeUpstreamUrls[songKey] = upstreamUrl
+            }
 
             // Ensure metadata (total size & content-type) is known by fetching chunk 0 if needed
             val songDir = File(cacheRootDir, songKey).apply { mkdirs() }
             loadCachedMeta(songKey, songDir)
+            ensureCacheMatchesSignature(songKey, songDir, activeUpstreamUrls[songKey] ?: upstreamUrl)
 
             if (getOrFetchChunk(songKey, activeUpstreamUrls[songKey] ?: upstreamUrl, songDir, 0L) == null && totalLengthCache[songKey] == null) {
                 writeErrorResponse(client.getOutputStream(), 502, "Bad Gateway")
@@ -277,6 +385,10 @@ object DesktopChunkStreamProxy {
 
             if (method == "HEAD") return
 
+            if (startOffset == 0L) {
+                recentStreamFailures.remove(songKey)
+            }
+
             // Stream 9-second chunks sequentially and trigger rolling prefetch for next chunks!
             var cursor = startOffset
             while (cursor <= endOffset) {
@@ -296,7 +408,13 @@ object DesktopChunkStreamProxy {
                 }
 
                 val chunkBytes = getOrFetchChunk(songKey, activeUpstreamUrls[songKey] ?: upstreamUrl, songDir, chunkIndex)
-                    ?: break
+                if (chunkBytes == null) {
+                    val knownTotal = totalLengthCache[songKey] ?: -1L
+                    if (knownTotal <= 0L || cursor < knownTotal) {
+                        recordMidStreamFailure(songKey, "Chunk $chunkIndex failed at byte $cursor")
+                    }
+                    break
+                }
                 if (chunkBytes.isEmpty() || chunkOffset >= chunkBytes.size) break
 
                 val maxToSend = (endOffset - cursor + 1).coerceAtMost((chunkBytes.size - chunkOffset).toLong()).toInt()
@@ -313,7 +431,7 @@ object DesktopChunkStreamProxy {
                 cursor += maxToSend
                 val updatedTotal = totalLengthCache[songKey] ?: -1L
                 if (updatedTotal > 0L && cursor >= updatedTotal) break
-                if (chunkBytes.size < CHUNK_SIZE_BYTES.toInt()) break
+                if (updatedTotal <= 0L && chunkBytes.size < CHUNK_SIZE_BYTES.toInt()) break
             }
         }
     }
@@ -475,8 +593,8 @@ object DesktopChunkStreamProxy {
                         }
                         if ((response.code == 403 || response.code == 410) && !renewedOnce) {
                             renewedOnce = true
-                            val videoId = songKey.takeIf { it.matches(Regex("^[a-zA-Z0-9_-]{11}$")) }
-                                ?: extractVideoIdOrHash(currentUrl).takeIf { it.matches(Regex("^[a-zA-Z0-9_-]{11}$")) }
+                            markUpstreamUrlFailed(currentUrl)
+                            val videoId = resolveRenewalVideoId(songKey, currentUrl)
                             val failedClient = runCatching {
                                 val rawQuery = java.net.URI(currentUrl).rawQuery.orEmpty()
                                 parseQueryParams(rawQuery)["c"]?.uppercase()?.takeIf { it.isNotBlank() }
@@ -493,10 +611,24 @@ object DesktopChunkStreamProxy {
                                     ?: resolver?.let { runCatching { it.resolveFreshStreamUrl(videoId) }.getOrNull() }
                             } else null
                             if (!freshUrl.isNullOrBlank()) {
+                                val oldSig = streamSignatureCache[songKey]
+                                val newSig = extractStreamSignature(freshUrl)
+                                if (chunkIndex > 0L && !oldSig.isNullOrBlank() && oldSig != newSig) {
+                                    Log.w(TAG, "Stream signature changed on renewal ($oldSig -> $newSig) for $songKey at chunk $chunkIndex; forcing recovery")
+                                    invalidateDiskCache(songKey, songDir, newSig)
+                                    activeUpstreamUrls[songKey] = freshUrl
+                                    urlToSongKey[freshUrl] = songKey
+                                    failedUpstreamUrls.remove(freshUrl)
+                                    recordMidStreamFailure(songKey, "Stream format changed on renewal")
+                                    result = null
+                                    return result
+                                }
                                 Log.i(TAG, "Renewed expired stream URL (HTTP ${response.code}, failedClient=$failedClient) for $songKey on chunk $chunkIndex")
                                 currentUrl = freshUrl
                                 activeUpstreamUrls[songKey] = freshUrl
                                 urlToSongKey[freshUrl] = songKey
+                                failedUpstreamUrls.remove(freshUrl)
+                                streamSignatureCache[songKey] = newSig
                                 customDelayMs = 0L
                             }
                             throw IOException("HTTP ${response.code} stream URL expired")
@@ -525,17 +657,26 @@ object DesktopChunkStreamProxy {
                             val parsedTotal = totalStr.toLongOrNull()
                             if (parsedTotal != null && parsedTotal > 0L) {
                                 totalLengthCache[songKey] = parsedTotal
+                                streamSignatureCache[songKey] = extractStreamSignature(currentUrl)
                                 saveCachedMeta(songKey, songDir)
                             }
                         } else if (chunkIndex == 0L && response.code == 200) {
                             val fullLen = response.body?.contentLength() ?: -1L
                             if (fullLen > 0L) {
                                 totalLengthCache[songKey] = fullLen
+                                streamSignatureCache[songKey] = extractStreamSignature(currentUrl)
                                 saveCachedMeta(songKey, songDir)
                             }
                         }
 
                         val bytes = response.body?.bytes() ?: throw IOException("Empty chunk body")
+                        val resolvedTotal = totalLengthCache[songKey] ?: knownTotal
+                        if (resolvedTotal > 0L && startByte < resolvedTotal) {
+                            val expectedLen = min(CHUNK_SIZE_BYTES, resolvedTotal - startByte).toInt()
+                            if (bytes.size < expectedLen) {
+                                throw IOException("Truncated chunk read: ${bytes.size}/$expectedLen")
+                            }
+                        }
                         if (bytes.isNotEmpty()) {
                             synchronized(chunkWriteLock) {
                                 val tmpFile = File(songDir, "chunk_${chunkIndex}_${System.nanoTime()}.tmp")
@@ -573,8 +714,32 @@ object DesktopChunkStreamProxy {
         }
     }
 
+    private fun ensureCacheMatchesSignature(songKey: String, songDir: File, upstreamUrl: String) {
+        val newSig = extractStreamSignature(upstreamUrl)
+        val cachedSig = streamSignatureCache[songKey]
+        if (!cachedSig.isNullOrBlank() && cachedSig != newSig) {
+            Log.i(TAG, "Invalidating stale chunk cache for $songKey ($cachedSig -> $newSig)")
+            invalidateDiskCache(songKey, songDir, newSig)
+        } else if (cachedSig.isNullOrBlank()) {
+            streamSignatureCache[songKey] = newSig
+        }
+    }
+
+    private fun invalidateDiskCache(songKey: String, songDir: File, newSignature: String) {
+        synchronized(chunkWriteLock) {
+            songDir.listFiles()?.forEach { file ->
+                if ((file.name.startsWith("chunk_") && file.name.endsWith(".bin")) || file.name == "meta.properties") {
+                    runCatching { file.delete() }
+                }
+            }
+        }
+        totalLengthCache.remove(songKey)
+        contentTypeCache.remove(songKey)
+        streamSignatureCache[songKey] = newSignature
+    }
+
     private fun loadCachedMeta(songKey: String, songDir: File) {
-        if (totalLengthCache.containsKey(songKey)) return
+        if (totalLengthCache.containsKey(songKey) && streamSignatureCache.containsKey(songKey)) return
         val metaFile = File(songDir, "meta.properties")
         if (!metaFile.exists()) return
         try {
@@ -586,6 +751,9 @@ object DesktopChunkStreamProxy {
             props.getProperty("contentType")?.takeIf { it.isNotBlank() }?.let {
                 contentTypeCache[songKey] = it
             }
+            props.getProperty("streamSig")?.takeIf { it.isNotBlank() }?.let {
+                streamSignatureCache[songKey] = it
+            }
         } catch (_: Exception) {}
     }
 
@@ -594,6 +762,7 @@ object DesktopChunkStreamProxy {
             val props = Properties()
             totalLengthCache[songKey]?.let { props.setProperty("totalLength", it.toString()) }
             contentTypeCache[songKey]?.let { props.setProperty("contentType", it) }
+            streamSignatureCache[songKey]?.let { props.setProperty("streamSig", it) }
             File(songDir, "meta.properties").outputStream().use { props.store(it, null) }
         } catch (_: Exception) {}
     }
@@ -636,6 +805,7 @@ object DesktopChunkStreamProxy {
         return raw.removePrefix("online://")
             .removePrefix("spotify:track:")
             .removePrefix("spotify:")
+            .removePrefix("yt_audio_")
             .replace(Regex("[^a-zA-Z0-9_-]"), "_")
             .take(48)
             .ifBlank { "default_track" }

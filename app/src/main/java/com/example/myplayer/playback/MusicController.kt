@@ -1003,6 +1003,8 @@ class MusicController @Inject constructor(
         if (uriStr != null && uriStr.startsWith("online://")) {
             return uriStr.removePrefix("online://")
         }
+        playbackSourceResolver.lookupMappedYouTubeId(mediaId)?.let { return it }
+        playbackSourceResolver.lookupMappedYouTubeId(queueItem?.id)?.let { return it }
         return queueItem?.id?.takeIf { it.matches(Regex("^[a-zA-Z0-9_-]{11}$")) }
     }
 
@@ -1098,7 +1100,7 @@ class MusicController @Inject constructor(
         val requests = songs.map { song ->
             val isLocal = isLocalFilePath(song.path)
             PlayRequest(
-                songId = song.id,
+                songId = song.videoId?.takeIf { it.isNotBlank() } ?: song.id,
                 title = song.title,
                 artist = song.artist,
                 playbackSource = if (isLocal) PlaybackSourceType.LOCAL else PlaybackSourceType.ONLINE,

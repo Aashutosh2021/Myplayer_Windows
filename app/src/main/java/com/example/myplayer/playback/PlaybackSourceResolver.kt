@@ -50,6 +50,20 @@ class PlaybackSourceResolver @Inject constructor(
     private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var activePrefetchJob: Job? = null
 
+    fun lookupMappedYouTubeId(rawId: String?): String? {
+        val clean = rawId
+            ?.removePrefix("online://")
+            ?.removePrefix("spotify:track:")
+            ?.removePrefix("spotify:")
+            ?.removePrefix("yt_audio_")
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: return null
+        if (clean.matches(Regex("^[a-zA-Z0-9_-]{11}$"))) return clean
+        val mapped = spotifyToYoutubeIdCache[clean] ?: prefs.getString(clean, null)
+        return mapped?.takeIf { it.matches(Regex("^[a-zA-Z0-9_-]{11}$")) }
+    }
+
     suspend fun resolve(
         request: PlayRequest,
         setCustomError: ((String) -> Unit)? = null

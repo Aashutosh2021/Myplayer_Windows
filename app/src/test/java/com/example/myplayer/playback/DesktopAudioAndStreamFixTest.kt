@@ -5,6 +5,8 @@ import com.example.myplayer.ui.myplayer.MyPlayerAudioFxDspBridge
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DesktopAudioAndStreamFixTest {
@@ -94,5 +96,111 @@ class DesktopAudioAndStreamFixTest {
     @Test
     fun audioFxBridge_crossfadeEnabledDefaultsToFalse() {
         assertFalse(MyPlayerAudioFxDspBridge.crossfadeEnabled)
+    }
+
+    @Test
+    fun registerSongStream_preservesYouTubeVideoIdOverSpotifyId() {
+        DesktopChunkStreamProxy.clearTestStateForUnitTests()
+        val url = "https://rr1---sn-a.googlevideo.com/videoplayback?itag=251&clen=4000000&c=VISIONOS"
+        DesktopChunkStreamProxy.registerSongStream("dQw4w9WgXcQ", url)
+        DesktopChunkStreamProxy.registerSongStream("spotify:3n3Ppam7vgaVa1iaRUc9Lp", url)
+        assertEquals("dQw4w9WgXcQ", DesktopChunkStreamProxy.getMappedSongKeyForUrl(url))
+        assertEquals(url, DesktopChunkStreamProxy.getActiveUpstreamUrl("dQw4w9WgXcQ"))
+    }
+
+    @Test
+    fun resolveRenewalVideoId_supportsYtIdPrefixedKeyAndFallbackLookup() {
+        DesktopChunkStreamProxy.clearTestStateForUnitTests()
+        val url = "https://rr1---sn-a.googlevideo.com/videoplayback?id=o-ABCDEFGH123456&itag=251"
+        assertEquals("dQw4w9WgXcQ", DesktopChunkStreamProxy.resolveRenewalVideoId("dQw4w9WgXcQ", url) { null })
+        assertEquals("dQw4w9WgXcQ", DesktopChunkStreamProxy.resolveRenewalVideoId("yt_audio_dQw4w9WgXcQ", url) { null })
+        assertEquals(
+            "dQw4w9WgXcQ",
+            DesktopChunkStreamProxy.resolveRenewalVideoId("3n3Ppam7vgaVa1iaRUc9Lp", url) { key ->
+                if (key == "3n3Ppam7vgaVa1iaRUc9Lp") "dQw4w9WgXcQ" else null
+            }
+        )
+    }
+
+    @Test
+    fun shouldUpdateActiveUpstreamUrl_blocksExpiredUrlFromOverwritingRenewedUrl() {
+        DesktopChunkStreamProxy.clearTestStateForUnitTests()
+        val expiredUrl = "https://rr1---sn-a.googlevideo.com/videoplayback?itag=251&sig=old"
+        val freshUrl = "https://rr2---sn-b.googlevideo.com/videoplayback?itag=251&sig=new"
+        DesktopChunkStreamProxy.registerSongStream("dQw4w9WgXcQ", expiredUrl)
+        DesktopChunkStreamProxy.markUpstreamUrlFailed(expiredUrl)
+        DesktopChunkStreamProxy.registerSongStream("dQw4w9WgXcQ", freshUrl)
+
+        assertFalse(DesktopChunkStreamProxy.shouldUpdateActiveUpstreamUrl("dQw4w9WgXcQ", expiredUrl))
+        assertTrue(DesktopChunkStreamProxy.shouldUpdateActiveUpstreamUrl("dQw4w9WgXcQ", freshUrl))
+    }
+
+    @Test
+    fun extractStreamSignature_distinguishesItagAndClen() {
+        val sig251 = DesktopChunkStreamProxy.extractStreamSignature(
+            "https://rr1---sn-a.googlevideo.com/videoplayback?itag=251&clen=4123456&c=VISIONOS"
+        )
+        val sig140 = DesktopChunkStreamProxy.extractStreamSignature(
+            "https://rr1---sn-a.googlevideo.com/videoplayback?itag=140&clen=3800000&c=IOS"
+        )
+        assertEquals("itag=251&clen=4123456", sig251)
+        assertEquals("itag=140&clen=3800000", sig140)
+        assertNotEquals(sig251, sig140)
+    }
+
+    @Test
+    fun midStreamFailure_consumesOnceAndExtractsProxyKey() {
+        DesktopChunkStreamProxy.clearTestStateForUnitTests()
+        val proxyUrl = "http://127.0.0.1:54321/stream?id=yt_audio_dQw4w9WgXcQ&url=https%3A%2F%2Fexample.com"
+        assertEquals("dQw4w9WgXcQ", DesktopChunkStreamProxy.extractProxySongKey(proxyUrl))
+        assertNull(DesktopChunkStreamProxy.extractProxySongKey("http://127.0.0.1:54321/local?id=local_123"))
+
+        DesktopChunkStreamProxy.recordMidStreamFailure("dQw4w9WgXcQ", "Chunk 4 failed")
+        assertEquals("Chunk 4 failed", DesktopChunkStreamProxy.consumeRecentStreamFailure("dQw4w9WgXcQ"))
+        assertNull(DesktopChunkStreamProxy.consumeRecentStreamFailure("dQw4w9WgXcQ"))
+    }
+
+    @Test
+    fun shouldRunCrossfadeMonitor_requiresCrossfadeOrMixItAndNotBitPerfect() {
+        assertFalse(
+            AudioFeatureManagers.shouldRunCrossfadeMonitor(
+                bitPerfectBlocked = false,
+                crossfadeStoreEnabled = false,
+                dspCrossfadeEnabled = false,
+                activePlaylistMixItEnabled = false
+            )
+        )
+        assertTrue(
+            AudioFeatureManagers.shouldRunCrossfadeMonitor(
+                bitPerfectBlocked = false,
+                crossfadeStoreEnabled = true,
+                dspCrossfadeEnabled = false,
+                activePlaylistMixItEnabled = false
+            )
+        )
+        assertTrue(
+            AudioFeatureManagers.shouldRunCrossfadeMonitor(
+                bitPerfectBlocked = false,
+                crossfadeStoreEnabled = false,
+                dspCrossfadeEnabled = true,
+                activePlaylistMixItEnabled = false
+            )
+        )
+        assertTrue(
+            AudioFeatureManagers.shouldRunCrossfadeMonitor(
+                bitPerfectBlocked = false,
+                crossfadeStoreEnabled = false,
+                dspCrossfadeEnabled = false,
+                activePlaylistMixItEnabled = true
+            )
+        )
+        assertFalse(
+            AudioFeatureManagers.shouldRunCrossfadeMonitor(
+                bitPerfectBlocked = true,
+                crossfadeStoreEnabled = true,
+                dspCrossfadeEnabled = true,
+                activePlaylistMixItEnabled = true
+            )
+        )
     }
 }

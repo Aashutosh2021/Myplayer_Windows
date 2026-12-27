@@ -60,6 +60,8 @@ object DesktopAudioBackend {
     @Volatile var isCurrentTrackOnline: Boolean = false
         private set
     @Volatile var pendingStartPositionMs: Long = 0L
+    @Volatile private var activeProxySongKey: String? = null
+    @Volatile private var lastObservedVlcPositionMs: Long = 0L
 
     fun setCurrentTrackIsOnline(online: Boolean) {
         isCurrentTrackOnline = online
@@ -311,8 +313,16 @@ object DesktopAudioBackend {
             override fun finished(mp: MediaPlayer?) {
                 if (mp !== mediaPlayer) return
                 isPaused = false
+                val failureReason = activeProxySongKey?.let {
+                    DesktopChunkStreamProxy.consumeRecentStreamFailure(it)
+                }
                 backendScope.launch {
-                    onCompletionCallback?.invoke()
+                    if (failureReason != null) {
+                        onErrorCallback?.invoke("Audio stream interrupted mid-track ($failureReason)")
+                    } else {
+                        lastObservedVlcPositionMs = 0L
+                        onCompletionCallback?.invoke()
+                    }
                 }
             }
 
@@ -722,6 +732,8 @@ object DesktopAudioBackend {
         pauseFadeJob?.cancel()
         isPaused = false
         currentPath = null
+        activeProxySongKey = null
+        lastObservedVlcPositionMs = 0L
         if (isVlcAvailable && mediaPlayer != null) {
             try {
                 mediaPlayer?.controls()?.stop()
@@ -901,6 +913,8 @@ object DesktopAudioBackend {
         DesktopMyPlayerDspPipeline.onTrackChange()
         activeMediaFrameCursor = (resolvedStartMs.coerceAtLeast(0L) * activeSampleRateHz.toDouble()) / 1000.0
         currentPath = cleanPath
+        activeProxySongKey = if (localFile != null) null else DesktopChunkStreamProxy.extractProxySongKey(cleanPath)
+        lastObservedVlcPositionMs = resolvedStartMs.coerceAtLeast(0L)
         isPaused = false
         if (isVlcAvailable && mediaPlayer != null) {
             try {
@@ -1118,6 +1132,8 @@ object DesktopAudioBackend {
         stopOutgoingDeckImmediate()
         isPaused = false
         currentPath = null
+        activeProxySongKey = null
+        lastObservedVlcPositionMs = 0L
         if (isVlcAvailable && mediaPlayer != null) {
             try {
                 mediaPlayer?.controls()?.stop()
@@ -1130,6 +1146,7 @@ object DesktopAudioBackend {
 
     fun seekTo(positionMs: Long) {
         val validPos = positionMs.coerceAtLeast(0L)
+        lastObservedVlcPositionMs = validPos
         activeMediaFrameCursor = (validPos * activeSampleRateHz.toDouble()) / 1000.0
         incomingCrossmixProcessor()?.onInputTimestamp(validPos * 1000L)
         if (isVlcAvailable && mediaPlayer != null) {
@@ -1185,7 +1202,14 @@ object DesktopAudioBackend {
         if (isVlcAvailable && mediaPlayer != null) {
             try {
                 val time = mediaPlayer?.status()?.time() ?: -1L
-                if (time >= 0L) return time
+                if (time > 0L) {
+                    lastObservedVlcPositionMs = time
+                    return time
+                }
+                if (time == 0L) return 0L
+                if (activeProxySongKey != null && lastObservedVlcPositionMs > 0L) {
+                    return lastObservedVlcPositionMs
+                }
             } catch (_: Exception) {}
         }
         return if (isSimulatedPlaying) {

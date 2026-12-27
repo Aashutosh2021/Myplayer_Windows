@@ -221,15 +221,10 @@ class PlaybackRouter @Inject constructor(
 
         val currentReq = requests[index]
         val rawUri = currentReq.localUri ?: currentReq.songId
-        val videoId = if (rawUri.startsWith("online://")) {
-            rawUri.removePrefix("online://")
-        } else if (currentReq.songId.startsWith("online://")) {
-            currentReq.songId.removePrefix("online://")
-        } else if (currentReq.songId.matches(Regex("^[a-zA-Z0-9_-]{11}\$"))) {
-            currentReq.songId
-        } else {
-            currentReq.metadata["videoId"]
-        } ?: return false
+        val videoId = sourceResolver.lookupMappedYouTubeId(rawUri)
+            ?: sourceResolver.lookupMappedYouTubeId(currentReq.songId)
+            ?: currentReq.metadata["videoId"]
+            ?: return false
 
         val freshUrl = sourceResolver.resolveFreshStreamUrl(videoId)
         if (freshUrl.isNullOrBlank()) return false

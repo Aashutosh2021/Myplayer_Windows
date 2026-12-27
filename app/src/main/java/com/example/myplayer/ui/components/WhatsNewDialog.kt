@@ -50,6 +50,16 @@ object WhatsNewRepository {
 
     fun getCurrentFeatures(): List<WhatsNewFeature> = listOf(
         WhatsNewFeature(
+            icon = Icons.Filled.QueueMusic,
+            title = "Full Spotify Playlist Import (>100 Tracks)",
+            description = "Removed the 100-track embed cap with paginated GraphQL/REST fetching (including public playlist URL imports without login), plus pagination for Liked Songs and User Playlists."
+        ),
+        WhatsNewFeature(
+            icon = Icons.Filled.PlayArrow,
+            title = "Fixed Queue & Playlist Mid-Song Pause/Skip",
+            description = "Stopped AutoMix from forcing transitions when Crossfade is Off, preserved YouTube IDs for mid-stream 403/410 renewal, guarded stale chunk caches, and recovered interrupted streams instead of skipping."
+        ),
+        WhatsNewFeature(
             icon = Icons.Filled.VolumeUp,
             title = "Bundled 64-Bit Audio Engine & Sound Recovery",
             description = "Ships with bundled 64-bit VLC audio runtime for clean PCs, forwards playback errors for auto-retry, removes fake 3:00 duration drift, and auto-reopens audio output lines on device switches."

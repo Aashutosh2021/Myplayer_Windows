@@ -145,7 +145,8 @@ internal fun BitChordCardHoverOverlay(
     )
     val platterBg by animateColorAsState(
         targetValue = when {
-            playHovered -> Color(0xFFFA233B)
+            playHovered && ThemeState.effectiveDarkMode -> Color.White
+            playHovered -> Color.Black
             ThemeState.effectiveDarkMode -> Color(0xCC282828)
             else -> Color(0xC2F6F6F6)
         },
@@ -173,7 +174,12 @@ internal fun BitChordCardHoverOverlay(
                 Icon(
                     imageVector = Icons.Filled.PlayArrow,
                     contentDescription = "Play",
-                    tint = if (playHovered || ThemeState.effectiveDarkMode) Color.White else Color(0xFF1F1F1F),
+                    tint = when {
+                        playHovered && ThemeState.effectiveDarkMode -> Color.Black
+                        playHovered -> Color.White
+                        ThemeState.effectiveDarkMode -> Color.White
+                        else -> Color(0xFF1F1F1F)
+                    },
                     modifier = Modifier.size(16.dp)
                 )
             }

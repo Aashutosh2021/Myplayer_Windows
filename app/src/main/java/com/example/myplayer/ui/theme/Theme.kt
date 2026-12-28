@@ -32,16 +32,16 @@ import kotlin.math.sin
  * - Liquid Glass: Optical Skiko glass over animated silk/prism backdrop
  */
 internal val MyPlayerNightColorScheme = darkColorScheme(
-    primary                 = BitChordKeyColorDark,      // #FA586A
-    onPrimary               = Color.White,
-    primaryContainer        = Color(0x33FA586A),
+    primary                 = BitChordKeyColorDark,      // #FFFFFF
+    onPrimary               = Color.Black,
+    primaryContainer        = Color(0x26FFFFFF),
     onPrimaryContainer      = Color.White,
     secondary               = Color.White.copy(alpha = 0.64f),
-    onSecondary             = Color.White,
+    onSecondary             = Color.Black,
     secondaryContainer      = Color(0xFF2C2C2E),
     onSecondaryContainer    = Color.White.copy(alpha = 0.92f),
-    tertiary                = Color(0xFFFA233B),
-    onTertiary              = Color.White,
+    tertiary                = Color(0xFFE5E5EA),
+    onTertiary              = Color.Black,
     background              = BitChordPageDark,          // #1F1F1F
     onBackground            = Color.White.copy(alpha = 0.92f),
     surface                 = Color(0xFF262628),
@@ -55,22 +55,22 @@ internal val MyPlayerNightColorScheme = darkColorScheme(
     surfaceContainerHighest = Color(0xFF3A3A3C),
     outline                 = Color.White.copy(alpha = 0.10f),
     outlineVariant          = Color.White.copy(alpha = 0.10f),
-    error                   = Color(0xFFFF453A),
-    onError                 = Color.White,
-    errorContainer          = Color(0xFF3A1A1C),
-    onErrorContainer        = Color(0xFFFFB4AB)
+    error                   = Color(0xFFE5E5EA),
+    onError                 = Color.Black,
+    errorContainer          = Color(0xFF2C2C2E),
+    onErrorContainer        = Color.White
 )
 
 private val MyPlayerDayColorScheme = lightColorScheme(
-    primary                 = BitChordKeyColorLight,     // #D60017
+    primary                 = BitChordKeyColorLight,     // #000000
     onPrimary               = Color.White,
-    primaryContainer        = Color(0x1FD60017),
+    primaryContainer        = Color(0x14000000),
     onPrimaryContainer      = BitChordKeyColorLight,
     secondary               = Color.Black.copy(alpha = 0.56f),
     onSecondary             = Color.White,
     secondaryContainer      = Color(0xFFF2F2F7),
     onSecondaryContainer    = Color.Black.copy(alpha = 0.88f),
-    tertiary                = BitChordKeyColorLight,
+    tertiary                = Color(0xFF1C1C1E),
     onTertiary              = Color.White,
     background              = BitChordPageLight,         // #FFFFFF
     onBackground            = Color.Black.copy(alpha = 0.88f),
@@ -85,10 +85,10 @@ private val MyPlayerDayColorScheme = lightColorScheme(
     surfaceContainerHighest = Color(0xFFE5E5EA),
     outline                 = Color.Black.copy(alpha = 0.10f),
     outlineVariant          = Color.Black.copy(alpha = 0.10f),
-    error                   = Color(0xFFFF3B30),
+    error                   = Color(0xFF1C1C1E),
     onError                 = Color.White,
-    errorContainer          = Color(0xFFFFDAD6),
-    onErrorContainer        = Color(0xFF93000A)
+    errorContainer          = Color(0xFFE5E5EA),
+    onErrorContainer        = Color.Black
 )
 
 // ── Crimson Neo-Brutalist UI — Strictly Light Mode Only ──

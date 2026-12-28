@@ -351,7 +351,7 @@ fun BitChordNowPlayingScreen(
                                     icon = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                                     label = if (isFavorite) "Liked" else "Like",
                                     active = isFavorite,
-                                    activeTint = Color(0xFFFA586A),
+                                    activeTint = Color.White,
                                     onClick = {
                                         showMoreMenu = false
                                         onToggleFavorite()
@@ -1497,7 +1497,7 @@ private fun BitChordQuickActionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     active: Boolean = false,
-    activeTint: Color = Color(0xFFFA586A),
+    activeTint: Color = Color.White,
     enabled: Boolean = true
 ) {
     val interaction = remember { MutableInteractionSource() }

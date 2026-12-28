@@ -397,7 +397,7 @@ fun PlaylistDetailScreen(
                         var glowColor by remember(firstSong?.thumbnailUrl) {
                             mutableStateOf(
                                 cachedBitChordArtworkColor(firstSong?.thumbnailUrl)?.accent
-                                    ?: Color(0xFFFA586A)
+                                    ?: if (isDarkHeader) Color(0xFF3A3A3C) else Color(0xFF8E8E93)
                             )
                         }
                         LaunchedEffect(firstSong?.thumbnailUrl) {

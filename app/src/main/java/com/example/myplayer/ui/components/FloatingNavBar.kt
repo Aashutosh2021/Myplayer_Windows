@@ -78,14 +78,14 @@ private val librarySidebarItems = listOf(
 )
 
 private val playlistBadgeColors = listOf(
-    Color(0xFFFA586A),
-    Color(0xFF0A84FF),
-    Color(0xFF32D74B),
-    Color(0xFFFF9F0A),
-    Color(0xFFBF5AF2),
-    Color(0xFF64D2FF),
-    Color(0xFFFF375F),
-    Color(0xFF30D158)
+    Color(0xFF3A3A3C),
+    Color(0xFF48484A),
+    Color(0xFF636366),
+    Color(0xFF2C2C2E),
+    Color(0xFF52525B),
+    Color(0xFF3F3F46),
+    Color(0xFF71717A),
+    Color(0xFF1C1C1E)
 )
 
 @Composable
@@ -194,7 +194,7 @@ private fun BitChordFloatingSidebar(
                 .padding(horizontal = 4.dp, vertical = 4.dp)
         ) {
             BitChordLogoMark(
-                width = 22.dp,
+                width = 28.dp,
                 color = keyColor
             )
             Text(

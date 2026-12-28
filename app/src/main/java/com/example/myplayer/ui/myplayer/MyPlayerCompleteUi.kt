@@ -9772,7 +9772,7 @@ fun MyPlayerMultiStyleNowPlayingScreen(
                                 MyPlayerCircleIconButton(
                                     icon = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                     onClick = onToggleFavorite,
-                                    tint = if (isFavorite) Color(0xFFFF3B30) else onBg
+                                    tint = onBg
                                 )
                                 MyPlayerCircleIconButton(
                                     icon = Icons.Default.Lyrics,
@@ -10148,7 +10148,7 @@ fun MyPlayerMultiStyleNowPlayingScreen(
                             MyPlayerPillControlButton(
                                 icon = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                 onClick = onToggleFavorite,
-                                tint = if (isFavorite) Color(0xFFFF3B30) else onBg
+                                tint = onBg
                             )
                         }
 
@@ -10347,7 +10347,7 @@ fun MyPlayerMultiStyleNowPlayingScreen(
                     MyPlayerPillControlButton(
                         icon = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                         onClick = onToggleFavorite,
-                        tint = if (isFavorite) Color(0xFFFF3B30) else onBg
+                        tint = onBg
                     )
                     MyPlayerPillControlButton(icon = Icons.Default.FastRewind, onClick = onPreviousClick)
                     MyPlayerPillControlButton(

@@ -302,8 +302,8 @@ val SoftGraySurface: Color get() = if (ThemeState.effectiveDarkMode) Color(0xFF1
 val PureBlack: Color       get() = if (ThemeState.effectiveDarkMode) Color(0xFFFFFFFF) else Color(0xFF000000)
 
 // ── BitChord-PC Normal UI Design Tokens (Apple Music-inspired frosted glass) ──
-val BitChordKeyColorDark   = Color(0xFFFA586A)
-val BitChordKeyColorLight  = Color(0xFFD60017)
+val BitChordKeyColorDark   = Color(0xFFFFFFFF)
+val BitChordKeyColorLight  = Color(0xFF000000)
 val BitChordGlassDark      = Color(0xCC262628)
 val BitChordGlassLight     = Color(0xB8F5F5F7)
 val BitChordPageDark       = Color(0xFF1F1F1F)
@@ -320,10 +320,10 @@ val BitChordQuaternaryDark = Color(0x1AFFFFFF)
 val BitChordQuaternaryLight = Color(0x1A000000)
 val BitChordQuinaryDark    = Color(0x0DFFFFFF)
 val BitChordQuinaryLight   = Color(0x0D000000)
-val BitChordKeyBgDark      = Color(0xFFFA233B)
-val BitChordKeyBgLight     = Color(0xFFD60017)
-val BitChordRedDark        = Color(0xFFFF453A)
-val BitChordRedLight       = Color(0xFFFF3B30)
+val BitChordKeyBgDark      = Color(0xFFFFFFFF)
+val BitChordKeyBgLight     = Color(0xFF000000)
+val BitChordRedDark        = Color(0xFFFFFFFF)
+val BitChordRedLight       = Color(0xFF1C1C1E)
 val BitChordMenuBgDark     = Color(0xCC28282C)
 val BitChordMenuBgLight    = Color(0xE6FFFFFF)
 val BitChordSegBgDark      = Color(0x3D767680)
@@ -579,14 +579,14 @@ val OnPrimary: Color
     get() = when {
         ThemeState.isCrimsonTheme -> contrastInkFor(CrimsonHeroRed)
         ThemeState.isLiquidGlassTheme -> Color.White
-        else -> Color.White
+        else -> if (ThemeState.isDarkMode) Color.Black else Color.White
     }
 
 val PrimaryContainer: Color
     get() = when {
         ThemeState.isCrimsonTheme -> Color(0xFFFCE2E0)
         ThemeState.isLiquidGlassTheme -> ThemeState.liquidGlassBackdrop.primaryAccent.copy(alpha = 0.28f)
-        else -> if (ThemeState.isDarkMode) Color(0xFF3A2428) else Color(0xFFFFE5E8)
+        else -> if (ThemeState.isDarkMode) Color(0x26FFFFFF) else Color(0x14000000)
     }
 
 val OnPrimaryContainer: Color
@@ -628,14 +628,14 @@ val Tertiary: Color
     get() = when {
         ThemeState.isCrimsonTheme -> CrimsonRoyalBlue
         ThemeState.isLiquidGlassTheme -> Color(0xFFA8F568)
-        else -> if (ThemeState.isDarkMode) Color(0xFFFA233B) else BitChordKeyColorLight
+        else -> if (ThemeState.isDarkMode) Color(0xFFE5E5EA) else Color(0xFF1C1C1E)
     }
 
 val OnTertiary: Color
     get() = when {
         ThemeState.isCrimsonTheme -> contrastInkFor(CrimsonRoyalBlue)
         ThemeState.isLiquidGlassTheme -> Color(0xFF0A140E)
-        else -> Color.White
+        else -> if (ThemeState.isDarkMode) Color.Black else Color.White
     }
 
 val TertiaryContainer: Color

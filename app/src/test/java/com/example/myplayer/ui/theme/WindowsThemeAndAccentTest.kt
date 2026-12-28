@@ -38,7 +38,7 @@ class WindowsThemeAndAccentTest {
         ThemeState.uiTheme = AppUiTheme.ORIGINAL
 
         assertEquals(
-            "Night primary must match BitChord dark key accent (#FA586A)",
+            "Night primary must be monochrome white (#FFFFFF)",
             BitChordKeyColorDark,
             MyPlayerNightColorScheme.primary
         )
@@ -48,16 +48,16 @@ class WindowsThemeAndAccentTest {
             MyPlayerNightColorScheme.background
         )
         assertTrue(
-            "Night onPrimary must be bright white for button/label readability on key color",
-            MyPlayerNightColorScheme.onPrimary.luminance() > 0.8f
+            "Night onPrimary must be dark black for button/label readability on white key color",
+            MyPlayerNightColorScheme.onPrimary.luminance() < 0.2f
         )
         assertTrue(
             "Night onBackground must be bright legible text on #1F1F1F",
             MyPlayerNightColorScheme.onBackground.luminance() > 0.7f
         )
         assertTrue(
-            "Night onError must be bright white",
-            MyPlayerNightColorScheme.onError.luminance() > 0.8f
+            "Night onError must be dark black on monochrome light error ink",
+            MyPlayerNightColorScheme.onError.luminance() < 0.2f
         )
     }
 

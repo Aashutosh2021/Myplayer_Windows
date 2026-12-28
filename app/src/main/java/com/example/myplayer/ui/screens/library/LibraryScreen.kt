@@ -1391,7 +1391,11 @@ private fun OpenTunePlaylistTile(
         label = "playlistTileHover"
     )
     val playCircleColor by animateColorAsState(
-        targetValue = if (isPlayHovered) Color(0xFFFA233B) else Color(0xB81C1C1E),
+        targetValue = when {
+            isPlayHovered && ThemeState.effectiveDarkMode -> Color.White
+            isPlayHovered -> Color.Black
+            else -> Color(0xB81C1C1E)
+        },
         animationSpec = tween(130),
         label = "playlistTilePlayColor"
     )
@@ -1447,7 +1451,7 @@ private fun OpenTunePlaylistTile(
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
                         contentDescription = "Play $title",
-                        tint = Color.White.copy(alpha = hoverOverlayAlpha),
+                        tint = (if (isPlayHovered && ThemeState.effectiveDarkMode) Color.Black else Color.White).copy(alpha = hoverOverlayAlpha),
                         modifier = Modifier.size(19.dp)
                     )
                 }

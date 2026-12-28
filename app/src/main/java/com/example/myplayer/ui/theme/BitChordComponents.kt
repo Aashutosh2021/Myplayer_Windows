@@ -14,6 +14,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -89,6 +90,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -101,6 +103,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.myplayer.R
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -182,26 +185,19 @@ private fun bcSegSel(dark: Boolean): Color =
 
 // ── 1. Logo Mark ──────────────────────────────────────────────────────────────
 
-/** Exact 3-wave BitChord-PC vector mark (`viewBox 730×484`). */
+/** Original MyPlayer logo mark (keeps signature app icon in BitChord sidebar). */
 @Composable
 fun BitChordLogoMark(
     modifier: Modifier = Modifier,
-    color: Color = Color.Unspecified,
-    width: Dp = 22.dp
+    @Suppress("UNUSED_PARAMETER") color: Color = Color.Unspecified,
+    width: Dp = 28.dp
 ) {
-    val resolvedColor = if (color != Color.Unspecified) color else bcPrimaryInk(ThemeState.effectiveDarkMode)
-    val height = width * (LOGO_MARK_VIEW_H / LOGO_MARK_VIEW_W)
-    val path = remember { parseSvgPath(LOGO_MARK_PATH) }
-
-    Canvas(modifier = modifier.size(width = width, height = height)) {
-        scale(
-            scaleX = size.width / LOGO_MARK_VIEW_W,
-            scaleY = size.height / LOGO_MARK_VIEW_H,
-            pivot = Offset.Zero
-        ) {
-            drawPath(path = path, color = resolvedColor)
-        }
-    }
+    Image(
+        painter = painterResource(R.drawable.app_icon_spark),
+        contentDescription = "MyPlayer Logo",
+        contentScale = ContentScale.Fit,
+        modifier = modifier.size(width)
+    )
 }
 
 // ── 2. Liquid Switch ──────────────────────────────────────────────────────────
@@ -1020,7 +1016,7 @@ fun BitChordLockupCard(
                 )
             }
 
-            // Bottom-left 30.dp frosted play platter turning #FA233B on hover
+            // Bottom-left 30.dp frosted play platter turning monochrome B&W on hover
             if (!isCircle) {
                 Box(
                     modifier = Modifier
@@ -1029,7 +1025,7 @@ fun BitChordLockupCard(
                         .size(30.dp)
                         .graphicsLayer { alpha = scrimAlpha }
                         .clip(CircleShape)
-                        .background(if (playHovered) BitChordKeyBgDark else Color(0x9E1E1E22))
+                        .background(if (playHovered) bcKeyBg(dark) else Color(0x9E1E1E22))
                         .border(0.5.dp, Color.White.copy(alpha = 0.24f), CircleShape)
                         .hoverable(playInteraction)
                         .pointerHoverIcon(PointerIcon.Hand)
@@ -1043,7 +1039,7 @@ fun BitChordLockupCard(
                     Icon(
                         imageVector = if (isActive && isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (isActive && isPlaying) "Pause $title" else "Play $title",
-                        tint = Color.White,
+                        tint = if (playHovered && dark) Color.Black else Color.White,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -1058,7 +1054,7 @@ fun BitChordLockupCard(
                         .size(28.dp)
                         .graphicsLayer { alpha = scrimAlpha }
                         .clip(CircleShape)
-                        .background(if (moreHovered) BitChordKeyBgDark else Color(0x9E1E1E22))
+                        .background(if (moreHovered) bcKeyBg(dark) else Color(0x9E1E1E22))
                         .border(0.5.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                         .hoverable(moreInteraction)
                         .pointerHoverIcon(PointerIcon.Hand)
@@ -1072,7 +1068,7 @@ fun BitChordLockupCard(
                     Icon(
                         imageVector = Icons.Rounded.MoreHoriz,
                         contentDescription = "More options",
-                        tint = Color.White,
+                        tint = if (moreHovered && dark) Color.Black else Color.White,
                         modifier = Modifier.size(16.dp)
                     )
                 }

@@ -487,7 +487,7 @@ fun TrendingScreen(
                         .size(if (isCrimsonExplore) 38.dp else 32.dp)
                         .clip(CircleShape)
                         .background(
-                            if (ThemeState.isDarkMode) Color(0xFF332024) else Color(0xFFFDE8E8)
+                            if (ThemeState.isDarkMode) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
                         )
                         .clickable { viewModel.refreshTrendingMusic() },
                     contentAlignment = Alignment.Center
@@ -495,7 +495,7 @@ fun TrendingScreen(
                     Icon(
                         imageVector = Icons.Filled.LocalFireDepartment,
                         contentDescription = "Refresh Explore & Hotlist",
-                        tint = if (ThemeState.effectiveDarkMode) Color(0xFFFA586A) else Color(0xFFD60017),
+                        tint = if (ThemeState.effectiveDarkMode) Color.White else Color.Black,
                         modifier = Modifier.size(if (isCrimsonExplore) 20.dp else 16.dp)
                     )
                 }
@@ -1199,7 +1199,8 @@ private fun OpenTuneBoardTrackCard(
     val playHovered by playInteraction.collectIsHoveredAsState()
     val playBg by animateColorAsState(
         targetValue = when {
-            playHovered -> Color(0xFFFA233B)
+            playHovered && ThemeState.effectiveDarkMode -> Color.White
+            playHovered -> Color.Black
             ThemeState.effectiveDarkMode -> Color(0xCC282828)
             else -> Color(0xC2F6F6F6)
         },
@@ -1256,7 +1257,12 @@ private fun OpenTuneBoardTrackCard(
                         Icon(
                             imageVector = Icons.Filled.PlayArrow,
                             contentDescription = "Play",
-                            tint = if (playHovered || ThemeState.effectiveDarkMode) Color.White else Color(0xFF1F1F1F),
+                            tint = when {
+                                playHovered && ThemeState.effectiveDarkMode -> Color.Black
+                                playHovered -> Color.White
+                                ThemeState.effectiveDarkMode -> Color.White
+                                else -> Color(0xFF1F1F1F)
+                            },
                             modifier = Modifier.size(16.dp)
                         )
                     }

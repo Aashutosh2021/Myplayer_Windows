@@ -733,7 +733,7 @@ private fun BitChordWindowControls(
             iconSize = 16.dp,
             normalIconColor = iconColor,
             hoverIconColor = Color.White,
-            hoverBackground = Color(0xFFFF453A),
+            hoverBackground = Color(0xFF3A3A3C),
             onClick = onClose
         )
     }

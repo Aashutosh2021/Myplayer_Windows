@@ -100,6 +100,21 @@ class InnertubeApi(
             }
             return VISITOR_DATA_FALLBACK_REGEX.find(raw)?.groupValues?.getOrNull(1)
         }
+
+        /**
+         * Detects YouTube dynamically range-compressed (DRC) audio renditions so clean
+         * non-DRC Opus/AAC streams are preferred whenever available (matches BitChord-PC).
+         */
+        internal fun isDrcFormat(
+            formatId: String?,
+            audioTrackId: String?,
+            isDrcFlag: Boolean
+        ): Boolean {
+            if (isDrcFlag) return true
+            if (formatId?.contains("drc", ignoreCase = true) == true) return true
+            if (audioTrackId?.contains("drc", ignoreCase = true) == true) return true
+            return false
+        }
     }
 
     fun extractYouTubeVideoId(input: String): String? = Companion.extractYouTubeVideoId(input)
@@ -880,16 +895,24 @@ class InnertubeApi(
                     val audioStreams = extractor.audioStreams
                     if (audioStreams.isEmpty()) return@runCatching null
 
+                    val nonDrcStreams = audioStreams.filterNot {
+                        isDrcFormat(
+                            formatId = it.getItag().toString(),
+                            audioTrackId = it.getAudioTrackId(),
+                            isDrcFlag = it.getAudioTrackName()?.contains("drc", ignoreCase = true) == true
+                        )
+                    }.ifEmpty { audioStreams }
+
                     // Prefer WebM/Opus streams because they have smaller container headers and start faster on 9s chunks
-                    val opusStreams = audioStreams.filter {
+                    val opusStreams = nonDrcStreams.filter {
                         it.getCodec()?.contains("opus", ignoreCase = true) == true ||
                             it.getFormat()?.name?.contains("WEB", ignoreCase = true) == true
-                    }.ifEmpty { audioStreams }
+                    }.ifEmpty { nonDrcStreams }
 
                     val optimalStream = when (targetQuality) {
                         com.example.myplayer.data.preferences.StreamQuality.LOW -> {
                             opusStreams.minByOrNull { it.getBitrate() }
-                                ?: audioStreams.minByOrNull { it.getBitrate() }
+                                ?: nonDrcStreams.minByOrNull { it.getBitrate() }
                         }
                         com.example.myplayer.data.preferences.StreamQuality.MEDIUM -> {
                             opusStreams.minByOrNull { kotlin.math.abs(it.getBitrate() - 70_000) }
@@ -898,7 +921,7 @@ class InnertubeApi(
                         }
                         com.example.myplayer.data.preferences.StreamQuality.HIGH -> {
                             opusStreams.maxByOrNull { it.getBitrate() }
-                                ?: audioStreams.maxByOrNull { it.getBitrate() }
+                                ?: nonDrcStreams.maxByOrNull { it.getBitrate() }
                         }
                     }
                     optimalStream?.getContent()?.takeIf { it.isNotBlank() }
@@ -1072,7 +1095,24 @@ class InnertubeApi(
                             return@use
                         }
                         val streamingData = rootJson.optJSONObject("streamingData") ?: return@use
-                        val audioCandidates = mutableListOf<Triple<String, Int, String>>() // url, bitrate, mimeType
+                        class AudioCandidate(
+                            val url: String,
+                            val bitrate: Int,
+                            val mimeType: String,
+                            val isDrc: Boolean
+                        )
+                        val audioCandidates = mutableListOf<AudioCandidate>()
+
+                        fun isCandidateDrc(fmt: JSONObject): Boolean = isDrcFormat(
+                            formatId = fmt.optString("itag", "").takeIf { it.isNotBlank() }
+                                ?: fmt.optString("format_id", "").takeIf { it.isNotBlank() },
+                            audioTrackId = fmt.optJSONObject("audioTrack")?.optString("id", "")
+                                ?.takeIf { it.isNotBlank() }
+                                ?: fmt.optString("audioTrackId", "").takeIf { it.isNotBlank() },
+                            isDrcFlag = fmt.optBoolean("isDrc", false) ||
+                                fmt.optBoolean("is_drc", false) ||
+                                fmt.optString("xtags", "").contains("drc=1", ignoreCase = true)
+                        )
 
                         fun collectFromArray(arr: JSONArray?) {
                             if (arr == null) return
@@ -1083,7 +1123,7 @@ class InnertubeApi(
                                 val mime = fmt.optString("mimeType", "")
                                 if (!mime.startsWith("audio/", ignoreCase = true)) continue
                                 val bitrate = fmt.optInt("averageBitrate", fmt.optInt("bitrate", 0))
-                                audioCandidates.add(Triple(directUrl, bitrate, mime))
+                                audioCandidates.add(AudioCandidate(directUrl, bitrate, mime, isCandidateDrc(fmt)))
                             }
                         }
 
@@ -1095,29 +1135,37 @@ class InnertubeApi(
                                     val fmt = muxed.optJSONObject(i) ?: continue
                                     val directUrl = fmt.optString("url", "")
                                     if (directUrl.isNotBlank()) {
-                                        audioCandidates.add(Triple(directUrl, fmt.optInt("bitrate", 0), fmt.optString("mimeType", "")))
+                                        audioCandidates.add(
+                                            AudioCandidate(
+                                                directUrl,
+                                                fmt.optInt("bitrate", 0),
+                                                fmt.optString("mimeType", ""),
+                                                isCandidateDrc(fmt)
+                                            )
+                                        )
                                     }
                                 }
                             }
                         }
 
                         if (audioCandidates.isNotEmpty()) {
-                            val preferred = audioCandidates.filter {
-                                it.third.contains("opus", ignoreCase = true) ||
-                                    it.third.contains("mp4a", ignoreCase = true)
-                            }.ifEmpty { audioCandidates }
+                            val nonDrc = audioCandidates.filterNot { it.isDrc }.ifEmpty { audioCandidates }
+                            val preferred = nonDrc.filter {
+                                it.mimeType.contains("opus", ignoreCase = true) ||
+                                    it.mimeType.contains("mp4a", ignoreCase = true)
+                            }.ifEmpty { nonDrc }
 
                             val chosen = when (targetQuality) {
                                 com.example.myplayer.data.preferences.StreamQuality.LOW ->
-                                    preferred.minByOrNull { it.second }
+                                    preferred.minByOrNull { it.bitrate }
                                 com.example.myplayer.data.preferences.StreamQuality.MEDIUM ->
-                                    preferred.minByOrNull { kotlin.math.abs(it.second - 96_000) }
+                                    preferred.minByOrNull { kotlin.math.abs(it.bitrate - 96_000) }
                                 com.example.myplayer.data.preferences.StreamQuality.HIGH ->
-                                    preferred.maxByOrNull { it.second }
+                                    preferred.maxByOrNull { it.bitrate }
                             } ?: preferred.first()
 
-                            Log.i(TAG, "Direct player fallback (${profile.label}) succeeded for $videoId (bitrate=${chosen.second})")
-                            return chosen.first
+                            Log.i(TAG, "Direct player fallback (${profile.label}) succeeded for $videoId (bitrate=${chosen.bitrate}, drc=${chosen.isDrc})")
+                            return chosen.url
                         }
                     }
                 } catch (e: Exception) {

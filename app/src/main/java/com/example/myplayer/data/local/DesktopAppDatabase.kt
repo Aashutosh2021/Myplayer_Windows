@@ -55,8 +55,10 @@ class DesktopAppDatabase : AppDatabase() {
     private fun initTables(conn: Connection) {
         conn.createStatement().use { stmt ->
             stmt.execute("PRAGMA journal_mode = WAL;")
-            stmt.execute("PRAGMA synchronous = FULL;")
-            stmt.execute("PRAGMA wal_autocheckpoint = 100;")
+            stmt.execute("PRAGMA synchronous = NORMAL;")
+            stmt.execute("PRAGMA wal_autocheckpoint = 1000;")
+            stmt.execute("PRAGMA temp_store = MEMORY;")
+            stmt.execute("PRAGMA cache_size = -16000;")
             stmt.execute("PRAGMA busy_timeout = 5000;")
             stmt.execute("""
                 CREATE TABLE IF NOT EXISTS songs (

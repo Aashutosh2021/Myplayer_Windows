@@ -3,12 +3,17 @@ package com.example.myplayer.ui.screens.trending
 import kotlin.math.abs
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,9 +21,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -34,6 +41,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.GraphicEq
@@ -57,6 +65,7 @@ import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -89,6 +98,7 @@ import com.example.myplayer.data.recommendation.model.RecommendationSong
 import com.example.myplayer.ui.common.AlbumArtImage
 import com.example.myplayer.ui.screens.home.HomeViewModel
 import com.example.myplayer.ui.screens.home.TasteOnboardingDialog
+import com.example.myplayer.ui.theme.CrimsonDayInk
 import com.example.myplayer.ui.theme.NeonLimePrimary
 import com.example.myplayer.ui.theme.ThemeState
 import com.example.myplayer.ui.theme.bouncyPopClick
@@ -380,39 +390,59 @@ fun TrendingScreen(
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
     ) {
-        // ── Top Header (OpenTune Explore + MyPlayer Hotlist) ────────────────
+        // ── Top Header (BitChord "New" in Original UI / OpenTune Explore in Crimson UI) ──
+        val isCrimsonExplore = ThemeState.isCrimsonTheme
+        val exploreGutter = if (isCrimsonExplore) 20.dp else 28.dp
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(
+                    start = exploreGutter,
+                    end = exploreGutter,
+                    top = if (isCrimsonExplore) 12.dp else 28.dp,
+                    bottom = if (isCrimsonExplore) 12.dp else 10.dp
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.inside_logo),
-                    contentDescription = null,
-                    modifier = Modifier.size(38.dp)
-                )
-                Column {
-                    Text(
-                        text = "DISCOVER • HOTLIST",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        ),
-                        color = MaterialTheme.colorScheme.secondary,
-                        fontSize = 10.sp
+            if (isCrimsonExplore) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.inside_logo),
+                        contentDescription = null,
+                        modifier = Modifier.size(38.dp)
                     )
-                    Text(
-                        text = "Explore",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Column {
+                        Text(
+                            text = "DISCOVER • HOTLIST",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp
+                            ),
+                            color = MaterialTheme.colorScheme.secondary,
+                            fontSize = 10.sp
+                        )
+                        Text(
+                            text = "Explore",
+                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
+            } else {
+                Text(
+                    text = "New",
+                    style = MaterialTheme.typography.displaySmall.copy(
+                        fontSize = 34.sp,
+                        lineHeight = 40.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.5).sp
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
 
             Row(
@@ -420,26 +450,33 @@ fun TrendingScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Surface(
-                    shape = themeShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = themeShape(1000.dp),
+                    color = if (isCrimsonExplore) MaterialTheme.colorScheme.surfaceContainerHigh
+                        else if (ThemeState.effectiveDarkMode) Color.White.copy(alpha = 0.06f)
+                        else Color.Black.copy(alpha = 0.045f),
+                    border = BorderStroke(
+                        if (isCrimsonExplore) 2.dp else 0.5.dp,
+                        if (isCrimsonExplore) CrimsonDayInk
+                        else if (ThemeState.effectiveDarkMode) Color.White.copy(alpha = 0.14f)
+                        else Color.Black.copy(alpha = 0.10f)
+                    ),
                     modifier = Modifier.clickable { viewModel.openTasteSelector() }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.AutoAwesome,
                             contentDescription = "Change Taste",
-                            tint = NeonLimePrimary,
-                            modifier = Modifier.size(15.dp)
+                            tint = if (isCrimsonExplore) NeonLimePrimary else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = "Change Taste",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -447,17 +484,19 @@ fun TrendingScreen(
 
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(if (isCrimsonExplore) 38.dp else 32.dp)
                         .clip(CircleShape)
-                        .background(if (ThemeState.isDarkMode) Color(0xFF332024) else Color(0xFFFDE8E8))
+                        .background(
+                            if (ThemeState.isDarkMode) Color(0xFF332024) else Color(0xFFFDE8E8)
+                        )
                         .clickable { viewModel.refreshTrendingMusic() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Filled.LocalFireDepartment,
                         contentDescription = "Refresh Explore & Hotlist",
-                        tint = Color(0xFFE53935),
-                        modifier = Modifier.size(20.dp)
+                        tint = if (ThemeState.effectiveDarkMode) Color(0xFFFA586A) else Color(0xFFD60017),
+                        modifier = Modifier.size(if (isCrimsonExplore) 20.dp else 16.dp)
                     )
                 }
             }
@@ -465,35 +504,53 @@ fun TrendingScreen(
 
         // ── Filter Pills Row (For you | Moods | Genres | New releases | Charts | Hotlist Charts) ──
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = if (isCrimsonExplore) 16.dp else 28.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(filterTabs) { tab ->
                 val isSelected = selectedFilter == tab && selectedArtistFilter == null
                 val bg by animateColorAsState(
-                    if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    if (isCrimsonExplore) {
+                        if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHigh
+                    } else {
+                        if (isSelected) MaterialTheme.colorScheme.primary
+                        else if (ThemeState.effectiveDarkMode) Color.White.copy(alpha = 0.05f)
+                        else Color.Black.copy(alpha = 0.04f)
+                    },
                     label = "exploreFilterBg_$tab"
                 )
                 val fg by animateColorAsState(
-                    if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
+                    if (isCrimsonExplore) {
+                        if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
+                    } else {
+                        if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     label = "exploreFilterFg_$tab"
                 )
                 Box(
                     modifier = Modifier
-                        .height(36.dp)
-                        .clip(themeShape(18.dp))
+                        .height(if (isCrimsonExplore) 36.dp else 32.dp)
+                        .clip(themeShape(1000.dp))
                         .background(bg)
+                        .then(
+                            if (!isCrimsonExplore && !isSelected) Modifier.border(
+                                0.5.dp,
+                                if (ThemeState.effectiveDarkMode) Color.White.copy(alpha = 0.14f)
+                                else Color.Black.copy(alpha = 0.10f),
+                                RoundedCornerShape(1000.dp)
+                            ) else Modifier
+                        )
                         .clickable {
                             selectedArtistFilter = null
                             selectedFilter = tab
                         }
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = if (isCrimsonExplore) 16.dp else 14.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = tab,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = if (isCrimsonExplore) 14.sp else 12.5.sp),
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         color = fg
                     )
                 }
@@ -522,7 +579,7 @@ fun TrendingScreen(
                 } else {
                     val firstTrack = recommendations.firstOrNull()
                     LazyColumn(
-                        contentPadding = PaddingValues(bottom = bottomPadding + 24.dp, top = 4.dp),
+                        contentPadding = PaddingValues(bottom = bottomPadding + 96.dp, top = 4.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         item {
@@ -535,9 +592,16 @@ fun TrendingScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(92.dp)
-                                        .shadow(8.dp, RoundedCornerShape(20.dp), spotColor = Color(0x22000000))
-                                        .clip(themeShape(20.dp))
-                                        .background(Color(0xFF262C38)),
+                                        .clip(themeShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                        .border(
+                                            BorderStroke(
+                                                0.5.dp,
+                                                if (ThemeState.effectiveDarkMode) Color.White.copy(alpha = 0.16f)
+                                                else Color.Black.copy(alpha = 0.08f)
+                                            ),
+                                            themeShape(10.dp)
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     AlbumArtImage(
@@ -545,7 +609,7 @@ fun TrendingScreen(
                                         title = firstTrack?.title ?: "Trending",
                                         artist = firstTrack?.artist ?: "Hotlist",
                                         size = 92.dp,
-                                        shape = themeShape(20.dp),
+                                        shape = themeShape(10.dp),
                                         iconSize = 36.dp
                                     )
                                 }
@@ -625,49 +689,102 @@ fun TrendingScreen(
                             items = recommendations,
                             key = { index, song -> "${song.videoId}_$index" }
                         ) { index, song ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .slidePopIn(index + 1)
-                                    .bouncyPopClick {
-                                        viewModel.playRecommendedSongs(recommendations, index)
-                                        onNavigateToNowPlaying()
-                                    }
-                                    .padding(horizontal = 24.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "%02d".format(index + 1),
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp
-                                    ),
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.width(30.dp)
-                                )
-                                AlbumArtImage(
-                                    uri = song.thumbnailUrl,
-                                    title = song.title,
-                                    artist = song.artist,
-                                    size = 46.dp,
-                                    shape = themeShape(10.dp)
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = song.title,
-                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                            val rowInteraction = remember(song.videoId) { MutableInteractionSource() }
+                            val rowHovered by rowInteraction.collectIsHoveredAsState()
+                            val isDarkRow = ThemeState.effectiveDarkMode
+                            val rowArtSize = if (isCrimsonExplore) 46.dp else 40.dp
+                            val rowArtRadius = if (isCrimsonExplore) 7.dp else 5.dp
+                            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = if (isCrimsonExplore) 0.dp else 20.dp)) {
+                                if (index > 0 && !isCrimsonExplore) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 8.dp),
+                                        thickness = 0.5.dp,
+                                        color = if (rowHovered) Color.Transparent else {
+                                            if (isDarkRow) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.15f)
+                                        }
                                     )
-                                    Spacer(Modifier.height(2.dp))
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = if (isCrimsonExplore) 66.dp else 54.dp)
+                                        .slidePopIn(index + 1)
+                                        .clip(RoundedCornerShape(if (isCrimsonExplore) 0.dp else 6.dp))
+                                        .background(
+                                            if (!isCrimsonExplore && rowHovered) {
+                                                if (isDarkRow) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.06f)
+                                            } else Color.Transparent
+                                        )
+                                        .hoverable(rowInteraction)
+                                        .bouncyPopClick {
+                                            viewModel.playRecommendedSongs(recommendations, index)
+                                            onNavigateToNowPlaying()
+                                        }
+                                        .padding(horizontal = if (isCrimsonExplore) 24.dp else 8.dp, vertical = if (isCrimsonExplore) 10.dp else 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Text(
-                                        text = "${song.artist} • ${formatDuration(song.durationMs)}",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        text = "%02d".format(index + 1),
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = if (isCrimsonExplore) 15.sp else 13.sp
+                                        ),
                                         color = MaterialTheme.colorScheme.secondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        modifier = Modifier.width(30.dp)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(rowArtSize)
+                                            .clip(themeShape(rowArtRadius))
+                                            .border(
+                                                0.5.dp,
+                                                if (isDarkRow) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.10f),
+                                                themeShape(rowArtRadius)
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        AlbumArtImage(
+                                            uri = song.thumbnailUrl,
+                                            title = song.title,
+                                            artist = song.artist,
+                                            size = rowArtSize,
+                                            shape = themeShape(rowArtRadius)
+                                        )
+                                        if (!isCrimsonExplore && rowHovered) {
+                                            Box(
+                                                modifier = Modifier.fillMaxSize().background(Color(0x66000000)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.Filled.PlayArrow, contentDescription = "Play", tint = Color.White, modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = song.title,
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight = if (isCrimsonExplore) FontWeight.Bold else FontWeight.Normal,
+                                                fontSize = if (isCrimsonExplore) 15.sp else 13.sp
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(Modifier.height(1.dp))
+                                        Text(
+                                            text = song.artist,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        text = formatDuration(song.durationMs),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(start = 8.dp)
                                     )
                                 }
                             }
@@ -681,13 +798,13 @@ fun TrendingScreen(
                 LazyVerticalStaggeredGrid(
                     columns = StaggeredGridCells.Adaptive(180.dp),
                     contentPadding = PaddingValues(
-                        start = 14.dp,
-                        end = 14.dp,
-                        top = 6.dp,
-                        bottom = bottomPadding + 28.dp
+                        start = if (isCrimsonExplore) 14.dp else 28.dp,
+                        end = if (isCrimsonExplore) 14.dp else 28.dp,
+                        top = 10.dp,
+                        bottom = bottomPadding + 96.dp
                     ),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalItemSpacing = 10.dp,
+                    horizontalArrangement = Arrangement.spacedBy(if (isCrimsonExplore) 10.dp else 16.dp),
+                    verticalItemSpacing = if (isCrimsonExplore) 10.dp else 16.dp,
                     modifier = Modifier.fillMaxSize()
                 ) {
                     // 1. Quick Feature Hub Cards (Recognize | Together | DualBud)
@@ -841,10 +958,16 @@ private fun ExploreFeatureActionCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val isDark = ThemeState.effectiveDarkMode
     Surface(
-        shape = themeShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        shape = themeShape(12.dp),
+        color = if (ThemeState.isCrimsonTheme) MaterialTheme.colorScheme.surfaceContainer
+            else if (isDark) Color.White.copy(alpha = 0.05f)
+            else Color.Black.copy(alpha = 0.035f),
+        border = BorderStroke(
+            0.5.dp,
+            if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
+        ),
         modifier = modifier.bouncyPopClick(onClick = onClick)
     ) {
         Row(
@@ -941,19 +1064,49 @@ private fun OpenTuneMoodTile(
         }
     }
 
+    val isCrimsonTile = ThemeState.isCrimsonTheme
+    val isDarkTile = ThemeState.effectiveDarkMode
+    val tileShape = themeShape(10.dp)
+    val tileInteraction = remember(title) { MutableInteractionSource() }
+    val tileHovered by tileInteraction.collectIsHoveredAsState()
+    val tileScale by animateFloatAsState(
+        targetValue = if (!isCrimsonTile && tileHovered) 1.015f else 1f,
+        animationSpec = tween(180),
+        label = "moodTileScale_$title"
+    )
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(height)
-            .clip(themeShape(22.dp))
-            .background(Brush.linearGradient(listOf(moodColor, moodAccent)))
+            .graphicsLayer {
+                scaleX = tileScale
+                scaleY = tileScale
+            }
+            .clip(tileShape)
+            .background(
+                if (isCrimsonTile) Brush.linearGradient(listOf(moodColor, moodAccent))
+                else Brush.linearGradient(
+                    if (isDarkTile) listOf(Color(0xFF28282A), Color(0xFF202022))
+                    else listOf(Color(0xFF2E2E32), Color(0xFF1F1F22))
+                )
+            )
+            .border(
+                BorderStroke(
+                    if (isCrimsonTile) 2.dp else 0.5.dp,
+                    if (isCrimsonTile) CrimsonDayInk
+                    else if (isDarkTile) Color.White.copy(alpha = 0.16f)
+                    else Color.Black.copy(alpha = 0.10f)
+                ),
+                tileShape
+            )
+            .hoverable(tileInteraction)
             .bouncyPopClick(onClick = onClick)
     ) {
         // Thematic decorative icon watermark visible while loading or when offline
         Icon(
             imageVector = moodGenreFallbackIcon(title),
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.18f),
+            tint = if (isCrimsonTile) Color.White.copy(alpha = 0.18f) else moodColor.copy(alpha = 0.34f),
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(14.dp)
@@ -978,23 +1131,44 @@ private fun OpenTuneMoodTile(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(
-                            moodColor.copy(alpha = 0.08f),
-                            moodColor.copy(alpha = 0.58f),
-                            moodColor.copy(alpha = 0.95f)
-                        )
+                        if (isCrimsonTile) {
+                            listOf(
+                                moodColor.copy(alpha = 0.08f),
+                                moodColor.copy(alpha = 0.58f),
+                                moodColor.copy(alpha = 0.95f)
+                            )
+                        } else {
+                            listOf(
+                                moodColor.copy(alpha = 0.16f),
+                                Color.Black.copy(alpha = 0.42f),
+                                Color.Black.copy(alpha = 0.78f)
+                            )
+                        }
                     )
                 )
         )
+        // BitChord CategoryTiles solid 10dp left accent stripe
+        if (!isCrimsonTile) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .width(10.dp)
+                    .background(moodColor)
+            )
+        }
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(14.dp)
+                .padding(start = if (isCrimsonTile) 14.dp else 20.dp, end = 14.dp, top = 14.dp, bottom = 14.dp)
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 19.sp,
+                    letterSpacing = (-0.3).sp
+                ),
+                fontWeight = FontWeight.Bold,
                 color = Color.White,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -1002,7 +1176,7 @@ private fun OpenTuneMoodTile(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.85f),
+                color = Color.White.copy(alpha = 0.80f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1018,26 +1192,76 @@ private fun OpenTuneBoardTrackCard(
     aspectRatio: Float,
     onClick: () -> Unit
 ) {
+    val isCrimsonCard = ThemeState.isCrimsonTheme
+    val cardInteraction = remember(song.videoId) { MutableInteractionSource() }
+    val cardHovered by cardInteraction.collectIsHoveredAsState()
+    val playInteraction = remember(song.videoId) { MutableInteractionSource() }
+    val playHovered by playInteraction.collectIsHoveredAsState()
+    val playBg by animateColorAsState(
+        targetValue = when {
+            playHovered -> Color(0xFFFA233B)
+            ThemeState.effectiveDarkMode -> Color(0xCC282828)
+            else -> Color(0xC2F6F6F6)
+        },
+        animationSpec = tween(100),
+        label = "boardPlayBg"
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .hoverable(cardInteraction)
             .bouncyPopClick(onClick = onClick)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(aspectRatio)
-                .clip(themeShape(22.dp))
+                .clip(themeShape(10.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(
+                    BorderStroke(
+                        0.5.dp,
+                        if (ThemeState.effectiveDarkMode) Color.White.copy(alpha = 0.22f)
+                        else Color.Black.copy(alpha = 0.10f)
+                    ),
+                    themeShape(10.dp)
+                )
         ) {
             AlbumArtImage(
                 uri = song.thumbnailUrl,
                 title = song.title,
                 artist = song.artist,
                 size = 180.dp,
-                shape = themeShape(22.dp),
+                shape = themeShape(10.dp),
                 modifier = Modifier.fillMaxSize()
             )
+            if (!isCrimsonCard && (cardHovered || playHovered)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0x4D333333))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(10.dp)
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(playBg)
+                            .border(0.5.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                            .hoverable(playInteraction)
+                            .clickable(onClick = onClick),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = "Play",
+                            tint = if (playHovered || ThemeState.effectiveDarkMode) Color.White else Color(0xFF1F1F1F),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
             Text(
                 text = badge,
                 style = MaterialTheme.typography.labelSmall,
@@ -1053,8 +1277,8 @@ private fun OpenTuneBoardTrackCard(
         }
         Text(
             text = song.title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, lineHeight = 16.sp),
+            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -1062,7 +1286,7 @@ private fun OpenTuneBoardTrackCard(
         )
         Text(
             text = song.artist,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

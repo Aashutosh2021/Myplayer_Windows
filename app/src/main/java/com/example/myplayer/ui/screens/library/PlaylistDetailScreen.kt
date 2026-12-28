@@ -1,15 +1,21 @@
 package com.example.myplayer.ui.screens.library
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -21,8 +27,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -180,38 +189,103 @@ fun PlaylistDetailScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
+        val isCrimsonScreen = ThemeState.isCrimsonTheme
+        val isDarkScreen = ThemeState.effectiveDarkMode
         // Top Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .padding(
+                    start = 24.dp,
+                    end = 24.dp,
+                    top = if (isCrimsonScreen) 20.dp else 28.dp,
+                    bottom = if (isCrimsonScreen) 20.dp else 10.dp
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ClayIconButton(onClick = onBack, size = 48.dp) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = MaterialTheme.colorScheme.onSurface)
+            if (isCrimsonScreen) {
+                ClayIconButton(onClick = onBack, size = 48.dp) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = MaterialTheme.colorScheme.onSurface)
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(if (isDarkScreen) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
+                        .border(
+                            0.75.dp,
+                            if (isDarkScreen) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f),
+                            CircleShape
+                        )
+                        .pointerHoverIcon(PointerIcon.Hand)
+                        .clickable(onClick = onBack),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
+                }
             }
 
             Spacer(Modifier.width(16.dp))
 
             Text(
-                playlist?.name ?: "Playlist",
+                if (isCrimsonScreen || localSongs.isEmpty()) (playlist?.name ?: "Playlist") else "",
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
 
-            ClayIconButton(
-                onClick = {
-                    renameInput = playlist?.name ?: ""
-                    showRenameDialog = true
-                },
-                size = 48.dp
-            ) {
-                Icon(Icons.Filled.Edit, "Rename Playlist", tint = MaterialTheme.colorScheme.onSurface)
-            }
+            if (isCrimsonScreen) {
+                ClayIconButton(
+                    onClick = {
+                        renameInput = playlist?.name ?: ""
+                        showRenameDialog = true
+                    },
+                    size = 48.dp
+                ) {
+                    Icon(Icons.Filled.Edit, "Rename Playlist", tint = MaterialTheme.colorScheme.onSurface)
+                }
 
-            ClayIconButton(onClick = { showAddSheet = true }, size = 48.dp) {
-                Icon(Icons.Filled.Add, "Add Songs", tint = ClayPrimary)
+                ClayIconButton(onClick = { showAddSheet = true }, size = 48.dp) {
+                    Icon(Icons.Filled.Add, "Add Songs", tint = ClayPrimary)
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(if (isDarkScreen) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
+                        .border(
+                            0.75.dp,
+                            if (isDarkScreen) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f),
+                            CircleShape
+                        )
+                        .pointerHoverIcon(PointerIcon.Hand)
+                        .clickable {
+                            renameInput = playlist?.name ?: ""
+                            showRenameDialog = true
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Edit, "Rename Playlist", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(17.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(if (isDarkScreen) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
+                        .border(
+                            0.75.dp,
+                            if (isDarkScreen) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f),
+                            CircleShape
+                        )
+                        .pointerHoverIcon(PointerIcon.Hand)
+                        .clickable { showAddSheet = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Add, "Add Songs", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+                }
             }
         }
 
@@ -302,261 +376,533 @@ fun PlaylistDetailScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(
+                    start = if (ThemeState.isCrimsonTheme) 24.dp else 28.dp,
+                    end = if (ThemeState.isCrimsonTheme) 24.dp else 28.dp,
+                    top = 8.dp,
+                    bottom = 24.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(if (ThemeState.isCrimsonTheme) 12.dp else 0.dp)
             ) {
-                // ── Stitch Screen 6 Album / Playlist Header ──────────────────────────
+                // ── BitChord DetailHeader (Original) / Stitch Header (Crimson) ───────
                 item {
                     val firstSong = localSongs.firstOrNull()
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val isCrimsonHeader = ThemeState.isCrimsonTheme
-                        val coverShape = themeShape(20.dp)
-                        Box(
-                            modifier = Modifier
-                                .size(88.dp)
-                                .then(
-                                    if (isCrimsonHeader) {
-                                        Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp, enabled = true)
-                                    } else {
-                                        Modifier.shadow(8.dp, coverShape, spotColor = Color(0x22000000))
-                                    }
-                                )
-                                .clip(coverShape)
-                                .background(Color(0xFF262C38))
-                                .then(if (isCrimsonHeader) Modifier.border(BorderStroke(2.5.dp, CrimsonDayInk), coverShape) else Modifier),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            AlbumArtImage(
-                                uri = firstSong?.thumbnailUrl,
-                                title = playlist?.name ?: "Playlist",
-                                artist = "Collection",
-                                size = 88.dp,
-                                shape = coverShape,
-                                iconSize = 34.dp
-                            )
-                        }
-
-                        Spacer(Modifier.width(16.dp))
-
-                        val downloadedCount = remember(localSongs) { localSongs.count { it is PlayableSong.Downloaded } }
-                        val remainingCount = remember(localSongs) { localSongs.count { it is PlayableSong.Online } }
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "PLAYLIST • ${localSongs.size} SONGS • $downloadedCount DOWNLOADED",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.sp
-                                ),
-                                color = MaterialTheme.colorScheme.secondary,
-                                fontSize = 11.sp
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = playlist?.name ?: "Playlist",
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = (-0.3).sp
-                                ),
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    // Main Action Buttons: [> Play] and [Shuffle] + Mix It
-                    val isCrimsonActions = ThemeState.isCrimsonTheme
-                    val actionBtnShape = themeShape(24.dp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                viewModel.activateMixContextForPlayback()
-                                onPlaySong(localSongs, 0)
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .then(
-                                    if (isCrimsonActions) {
-                                        Modifier.brutalistShadow(offsetX = 3.dp, offsetY = 3.dp, enabled = true)
-                                    } else {
-                                        Modifier.shadow(8.dp, actionBtnShape, spotColor = Color(0x28000000))
-                                    }
-                                ),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            ),
-                            border = if (isCrimsonActions) BorderStroke(2.dp, CrimsonDayInk) else null,
-                            shape = actionBtnShape,
-                            contentPadding = PaddingValues(horizontal = 10.dp)
-                        ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Play", fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, softWrap = false)
-                        }
-
-                        Button(
-                            onClick = {
-                                viewModel.activateMixContextForPlayback()
-                                onPlaySong(localSongs.shuffled(), 0)
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .then(
-                                    if (isCrimsonActions) {
-                                        Modifier.brutalistShadow(offsetX = 3.dp, offsetY = 3.dp, enabled = true)
-                                    } else {
-                                        Modifier.shadow(2.dp, actionBtnShape, spotColor = Color(0x0F000000))
-                                    }
-                                ),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                contentColor = MaterialTheme.colorScheme.primary
-                            ),
-                            border = BorderStroke(
-                                if (isCrimsonActions) 2.dp else 1.dp,
-                                if (isCrimsonActions) CrimsonDayInk else MaterialTheme.colorScheme.outlineVariant
-                            ),
-                            shape = actionBtnShape,
-                            contentPadding = PaddingValues(horizontal = 8.dp)
-                        ) {
-                            Icon(Icons.Filled.Shuffle, contentDescription = null, tint = if (isCrimsonActions) CrimsonDayInk else MaterialTheme.colorScheme.secondary, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("Shuffle", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
-                        }
-
-                        if (localSongs.size >= 2) {
-                            val mixActive = playlist?.mixItEnabled == true
-                            OutlinedButton(
-                                onClick = {
-                                    if (!mixActive) viewModel.toggleMixItEnabled(true)
-                                    isMixItMode = !isMixItMode
-                                },
-                                modifier = Modifier
-                                    .height(46.dp)
-                                    .brutalistShadow(offsetX = 3.dp, offsetY = 3.dp),
-                                shape = actionBtnShape,
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = if (isCrimsonActions) {
-                                        if (isMixItMode || mixActive) CrimsonGold else Color.White
-                                    } else Color.Transparent
-                                ),
-                                border = BorderStroke(
-                                    if (isCrimsonActions) 2.dp else 1.dp,
-                                    when {
-                                        isCrimsonActions -> CrimsonDayInk
-                                        isMixItMode || mixActive -> Color(0xFFFFC145)
-                                        else -> MaterialTheme.colorScheme.outlineVariant
-                                    }
-                                ),
-                                contentPadding = PaddingValues(horizontal = 12.dp)
-                            ) {
-                                Icon(
-                                    Icons.Filled.Tune,
-                                    contentDescription = "Mix It",
-                                    tint = when {
-                                        isCrimsonActions && (isMixItMode || mixActive) -> CrimsonDayInk
-                                        isMixItMode || mixActive -> Color(0xFFFFC145)
-                                        else -> MaterialTheme.colorScheme.primary
-                                    },
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                Text(
-                                    if (isMixItMode) "Done" else "Mix It",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    color = when {
-                                        isCrimsonActions && (isMixItMode || mixActive) -> CrimsonDayInk
-                                        isMixItMode || mixActive -> Color(0xFFFFC145)
-                                        else -> MaterialTheme.colorScheme.primary
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    if (playlist?.mixItEnabled == true && localSongs.size >= 2) {
-                        com.example.myplayer.ui.mixit.MixItActiveBanner(
-                            customCount = transitions.size,
-                            isEditingTransitions = isMixItMode,
-                            onToggleEditMode = { isMixItMode = !isMixItMode },
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
-                    }
-
                     val downloadedCount = remember(localSongs) { localSongs.count { it is PlayableSong.Downloaded } }
                     val remainingCount = remember(localSongs) { localSongs.count { it is PlayableSong.Online } }
                     val batch = playlistBatchProgress
-                    val offlineShape = themeShape(22.dp)
-                    OutlinedButton(
-                        onClick = { viewModel.toggleDownloadRemainingSongs() },
-                        enabled = remainingCount > 0 || batch != null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 8.dp)
-                            .height(42.dp)
-                            .brutalistShadow(offsetX = 3.dp, offsetY = 3.dp),
-                        shape = offlineShape,
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = if (isCrimsonActions) Color.White else Color.Transparent,
-                            disabledContainerColor = if (isCrimsonActions) CrimsonDaySurfaceLow else Color.Transparent
-                        ),
-                        border = BorderStroke(
-                            if (isCrimsonActions) 2.dp else 1.dp,
-                            when {
-                                isCrimsonActions -> CrimsonDayInk
-                                batch != null || remainingCount > 0 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                                else -> MaterialTheme.colorScheme.outlineVariant
-                            }
-                        )
-                    ) {
-                        if (batch != null) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Downloading ${batch.first}/${batch.second} • Tap to Cancel", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        } else if (remainingCount == 0) {
-                            Icon(Icons.Filled.DownloadDone, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("All Offline ($downloadedCount/${localSongs.size} Downloaded)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        } else {
-                            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            val label = if (downloadedCount == 0) "Download All ($remainingCount)" else "Download Remaining ($remainingCount)"
-                            Text("$label • $downloadedCount/${localSongs.size} Ready", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        }
-                    }
+                    val isCrimsonHeader = ThemeState.isCrimsonTheme
+                    val isDarkHeader = ThemeState.effectiveDarkMode
 
-                    Row(
-                        modifier = Modifier.padding(bottom = 4.dp, start = 4.dp, top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "${localSongs.size} song${if (localSongs.size != 1) "s" else ""}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "· Hold & drag to reorder",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                        )
+                    if (!isCrimsonHeader) {
+                        var glowColor by remember(firstSong?.thumbnailUrl) {
+                            mutableStateOf(
+                                cachedBitChordArtworkColor(firstSong?.thumbnailUrl)?.accent
+                                    ?: Color(0xFFFA586A)
+                            )
+                        }
+                        LaunchedEffect(firstSong?.thumbnailUrl) {
+                            val artUri = firstSong?.thumbnailUrl
+                            if (!artUri.isNullOrBlank()) {
+                                loadBitChordArtworkColor(artUri)?.accent?.let { glowColor = it }
+                            }
+                        }
+
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp, bottom = 28.dp)
+                        ) {
+                            val coverSize = if (maxWidth >= 760.dp) 220.dp else 180.dp
+                            val coverShape = RoundedCornerShape(10.dp)
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(32.dp)
+                            ) {
+                                // Artwork with ambient colored radiosity glow & 0.5.dp inset stroke
+                                Box(
+                                    modifier = Modifier.size(coverSize),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (!firstSong?.thumbnailUrl.isNullOrBlank()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(coverSize * 1.18f)
+                                                .graphicsLayer { translationY = 10.dp.toPx() }
+                                                .background(
+                                                    Brush.radialGradient(
+                                                        colors = listOf(
+                                                            glowColor.copy(alpha = if (isDarkHeader) 0.34f else 0.24f),
+                                                            glowColor.copy(alpha = if (isDarkHeader) 0.12f else 0.08f),
+                                                            Color.Transparent
+                                                        )
+                                                    )
+                                                )
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(coverSize)
+                                            .shadow(
+                                                elevation = 16.dp,
+                                                shape = coverShape,
+                                                clip = false,
+                                                ambientColor = Color.Black.copy(alpha = if (isDarkHeader) 0.45f else 0.18f),
+                                                spotColor = glowColor.copy(alpha = if (isDarkHeader) 0.32f else 0.18f)
+                                            )
+                                            .clip(coverShape)
+                                            .background(if (isDarkHeader) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f))
+                                            .border(
+                                                BorderStroke(
+                                                    0.5.dp,
+                                                    if (isDarkHeader) Color.White.copy(alpha = 0.25f) else Color.Black.copy(alpha = 0.10f)
+                                                ),
+                                                coverShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        AlbumArtImage(
+                                            uri = firstSong?.thumbnailUrl,
+                                            title = playlist?.name ?: "Playlist",
+                                            artist = "Collection",
+                                            size = coverSize,
+                                            shape = coverShape,
+                                            iconSize = 52.dp
+                                        )
+                                    }
+                                }
+
+                                // Headings + Action bar
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = coverSize),
+                                    verticalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.padding(top = 24.dp)) {
+                                        Text(
+                                            text = playlist?.name ?: "Playlist",
+                                            fontSize = 26.sp,
+                                            lineHeight = 32.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = (-0.3).sp,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            text = buildString {
+                                                append("Playlist · ${localSongs.size} song${if (localSongs.size != 1) "s" else ""}")
+                                                if (downloadedCount > 0) append(" · $downloadedCount downloaded")
+                                                append(" · Hold & drag to reorder")
+                                            },
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 18.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        // Circular Shuffle button (36.dp, 0.75.dp border)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(if (isDarkHeader) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
+                                                .border(
+                                                    0.75.dp,
+                                                    if (isDarkHeader) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.12f),
+                                                    CircleShape
+                                                )
+                                                .pointerHoverIcon(PointerIcon.Hand)
+                                                .clickable {
+                                                    viewModel.activateMixContextForPlayback()
+                                                    onPlaySong(localSongs.shuffled(), 0)
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Shuffle,
+                                                contentDescription = "Shuffle",
+                                                tint = MaterialTheme.colorScheme.onBackground,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+
+                                        // Pill Play button (white w/ black text Dark, black w/ white text Light)
+                                        val pillBg = if (isDarkHeader) Color.White else Color.Black
+                                        val pillFg = if (isDarkHeader) Color.Black else Color.White
+                                        Button(
+                                            onClick = {
+                                                viewModel.activateMixContextForPlayback()
+                                                onPlaySong(localSongs, 0)
+                                            },
+                                            modifier = Modifier
+                                                .widthIn(min = 150.dp)
+                                                .height(36.dp),
+                                            shape = RoundedCornerShape(1000.dp),
+                                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = pillBg,
+                                                contentColor = pillFg
+                                            ),
+                                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+                                        ) {
+                                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Play", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, softWrap = false)
+                                        }
+
+                                        if (localSongs.size >= 2) {
+                                            val mixActive = playlist?.mixItEnabled == true
+                                            OutlinedButton(
+                                                onClick = {
+                                                    if (!mixActive) viewModel.toggleMixItEnabled(true)
+                                                    isMixItMode = !isMixItMode
+                                                },
+                                                modifier = Modifier.height(36.dp),
+                                                shape = RoundedCornerShape(1000.dp),
+                                                border = BorderStroke(
+                                                    0.75.dp,
+                                                    when {
+                                                        isMixItMode || mixActive -> MaterialTheme.colorScheme.primary
+                                                        isDarkHeader -> Color.White.copy(alpha = 0.18f)
+                                                        else -> Color.Black.copy(alpha = 0.12f)
+                                                    }
+                                                ),
+                                                colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = if (isMixItMode || mixActive) {
+                                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                                    } else if (isDarkHeader) {
+                                                        Color.White.copy(alpha = 0.06f)
+                                                    } else {
+                                                        Color.Black.copy(alpha = 0.04f)
+                                                    }
+                                                ),
+                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.Tune,
+                                                    contentDescription = "Mix It",
+                                                    tint = if (isMixItMode || mixActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    if (isMixItMode) "Done" else "Mix It",
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 13.sp,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    color = if (isMixItMode || mixActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
+                                                )
+                                            }
+                                        }
+
+                                        Spacer(Modifier.weight(1f))
+
+                                        // Right-aligned Offline Download pill
+                                        OutlinedButton(
+                                            onClick = { viewModel.toggleDownloadRemainingSongs() },
+                                            enabled = remainingCount > 0 || batch != null,
+                                            modifier = Modifier.height(36.dp),
+                                            shape = RoundedCornerShape(1000.dp),
+                                            border = BorderStroke(
+                                                0.75.dp,
+                                                if (batch != null || remainingCount > 0) {
+                                                    if (isDarkHeader) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.12f)
+                                                } else {
+                                                    if (isDarkHeader) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.08f)
+                                                }
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
+                                        ) {
+                                            if (batch != null) {
+                                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("${batch.first}/${batch.second}", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                            } else if (remainingCount == 0) {
+                                                Icon(Icons.Filled.DownloadDone, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("All Offline", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                            } else {
+                                                Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("Download ($remainingCount)", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (playlist?.mixItEnabled == true && localSongs.size >= 2) {
+                            com.example.myplayer.ui.mixit.MixItActiveBanner(
+                                customCount = transitions.size,
+                                isEditingTransitions = isMixItMode,
+                                onToggleEditMode = { isMixItMode = !isMixItMode },
+                                modifier = Modifier.padding(bottom = 12.dp)
+                            )
+                        }
+
+                        // 4-Column TrackList Header (Song | Artist | Album | Time)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(32.dp)
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Song",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .weight(36.5f)
+                                    .padding(start = 36.dp)
+                            )
+                            Text(
+                                "Artist",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .weight(25.25f)
+                                    .padding(end = 10.dp)
+                            )
+                            Text(
+                                "Album",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .weight(25.25f)
+                                    .padding(end = 12.dp)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(13f)
+                                    .padding(end = 12.dp),
+                                contentAlignment = Alignment.CenterEnd
+                            ) {
+                                Text(
+                                    "Time",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else {
+                        // ── Preserved Crimson Neo-Brutalist Header ──────────
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val coverShape = themeShape(20.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(96.dp)
+                                    .brutalistShadow(offsetX = 4.dp, offsetY = 4.dp, enabled = true)
+                                    .clip(coverShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .border(BorderStroke(2.5.dp, CrimsonDayInk), coverShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AlbumArtImage(
+                                    uri = firstSong?.thumbnailUrl,
+                                    title = playlist?.name ?: "Playlist",
+                                    artist = "Collection",
+                                    size = 96.dp,
+                                    shape = coverShape,
+                                    iconSize = 36.dp
+                                )
+                            }
+
+                            Spacer(Modifier.width(16.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "PLAYLIST • ${localSongs.size} SONGS • $downloadedCount DOWNLOADED",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    fontSize = 11.sp
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = playlist?.name ?: "Playlist",
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = (-0.3).sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        // Main Action Buttons: [> Play] and [Shuffle] + Mix It
+                        val actionBtnShape = themeShape(24.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    viewModel.activateMixContextForPlayback()
+                                    onPlaySong(localSongs, 0)
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(46.dp)
+                                    .brutalistShadow(offsetX = 3.dp, offsetY = 3.dp, enabled = true),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                border = BorderStroke(2.dp, CrimsonDayInk),
+                                shape = actionBtnShape,
+                                contentPadding = PaddingValues(horizontal = 10.dp)
+                            ) {
+                                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Play", fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, softWrap = false)
+                            }
+
+                            Button(
+                                onClick = {
+                                    viewModel.activateMixContextForPlayback()
+                                    onPlaySong(localSongs.shuffled(), 0)
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(46.dp)
+                                    .brutalistShadow(offsetX = 3.dp, offsetY = 3.dp, enabled = true),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    contentColor = MaterialTheme.colorScheme.primary
+                                ),
+                                border = BorderStroke(2.dp, CrimsonDayInk),
+                                shape = actionBtnShape,
+                                contentPadding = PaddingValues(horizontal = 8.dp)
+                            ) {
+                                Icon(Icons.Filled.Shuffle, contentDescription = null, tint = CrimsonDayInk, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Shuffle", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
+                            }
+
+                            if (localSongs.size >= 2) {
+                                val mixActive = playlist?.mixItEnabled == true
+                                OutlinedButton(
+                                    onClick = {
+                                        if (!mixActive) viewModel.toggleMixItEnabled(true)
+                                        isMixItMode = !isMixItMode
+                                    },
+                                    modifier = Modifier
+                                        .height(46.dp)
+                                        .brutalistShadow(offsetX = 3.dp, offsetY = 3.dp),
+                                    shape = actionBtnShape,
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = if (isMixItMode || mixActive) CrimsonGold else Color.White
+                                    ),
+                                    border = BorderStroke(2.dp, CrimsonDayInk),
+                                    contentPadding = PaddingValues(horizontal = 12.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Tune,
+                                        contentDescription = "Mix It",
+                                        tint = if (isMixItMode || mixActive) CrimsonDayInk else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        if (isMixItMode) "Done" else "Mix It",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        color = if (isMixItMode || mixActive) CrimsonDayInk else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+
+                        if (playlist?.mixItEnabled == true && localSongs.size >= 2) {
+                            com.example.myplayer.ui.mixit.MixItActiveBanner(
+                                customCount = transitions.size,
+                                isEditingTransitions = isMixItMode,
+                                onToggleEditMode = { isMixItMode = !isMixItMode },
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                        }
+
+                        val offlineShape = themeShape(22.dp)
+                        OutlinedButton(
+                            onClick = { viewModel.toggleDownloadRemainingSongs() },
+                            enabled = remainingCount > 0 || batch != null,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
+                                .height(42.dp)
+                                .brutalistShadow(offsetX = 3.dp, offsetY = 3.dp),
+                            shape = offlineShape,
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = Color.White,
+                                disabledContainerColor = CrimsonDaySurfaceLow
+                            ),
+                            border = BorderStroke(2.dp, CrimsonDayInk)
+                        ) {
+                            if (batch != null) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Downloading ${batch.first}/${batch.second} • Tap to Cancel", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            } else if (remainingCount == 0) {
+                                Icon(Icons.Filled.DownloadDone, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("All Offline ($downloadedCount/${localSongs.size} Downloaded)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            } else {
+                                Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                val label = if (downloadedCount == 0) "Download All ($remainingCount)" else "Download Remaining ($remainingCount)"
+                                Text("$label • $downloadedCount/${localSongs.size} Ready", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.padding(bottom = 4.dp, start = 4.dp, top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "${localSongs.size} song${if (localSongs.size != 1) "s" else ""}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "· Hold & drag to reorder",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            )
+                        }
                     }
                 }
 
@@ -564,58 +910,67 @@ fun PlaylistDetailScreen(
                     val isDragged = draggedSongId == song.id
                     val elevation by animateDpAsState(if (isDragged) 16.dp else 0.dp, label = "drag_elev")
 
-                    PlaylistSongRow(
-                        song = song,
-                        index = index,
-                        totalCount = localSongs.size,
-                        isDragging = isDragged,
-                        elevation = elevation,
-                        dragOffsetY = if (isDragged) dragOffsetY else 0f,
-                        onPlayClick = {
-                            viewModel.activateMixContextForPlayback()
-                            onPlaySong(localSongs, index)
-                        },
-                        onRemove = { viewModel.removeSong(song.id) },
-                        onRemoveDownload = { songToRemoveDownload = song },
-                        onDownload = if (song is PlayableSong.Online) { { viewModel.downloadSong(song) } } else null,
-                        onExportFile = { fmt -> viewModel.exportSongAsFile(song, fmt) },
-                        onDragStart = { draggedSongId = song.id; dragOffsetY = 0f },
-                        onDrag = { deltaY ->
-                            dragOffsetY += deltaY
-                            val currentIndex = localSongs.indexOfFirst { it.id == song.id }
-                            if (currentIndex == -1) return@PlaylistSongRow
-
-                            val itemStridePx = listState.layoutInfo.visibleItemsInfo
-                                .firstOrNull { it.key == song.id }
-                                ?.let { (it.size.toFloat() + itemSpacingPx).coerceAtLeast(defaultItemStridePx * 0.5f) }
-                                ?: defaultItemStridePx
-
-                            if (dragOffsetY > itemStridePx * 0.6f && currentIndex < localSongs.size - 1) {
-                                val currentList = localSongs.toMutableList()
-                                val itemToMove = currentList.removeAt(currentIndex)
-                                currentList.add(currentIndex + 1, itemToMove)
-                                localSongs = currentList
-                                dragOffsetY -= itemStridePx
-                            } else if (dragOffsetY < -itemStridePx * 0.6f && currentIndex > 0) {
-                                val currentList = localSongs.toMutableList()
-                                val itemToMove = currentList.removeAt(currentIndex)
-                                currentList.add(currentIndex - 1, itemToMove)
-                                localSongs = currentList
-                                dragOffsetY += itemStridePx
-                            } else {
-                                if (currentIndex == 0 && dragOffsetY < 0f) dragOffsetY = dragOffsetY.coerceAtLeast(-itemStridePx * 0.35f)
-                                if (currentIndex == localSongs.size - 1 && dragOffsetY > 0f) dragOffsetY = dragOffsetY.coerceAtMost(itemStridePx * 0.35f)
-                            }
-                        },
-                        onDragEnd = { 
-                            draggedSongId = null 
-                            dragOffsetY = 0f 
-                            isSavingOrder = true
-                            viewModel.saveReorder(localSongs.map { it.id }) {
-                                isSavingOrder = false
-                            }
+                    Column {
+                        if (!isMixItMode && !ThemeState.isCrimsonTheme) {
+                            HorizontalDivider(
+                                modifier = Modifier.fillMaxWidth(),
+                                thickness = 0.5.dp,
+                                color = if (ThemeState.effectiveDarkMode) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.12f)
+                            )
                         }
-                    )
+                        PlaylistSongRow(
+                            song = song,
+                            index = index,
+                            totalCount = localSongs.size,
+                            isDragging = isDragged,
+                            elevation = elevation,
+                            dragOffsetY = if (isDragged) dragOffsetY else 0f,
+                            onPlayClick = {
+                                viewModel.activateMixContextForPlayback()
+                                onPlaySong(localSongs, index)
+                            },
+                            onRemove = { viewModel.removeSong(song.id) },
+                            onRemoveDownload = { songToRemoveDownload = song },
+                            onDownload = if (song is PlayableSong.Online) { { viewModel.downloadSong(song) } } else null,
+                            onExportFile = { fmt -> viewModel.exportSongAsFile(song, fmt) },
+                            onDragStart = { draggedSongId = song.id; dragOffsetY = 0f },
+                            onDrag = { deltaY ->
+                                dragOffsetY += deltaY
+                                val currentIndex = localSongs.indexOfFirst { it.id == song.id }
+                                if (currentIndex == -1) return@PlaylistSongRow
+
+                                val itemStridePx = listState.layoutInfo.visibleItemsInfo
+                                    .firstOrNull { it.key == song.id }
+                                    ?.let { (it.size.toFloat() + itemSpacingPx).coerceAtLeast(defaultItemStridePx * 0.5f) }
+                                    ?: defaultItemStridePx
+
+                                if (dragOffsetY > itemStridePx * 0.6f && currentIndex < localSongs.size - 1) {
+                                    val currentList = localSongs.toMutableList()
+                                    val itemToMove = currentList.removeAt(currentIndex)
+                                    currentList.add(currentIndex + 1, itemToMove)
+                                    localSongs = currentList
+                                    dragOffsetY -= itemStridePx
+                                } else if (dragOffsetY < -itemStridePx * 0.6f && currentIndex > 0) {
+                                    val currentList = localSongs.toMutableList()
+                                    val itemToMove = currentList.removeAt(currentIndex)
+                                    currentList.add(currentIndex - 1, itemToMove)
+                                    localSongs = currentList
+                                    dragOffsetY += itemStridePx
+                                } else {
+                                    if (currentIndex == 0 && dragOffsetY < 0f) dragOffsetY = dragOffsetY.coerceAtLeast(-itemStridePx * 0.35f)
+                                    if (currentIndex == localSongs.size - 1 && dragOffsetY > 0f) dragOffsetY = dragOffsetY.coerceAtMost(itemStridePx * 0.35f)
+                                }
+                            },
+                            onDragEnd = { 
+                                draggedSongId = null 
+                                dragOffsetY = 0f 
+                                isSavingOrder = true
+                                viewModel.saveReorder(localSongs.map { it.id }) {
+                                    isSavingOrder = false
+                                }
+                            }
+                        )
+                    }
                     if (isMixItMode && index < localSongs.lastIndex) {
                         val nextSong = localSongs[index + 1]
                         com.example.myplayer.ui.mixit.MixItTransitionConnectorRow(
@@ -643,6 +998,7 @@ fun PlaylistSongRow(
     isDragging: Boolean = false,
     elevation: androidx.compose.ui.unit.Dp = 0.dp,
     dragOffsetY: Float = 0f,
+    isCurrent: Boolean = false,
     onPlayClick: () -> Unit,
     onRemove: () -> Unit,
     onRemoveDownload: (() -> Unit)? = null,
@@ -659,6 +1015,261 @@ fun PlaylistSongRow(
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
 
     val isCrimsonRow = ThemeState.isCrimsonTheme
+    val isDarkRow = ThemeState.effectiveDarkMode
+    val rowInteraction = remember { MutableInteractionSource() }
+    val isHovered by rowInteraction.collectIsHoveredAsState()
+    val hoverBg by animateColorAsState(
+        targetValue = when {
+            isDragging -> if (isDarkRow) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
+            isCurrent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+            isHovered -> if (isDarkRow) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.06f)
+            else -> Color.Transparent
+        },
+        animationSpec = tween(120),
+        label = "playlistRowBg"
+    )
+    val artUri = when (song) {
+        is PlayableSong.Local -> song.entity.albumArt
+        is PlayableSong.Downloaded -> song.entity.thumbnailUrl
+        is PlayableSong.Online -> song.thumbnailUrl
+    }
+    val albumLabel = when (song) {
+        is PlayableSong.Local -> song.entity.album.takeIf { it.isNotBlank() } ?: "Local"
+        is PlayableSong.Downloaded -> song.entity.album.takeIf { it.isNotBlank() } ?: "Offline"
+        is PlayableSong.Online -> "Single"
+    }
+    val durationSec = (song.durationMs / 1000).coerceAtLeast(0L)
+    val durationText = if (durationSec > 0L) "%d:%02d".format(durationSec / 60, durationSec % 60) else "—"
+    val artworkRequest = remember(song.title, song.artist, artUri) {
+        com.example.myplayer.data.artwork.model.ArtworkModel(
+            title = song.title,
+            artist = song.artist,
+            localUri = artUri
+        )
+    }
+
+    if (!isCrimsonRow) {
+        // ── BitChord 4-column 54.dp TrackList Row ───────────────────────────
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .slidePopIn(index)
+                .zIndex(if (isDragging) 1f else 0f)
+                .graphicsLayer {
+                    translationY = if (isDragging) dragOffsetY else 0f
+                    scaleX = if (isDragging) 1.015f else 1f
+                    scaleY = if (isDragging) 1.015f else 1f
+                    shadowElevation = elevation.toPx()
+                    shape = RoundedCornerShape(12.dp)
+                    clip = true
+                }
+                .clip(RoundedCornerShape(12.dp))
+                .background(hoverBg)
+                .hoverable(rowInteraction)
+                .pointerHoverIcon(PointerIcon.Hand)
+                .clickable(onClick = onPlayClick)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Col 1: Drag handle + 40.dp Artwork (5.dp radius, 0.5.dp stroke, hover play) + Title
+            Row(
+                modifier = Modifier
+                    .weight(36.5f)
+                    .padding(end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .pointerInput(Unit) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { currentOnDragStart() },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    currentOnDrag(dragAmount.y)
+                                },
+                                onDragEnd = { currentOnDragEnd() },
+                                onDragCancel = { currentOnDragEnd() }
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.DragHandle,
+                        contentDescription = "Drag to reorder",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                            alpha = if (isHovered || isDragging) 0.72f else 0.28f
+                        ),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                Spacer(Modifier.width(8.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(if (isDarkRow) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f))
+                        .border(
+                            BorderStroke(
+                                0.5.dp,
+                                if (isDarkRow) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.10f)
+                            ),
+                            RoundedCornerShape(5.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AsyncImage(
+                        model = artworkRequest,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                    if (isHovered || isCurrent) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = if (isHovered) 0.42f else 0.28f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isCurrent && !isHovered) Icons.Filled.GraphicEq else Icons.Filled.PlayArrow,
+                                contentDescription = "Play",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.width(12.dp))
+
+                Text(
+                    song.title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 13.sp,
+                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Col 2: Artist
+            Text(
+                song.artist,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .weight(25.25f)
+                    .padding(end = 10.dp)
+            )
+
+            // Col 3: Album
+            Text(
+                albumLabel,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .weight(25.25f)
+                    .padding(end = 12.dp)
+            )
+
+            // Col 4: Time (swaps visually with ⋯ button on hover)
+            Box(
+                modifier = Modifier
+                    .weight(13f)
+                    .padding(end = 6.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (song is PlayableSong.Downloaded) {
+                        Icon(
+                            Icons.Filled.OfflinePin,
+                            contentDescription = "Offline",
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                    if (!isHovered && !showMenu) {
+                        Text(
+                            durationText,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                            modifier = Modifier.padding(end = 6.dp)
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .pointerHoverIcon(PointerIcon.Hand)
+                                .clickable { showMenu = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Filled.MoreHoriz,
+                                contentDescription = "More options",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    modifier = Modifier.background(MaterialTheme.colorScheme.surface)
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Remove", color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                        onClick = { showMenu = false; onRemove() }
+                    )
+                    if (song is PlayableSong.Downloaded && onRemoveDownload != null) {
+                        DropdownMenuItem(
+                            text = { Text("Remove Download", color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                            onClick = { showMenu = false; onRemoveDownload() }
+                        )
+                    }
+                    if (song is PlayableSong.Online && onDownload != null) {
+                        DropdownMenuItem(
+                            text = { Text("Download Offline (In-App)", color = ClayPrimary) },
+                            leadingIcon = { Icon(Icons.Filled.Download, null, tint = ClayPrimary) },
+                            onClick = { showMenu = false; onDownload() }
+                        )
+                    }
+                    if (onExportFile != null) {
+                        DropdownMenuItem(
+                            text = { Text("Download MP3 File (Save to Phone)", color = MaterialTheme.colorScheme.onSurface) },
+                            leadingIcon = { Icon(Icons.Filled.AudioFile, null, tint = ClayPrimary) },
+                            onClick = { showMenu = false; onExportFile("mp3") }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Download M4A File (Save to Phone)", color = MaterialTheme.colorScheme.onSurface) },
+                            leadingIcon = { Icon(Icons.Filled.SaveAlt, null, tint = ClayPrimary) },
+                            onClick = { showMenu = false; onExportFile("m4a") }
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    // ── Preserved Crimson Neo-Brutalist Row ─────────────────────────────────
     val rowShape = themeShape(20.dp)
     Row(
         modifier = Modifier
@@ -669,13 +1280,16 @@ fun PlaylistSongRow(
                 translationY = if (isDragging) dragOffsetY else 0f
                 scaleX = if (isDragging) 1.03f else 1f
                 scaleY = if (isDragging) 1.03f else 1f
-                shadowElevation = if (isCrimsonRow) 0f else elevation.toPx()
+                shadowElevation = 0f
                 shape = rowShape
-                clip = !isCrimsonRow
+                clip = false
             }
-            .claySurface(borderRadius = 20.dp, backgroundColor = if (isDragging) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface)
+            .claySurface(
+                borderRadius = 20.dp,
+                backgroundColor = if (isDragging) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface
+            )
             .bouncyPopClick(onClick = onPlayClick)
-            .padding(12.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Drag handle (long-press to drag)
@@ -730,18 +1344,6 @@ fun PlaylistSongRow(
                 .padding(2.dp),
             contentAlignment = Alignment.Center
         ) {
-            val artUri = when (song) {
-                is PlayableSong.Local -> song.entity.albumArt
-                is PlayableSong.Downloaded -> song.entity.thumbnailUrl
-                is PlayableSong.Online -> song.thumbnailUrl
-            }
-            val artworkRequest = remember(song.title, song.artist, artUri) {
-                com.example.myplayer.data.artwork.model.ArtworkModel(
-                    title = song.title,
-                    artist = song.artist,
-                    localUri = artUri
-                )
-            }
             AsyncImage(
                 model = artworkRequest,
                 contentDescription = null,

@@ -123,6 +123,10 @@ fun UiThemePickerSection(
             }
         }
 
+        if (selectedTheme == AppUiTheme.ORIGINAL) {
+            BitChordAppearanceControlsStrip()
+        }
+
         if (ThemeState.LIQUID_GLASS_UI_ENABLED && selectedTheme == AppUiTheme.LIQUID_GLASS) {
             Row(
                 modifier = Modifier

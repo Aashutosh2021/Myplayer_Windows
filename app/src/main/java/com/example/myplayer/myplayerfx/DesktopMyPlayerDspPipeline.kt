@@ -71,7 +71,13 @@ object DesktopMyPlayerDspPipeline {
     private var replayGain = ReplayGainTags()
 
     private var stagingBuffer: ByteBuffer = ByteBuffer.allocateDirect(65536).order(ByteOrder.nativeOrder())
+    private var reusableOutBuffer: ByteArray = ByteArray(0)
     private val dspProcessLock = Any()
+
+    private const val INV_32768 = 1.0 / 32768.0
+    private const val HPF_RC = 1.0 / (2.0 * PI * 110.0)
+    private var cachedHpfSampleRate = -1
+    private var cachedHpfAlpha = 0.0
 
     @Volatile private var volumeGain = 1f
     @Volatile private var lastVolume = 1f
@@ -197,9 +203,34 @@ object DesktopMyPlayerDspPipeline {
         }
     }
 
-    fun process(input: ByteArray, byteCount: Int, ptsUs: Long = Long.MIN_VALUE): ByteArray {
+    fun process(input: ByteArray, byteCount: Int, ptsUs: Long = Long.MIN_VALUE): ByteArray =
+        processInternal(input, byteCount, ptsUs, reuseOutput = false)
+
+    /** Zero-allocation real-time audio path for single-consumer callers that write immediately. */
+    fun processReusable(input: ByteArray, byteCount: Int, ptsUs: Long = Long.MIN_VALUE): ByteArray =
+        processInternal(input, byteCount, ptsUs, reuseOutput = true)
+
+    private fun processInternal(input: ByteArray, byteCount: Int, ptsUs: Long, reuseOutput: Boolean): ByteArray {
         val safeBytes = (minOf(input.size, byteCount) / 4) * 4
         if (safeBytes <= 0) return ByteArray(0)
+
+        // True zero-mutation bit-perfect bypass: skip all DSP processors, limiter, bass-cut, and gain scaling.
+        val bitPerfect = fx?.bitPerfectBypass == true ||
+            com.example.myplayer.playback.DesktopAudioBackend.bitPerfectActive
+        if (bitPerfect) {
+            val passthrough = if (reuseOutput && input.size >= safeBytes) {
+                input
+            } else {
+                input.copyOfRange(0, safeBytes)
+            }
+            if (MyPlayerAudioTap.wanted) {
+                try {
+                    val tapBuf = ByteBuffer.wrap(passthrough, 0, safeBytes).asReadOnlyBuffer().order(ByteOrder.nativeOrder())
+                    MyPlayerAudioTap.feed(tapBuf, configuredChannels.coerceAtLeast(2), configuredSampleRate.coerceAtLeast(48000))
+                } catch (_: Throwable) {}
+            }
+            return passthrough
+        }
 
         computeGain()
         synchronized(dspProcessLock) {
@@ -211,11 +242,10 @@ object DesktopMyPlayerDspPipeline {
             stagingBuffer.flip()
 
             var buffer: ByteBuffer = stagingBuffer
-            val bitPerfect = fx?.bitPerfectBypass == true
             for (processor in chain) {
                 if (!processor.isActive()) continue
                 if (processor is MyPlayerCrossmixAudioProcessor) {
-                    if (bitPerfect || processor.idle) continue
+                    if (processor.idle) continue
                     if (ptsUs != Long.MIN_VALUE) processor.onInputTimestamp(ptsUs)
                 }
                 val skip = when (processor) {
@@ -251,18 +281,29 @@ object DesktopMyPlayerDspPipeline {
                 } catch (_: Throwable) {}
             }
 
-            val effectiveGain = if (bitPerfect) 1f else volumeGain
-            val effectiveBassCut = if (bitPerfect) 0f else crossfadeBassCutFactor
+            val effectiveGain = volumeGain
+            val effectiveBassCut = crossfadeBassCutFactor
 
             val remaining = (buffer.remaining() / 4) * 4
             if (remaining <= 0) {
-                val fallback = input.copyOfRange(0, safeBytes)
-                applyPostStageAndLimiter(fallback, effectiveGain, effectiveBassCut)
+                val fallback = if (reuseOutput) {
+                    if (reusableOutBuffer.size < safeBytes) reusableOutBuffer = ByteArray(safeBytes)
+                    System.arraycopy(input, 0, reusableOutBuffer, 0, safeBytes)
+                    reusableOutBuffer
+                } else {
+                    input.copyOfRange(0, safeBytes)
+                }
+                applyPostStageAndLimiter(fallback, safeBytes, effectiveGain, effectiveBassCut)
                 return fallback
             }
-            val out = ByteArray(remaining)
+            val out = if (reuseOutput) {
+                if (reusableOutBuffer.size < remaining) reusableOutBuffer = ByteArray(remaining)
+                reusableOutBuffer
+            } else {
+                ByteArray(remaining)
+            }
             buffer.get(out, 0, remaining)
-            applyPostStageAndLimiter(out, effectiveGain, effectiveBassCut)
+            applyPostStageAndLimiter(out, remaining, effectiveGain, effectiveBassCut)
             return out
         }
     }
@@ -297,24 +338,30 @@ object DesktopMyPlayerDspPipeline {
         }
     }
 
-    private fun applyPostStageAndLimiter(pcm: ByteArray, gain: Float, bassCutAmount: Float) {
+    private fun applyPostStageAndLimiter(pcm: ByteArray, length: Int, gain: Float, bassCutAmount: Float) {
         val g = gain.toDouble()
         val cut = bassCutAmount.coerceIn(0f, 0.85f).toDouble()
         if (abs(g - 1.0) < 0.0005 && cut < 0.01) return
 
-        // 1-pole 110 Hz high-pass filter coefficient for crossfade Mud-Guard
-        val sr = configuredSampleRate.coerceAtLeast(44100).toDouble()
-        val rc = 1.0 / (2.0 * PI * 110.0)
-        val dt = 1.0 / sr
-        val alpha = rc / (rc + dt)
-
+        // Cache 1-pole 110 Hz high-pass filter coefficient by sample rate (avoid PI division per buffer)
+        val sr = configuredSampleRate.coerceAtLeast(44100)
+        val alpha = if (sr == cachedHpfSampleRate) {
+            cachedHpfAlpha
+        } else {
+            val dt = 1.0 / sr.toDouble()
+            (HPF_RC / (HPF_RC + dt)).also {
+                cachedHpfSampleRate = sr
+                cachedHpfAlpha = it
+            }
+        }
+        val limit = length - 4
         var i = 0
-        while (i <= pcm.size - 4) {
+        while (i <= limit) {
             val sL = ((pcm[i].toInt() and 0xFF) or (pcm[i + 1].toInt() shl 8)).toShort().toInt()
             val sR = ((pcm[i + 2].toInt() and 0xFF) or (pcm[i + 3].toInt() shl 8)).toShort().toInt()
 
-            var inL = sL / 32768.0
-            var inR = sR / 32768.0
+            var inL = sL * INV_32768
+            var inR = sR * INV_32768
 
             if (cut >= 0.01) {
                 val hpfL = alpha * (hpfPrevOutL + inL - hpfPrevInL)

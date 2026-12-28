@@ -22,12 +22,22 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 
 import androidx.activity.result.contract.ActivityResultContracts
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 
 import androidx.compose.foundation.layout.*
 
@@ -36,6 +46,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 
 import androidx.compose.material.icons.Icons
 
@@ -53,6 +64,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 
 import androidx.compose.ui.geometry.CornerRadius
 
@@ -61,8 +74,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.text.TextStyle
 
 import androidx.compose.ui.text.font.FontWeight
 
@@ -75,6 +92,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -1235,6 +1253,17 @@ fun SettingsScreen(
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val isDonateHighlighted = com.example.myplayer.ui.myplayer.MyPlayerRemoteNotificationManager.highlightDonateSection
+    val isCrimsonSettings = ThemeState.isCrimsonTheme
+    val isDarkSettings = ThemeState.effectiveDarkMode
+    var settingsQuery by remember { mutableStateOf("") }
+    val normalizedSettingsQuery = settingsQuery.trim().lowercase()
+    fun matchesSection(vararg keywords: String): Boolean =
+        isCrimsonSettings || normalizedSettingsQuery.isEmpty() || keywords.any { it.lowercase().contains(normalizedSettingsQuery) }
+
+    val shortcutState = com.example.myplayer.ui.screens.main.LocalDesktopShortcutState.current
+    DisposableEffect(shortcutState) {
+        onDispose { shortcutState?.isTextFieldFocused = false }
+    }
 
     LaunchedEffect(isDonateHighlighted) {
         if (isDonateHighlighted) {
@@ -1243,238 +1272,405 @@ fun SettingsScreen(
         }
     }
 
+    val colModifier: Modifier = if (isCrimsonSettings) {
+        Modifier.fillMaxWidth()
+    } else {
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp)
+    }
+
+    @Composable
+    fun CenteredSettingsSlot(content: @Composable () -> Unit) {
+        if (isCrimsonSettings) {
+            content()
+        } else {
+            Box(
+                modifier = colModifier,
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Box(modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+                    content()
+                }
+            }
+        }
+    }
+
     LazyColumn(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .background(if (ThemeState.isCrimsonTheme) CrimsonDayBg else MaterialTheme.colorScheme.background)
+            .background(if (isCrimsonSettings) CrimsonDayBg else MaterialTheme.colorScheme.background)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(bottom = bottomPadding + 32.dp)
+        contentPadding = PaddingValues(
+            top = if (isCrimsonSettings) 0.dp else 28.dp,
+            bottom = bottomPadding + if (isCrimsonSettings) 32.dp else 96.dp
+        )
     ) {
 
-        // MyPlayer Style Top Header
-
-        item {
-
-            Row(
-
-                modifier = Modifier
-
-                    .fillMaxWidth()
-
-                    .padding(horizontal = 20.dp, vertical = 20.dp),
-
-                verticalAlignment = Alignment.CenterVertically
-
-            ) {
-
-                Box(
-
-                    modifier = Modifier
-
-                        .size(42.dp)
-
-                        .clip(themeCircleOrSquare())
-
-                        .background(MaterialTheme.colorScheme.surface)
-
-                        .clickable(onClick = onBack),
-
-                    contentAlignment = Alignment.Center
-
-                ) {
-
-                    Icon(
-
-                        Icons.AutoMirrored.Filled.ArrowBack,
-
-                        contentDescription = "Back",
-
-                        tint = MaterialTheme.colorScheme.onSurface,
-
-                        modifier = Modifier.size(20.dp)
-
-                    )
-
-                }
-
-
-
-                Column(
-
-                    modifier = Modifier
-
-                        .weight(1f)
-
-                        .padding(start = 16.dp, end = 8.dp)
-
-                ) {
-
-                    Text(
-
-                        text = "MYPLAYER",
-
-                        style = MaterialTheme.typography.labelSmall.copy(
-
-                            fontWeight = FontWeight.Bold,
-
-                            letterSpacing = 1.5.sp
-
-                        ),
-
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-
-                    )
-
-                    Text(
-
-                        text = "Settings",
-
-                        style = MaterialTheme.typography.headlineLarge.copy(
-
-                            fontWeight = FontWeight.Black,
-
-                            letterSpacing = (-0.5).sp
-
-                        ),
-
-                        color = MaterialTheme.colorScheme.onSurface
-
-                    )
-
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(themeCircleOrSquare())
-                        .background(MaterialTheme.colorScheme.surface)
-                        .clickable(onClick = onNavigateToRemoteNotifications),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Filled.Notifications,
-                        contentDescription = "Notifications",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    if (com.example.myplayer.ui.myplayer.MyPlayerRemoteNotificationManager.unreadCount > 0 || com.example.myplayer.ui.myplayer.MyPlayerRemoteNotificationManager.notificationHistory.isNotEmpty()) {
-                        Box(
+        // BitChord SettingsPage Header (Original) / MyPlayer Header (Crimson)
+        item(key = "settings_page_header") {
+            if (!isCrimsonSettings) {
+                CenteredSettingsSlot {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 9.dp, end = 9.dp)
-                                .size(8.dp)
-                                .clip(themeCircleOrSquare())
-                                .background(com.example.myplayer.ui.myplayer.MyPlayerAccentGreen)
-                        )
+                                .fillMaxWidth()
+                                .padding(bottom = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isDarkSettings) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.05f))
+                                    .border(
+                                        0.5.dp,
+                                        if (isDarkSettings) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f),
+                                        CircleShape
+                                    )
+                                    .pointerHoverIcon(PointerIcon.Hand)
+                                    .clickable(onClick = onBack),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = "Settings",
+                                fontSize = 34.sp,
+                                lineHeight = 40.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.5).sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isDarkSettings) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.05f))
+                                    .border(
+                                        0.5.dp,
+                                        if (isDarkSettings) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f),
+                                        CircleShape
+                                    )
+                                    .pointerHoverIcon(PointerIcon.Hand)
+                                    .clickable(onClick = onNavigateToRemoteNotifications),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Filled.Notifications,
+                                    contentDescription = "Notifications",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                if (com.example.myplayer.ui.myplayer.MyPlayerRemoteNotificationManager.unreadCount > 0 ||
+                                    com.example.myplayer.ui.myplayer.MyPlayerRemoteNotificationManager.notificationHistory.isNotEmpty()
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = 7.dp, end = 7.dp)
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(BitChordGreenDark)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Live "Search settings" pill filter (38.dp height, 1000.dp radius)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(1000.dp))
+                                .background(if (isDarkSettings) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f))
+                                .border(
+                                    0.5.dp,
+                                    if (isDarkSettings) Color.White.copy(alpha = 0.15f) else Color.Black.copy(alpha = 0.12f),
+                                    RoundedCornerShape(1000.dp)
+                                )
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Filled.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                if (settingsQuery.isEmpty()) {
+                                    Text(
+                                        "Search settings",
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                                    )
+                                }
+                                BasicTextField(
+                                    value = settingsQuery,
+                                    onValueChange = { settingsQuery = it },
+                                    singleLine = true,
+                                    textStyle = TextStyle(
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        fontSize = 13.sp
+                                    ),
+                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .onFocusChanged { shortcutState?.isTextFieldFocused = it.isFocused }
+                                )
+                            }
+                            if (settingsQuery.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
+                                        .pointerHoverIcon(PointerIcon.Hand)
+                                        .clickable { settingsQuery = "" },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = "Clear",
+                                        tint = MaterialTheme.colorScheme.background,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
+            } else {
+                Row(
 
-                Spacer(Modifier.width(8.dp))
+                    modifier = Modifier
 
-                // Floating Status Card (Screenshot Matching)
+                        .fillMaxWidth()
 
-                Card(
+                        .padding(horizontal = 20.dp, vertical = 20.dp),
 
-                    shape = themeShape(20.dp),
-
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-
-                    modifier = Modifier.size(width = 92.dp, height = 74.dp)
+                    verticalAlignment = Alignment.CenterVertically
 
                 ) {
+
+                    Box(
+
+                        modifier = Modifier
+
+                            .size(42.dp)
+
+                            .clip(themeCircleOrSquare())
+
+                            .background(MaterialTheme.colorScheme.surface)
+
+                            .clickable(onClick = onBack),
+
+                        contentAlignment = Alignment.Center
+
+                    ) {
+
+                        Icon(
+
+                            Icons.AutoMirrored.Filled.ArrowBack,
+
+                            contentDescription = "Back",
+
+                            tint = MaterialTheme.colorScheme.onSurface,
+
+                            modifier = Modifier.size(20.dp)
+
+                        )
+
+                    }
+
+
 
                     Column(
 
                         modifier = Modifier
 
-                            .fillMaxSize()
+                            .weight(1f)
 
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-
-                        verticalArrangement = Arrangement.SpaceBetween
+                            .padding(start = 16.dp, end = 8.dp)
 
                     ) {
-
-                        Row(
-
-                            modifier = Modifier.fillMaxWidth(),
-
-                            horizontalArrangement = Arrangement.SpaceBetween,
-
-                            verticalAlignment = Alignment.CenterVertically
-
-                        ) {
-
-                            Text(
-
-                                text = "v${com.example.myplayer.BuildConfig.VERSION_NAME.removePrefix("v").removePrefix("V")}",
-
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-
-                                fontSize = 9.sp,
-
-                                fontWeight = FontWeight.Medium
-
-                            )
-
-                            Text(
-
-                                text = "1 of 1",
-
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-
-                                fontSize = 9.sp
-
-                            )
-
-                        }
 
                         Text(
 
                             text = "MYPLAYER",
 
-                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.labelSmall.copy(
 
-                            fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
 
-                            fontWeight = FontWeight.Black,
+                                letterSpacing = 1.5.sp
 
-                            letterSpacing = 0.5.sp
+                            ),
+
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
 
                         )
 
-                        val barColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        Text(
 
-                        Canvas(modifier = Modifier.fillMaxWidth().height(16.dp)) {
+                            text = "Settings",
 
-                            val barWidth = 3.dp.toPx()
+                            style = MaterialTheme.typography.headlineLarge.copy(
 
-                            val count = 7
+                                fontWeight = FontWeight.Black,
 
-                            val gap = (size.width - (count * barWidth)) / (count - 1).toFloat()
+                                letterSpacing = (-0.5).sp
 
-                            val heights = listOf(0.4f, 0.75f, 0.5f, 1.0f, 0.65f, 0.85f, 0.45f)
+                            ),
 
-                            heights.forEachIndexed { index, fraction ->
+                            color = MaterialTheme.colorScheme.onSurface
 
-                                val x = index * (barWidth + gap)
+                        )
 
-                                val barHeight = size.height * fraction
+                    }
 
-                                val y = size.height - barHeight
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(themeCircleOrSquare())
+                            .background(MaterialTheme.colorScheme.surface)
+                            .clickable(onClick = onNavigateToRemoteNotifications),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.Notifications,
+                            contentDescription = "Notifications",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        if (com.example.myplayer.ui.myplayer.MyPlayerRemoteNotificationManager.unreadCount > 0 || com.example.myplayer.ui.myplayer.MyPlayerRemoteNotificationManager.notificationHistory.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 9.dp, end = 9.dp)
+                                    .size(8.dp)
+                                    .clip(themeCircleOrSquare())
+                                    .background(com.example.myplayer.ui.myplayer.MyPlayerAccentGreen)
+                            )
+                        }
+                    }
 
-                                drawRoundRect(
+                    Spacer(Modifier.width(8.dp))
 
-                                    color = barColor,
+                    // Floating Status Card (Screenshot Matching)
 
-                                    topLeft = Offset(x, y),
+                    Card(
 
-                                    size = Size(barWidth, barHeight),
+                        shape = themeShape(20.dp),
 
-                                    cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+
+                        modifier = Modifier.size(width = 92.dp, height = 74.dp)
+
+                    ) {
+
+                        Column(
+
+                            modifier = Modifier
+
+                                .fillMaxSize()
+
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+
+                            verticalArrangement = Arrangement.SpaceBetween
+
+                        ) {
+
+                            Row(
+
+                                modifier = Modifier.fillMaxWidth(),
+
+                                horizontalArrangement = Arrangement.SpaceBetween,
+
+                                verticalAlignment = Alignment.CenterVertically
+
+                            ) {
+
+                                Text(
+
+                                    text = "v${com.example.myplayer.BuildConfig.VERSION_NAME.removePrefix("v").removePrefix("V")}",
+
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+
+                                    fontSize = 9.sp,
+
+                                    fontWeight = FontWeight.Medium
 
                                 )
+
+                                Text(
+
+                                    text = "1 of 1",
+
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+
+                                    fontSize = 9.sp
+
+                                )
+
+                            }
+
+                            Text(
+
+                                text = "MYPLAYER",
+
+                                color = MaterialTheme.colorScheme.onSurface,
+
+                                fontSize = 11.sp,
+
+                                fontWeight = FontWeight.Black,
+
+                                letterSpacing = 0.5.sp
+
+                            )
+
+                            val barColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+                            Canvas(modifier = Modifier.fillMaxWidth().height(16.dp)) {
+
+                                val barWidth = 3.dp.toPx()
+
+                                val count = 7
+
+                                val gap = (size.width - (count * barWidth)) / (count - 1).toFloat()
+
+                                val heights = listOf(0.4f, 0.75f, 0.5f, 1.0f, 0.65f, 0.85f, 0.45f)
+
+                                heights.forEachIndexed { index, fraction ->
+
+                                    val x = index * (barWidth + gap)
+
+                                    val barHeight = size.height * fraction
+
+                                    val y = size.height - barHeight
+
+                                    drawRoundRect(
+
+                                        color = barColor,
+
+                                        topLeft = Offset(x, y),
+
+                                        size = Size(barWidth, barHeight),
+
+                                        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+
+                                    )
+
+                                }
 
                             }
 
@@ -1483,15 +1679,14 @@ fun SettingsScreen(
                     }
 
                 }
-
             }
-
         }
 
 
 
         // Section: Profile
 
+        if (matchesSection("profile", "display name", "account email", "email", "telemetry", "sync")) {
         item { MyPlayerSectionHeader(title = "Profile") }
 
         item {
@@ -1538,9 +1733,87 @@ fun SettingsScreen(
 
 
         // Section: Appearance & Dual UI Theme
+        }
+        if (matchesSection("appearance", "theme", "dark", "light", "system", "full screen", "simple", "glassy", "ui", "crimson", "player styles", "colors")) {
         item { MyPlayerSectionHeader(title = "Appearance & UI Theme") }
         item {
             MyPlayerSettingsCard {
+                if (!isCrimsonSettings) {
+                    // BitChord Theme segmented control (Dark | System | Light)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isDarkSettings) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.05f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Filled.DarkMode,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Text(
+                            text = "Theme",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        BitChordSegmentedPills(
+                            options = com.example.myplayer.ui.theme.BitChordThemeMode.entries.map { it.key to it.label },
+                            selectedKey = ThemeState.themeMode.key,
+                            onSelect = { modeKey ->
+                                ThemeState.applyThemeMode(com.example.myplayer.ui.theme.BitChordThemeMode.fromKey(modeKey))
+                            }
+                        )
+                    }
+                    MyPlayerSettingsDivider()
+                    // BitChord Full Screen Player segmented control (Simple | Glassy)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isDarkSettings) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.05f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Filled.Layers,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Text(
+                            text = "Full Screen Player",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        BitChordSegmentedPills(
+                            options = com.example.myplayer.ui.theme.BitChordFullScreenTheme.entries.map { it.key to it.label },
+                            selectedKey = ThemeState.fullScreenTheme.key,
+                            onSelect = { modeKey ->
+                                ThemeState.applyFullScreenTheme(com.example.myplayer.ui.theme.BitChordFullScreenTheme.fromKey(modeKey))
+                            }
+                        )
+                    }
+                    MyPlayerSettingsDivider()
+                }
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                     UiThemePickerSection(
                         selectedTheme = ThemeState.uiTheme,
@@ -1597,6 +1870,8 @@ fun SettingsScreen(
         }
 
         // Section: Playback & Audio
+        }
+        if (matchesSection("playback", "audio", "equalizer", "eq", "dac", "bit-perfect", "stem", "ai", "autoplay", "volume", "bluetooth", "sleep timer", "fade", "schedule", "streaming")) {
         item { MyPlayerSectionHeader(title = "Playback & Audio") }
         item {
             MyPlayerSettingsCard {
@@ -1658,6 +1933,8 @@ fun SettingsScreen(
         }
 
         // Section: Desktop Floating Widget & System Tray
+        }
+        if (matchesSection("desktop", "floating", "widget", "mini-player", "tray", "pin", "minimize", "close")) {
         item { MyPlayerSectionHeader(title = "Desktop Floating Widget & Tray") }
         item {
             MyPlayerSettingsCard {
@@ -1692,6 +1969,8 @@ fun SettingsScreen(
         }
 
         // Section: Listening history & Replay
+        }
+        if (matchesSection("history", "replay", "listening", "songs played", "vibe")) {
         item { MyPlayerSectionHeader(title = "Listening history & Replay") }
         item {
             MyPlayerSettingsCard {
@@ -1707,13 +1986,19 @@ fun SettingsScreen(
         // Desi Mood Vibe-Check Card in Settings
         if (myplayerState != null) {
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Box(
+                    modifier = if (isCrimsonSettings) Modifier.fillMaxWidth()
+                        else Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.TopCenter
                 ) {
-                    MyPlayerFunnyVibeCheckSettingsCard(myplayerState = myplayerState)
+                    Column(
+                        modifier = Modifier
+                            .then(if (isCrimsonSettings) Modifier.fillMaxWidth().padding(horizontal = 16.dp) else Modifier.widthIn(max = 640.dp).fillMaxWidth())
+                            .padding(vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        MyPlayerFunnyVibeCheckSettingsCard(myplayerState = myplayerState)
+                    }
                 }
             }
         }
@@ -1721,7 +2006,8 @@ fun SettingsScreen(
 
 
         // Section: Help & User Manual
-
+        }
+        if (matchesSection("help", "manual", "guide", "tour", "tutorial", "walkthrough", "crimson")) {
         item { MyPlayerSectionHeader(title = "Help & User Manual") }
 
         item {
@@ -1761,7 +2047,8 @@ fun SettingsScreen(
 
 
         // Section: Local Music & Download Storage
-
+        }
+        if (matchesSection("local", "music", "folder", "download", "storage", "scan", "mp3", "flac", "m4a", "wav", "path")) {
         item { MyPlayerSectionHeader(title = "Local Music & Download Storage") }
 
         item {
@@ -1887,7 +2174,8 @@ fun SettingsScreen(
 
 
         // Section: Spotify & AI Taste
-
+        }
+        if (matchesSection("spotify", "account", "integrations", "taste", "playlists", "sync", "disconnect", "connect")) {
         item { MyPlayerSectionHeader(title = "Spotify & AI Taste") }
 
         item {
@@ -1971,7 +2259,8 @@ fun SettingsScreen(
 
 
         // Section: YouTube Music & AI Taste
-
+        }
+        if (matchesSection("youtube", "ytm", "account", "integrations", "taste", "playlists", "import", "sync", "disconnect", "connect")) {
         item { MyPlayerSectionHeader(title = "YouTube Music & AI Taste") }
 
         item {
@@ -2075,7 +2364,8 @@ fun SettingsScreen(
 
 
         // Section: Backup & Restore
-
+        }
+        if (matchesSection("backup", "restore", "export", "import", "json", "library")) {
         item { MyPlayerSectionHeader(title = "Backup & Restore") }
 
         item {
@@ -2115,7 +2405,8 @@ fun SettingsScreen(
 
 
         // Section: Experimental Features
-
+        }
+        if (matchesSection("experimental", "sync play", "dual bud", "earbuds", "listen together", "rooms", "wifi")) {
         item { MyPlayerSectionHeader(title = "Experimental Features") }
 
         item {
@@ -2155,55 +2446,59 @@ fun SettingsScreen(
 
 
         // Section: Support Development
-
+        }
+        if (matchesSection("support", "donate", "coffee", "upi", "gpay", "development")) {
         item { MyPlayerSectionHeader(title = "Support Development") }
 
         if (isDonateHighlighted) {
             item {
-                Surface(
-                    shape = themeShape(20.dp),
-                    color = com.example.myplayer.ui.theme.NeonLimePrimary.copy(alpha = 0.16f),
-                    border = BorderStroke(1.5.dp, com.example.myplayer.ui.theme.NeonLimePrimary),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                CenteredSettingsSlot {
+                    val accentColor = if (ThemeState.isCrimsonTheme) com.example.myplayer.ui.theme.NeonLimePrimary else MaterialTheme.colorScheme.primary
+                    Surface(
+                        shape = themeShape(14.dp),
+                        color = accentColor.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, accentColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = if (isCrimsonSettings) 16.dp else 0.dp, vertical = 6.dp)
                     ) {
                         Row(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("☕", fontSize = 24.sp)
-                            Column {
-                                Text(
-                                    text = "Support MyPlayer Here!",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "100% free app • Zero ads • Donate via UPI",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text("☕", fontSize = 24.sp)
+                                Column {
+                                    Text(
+                                        text = "Support MyPlayer Here!",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "100% free app • Zero ads • Donate via UPI",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
-                        }
-                        Button(
-                            onClick = {
-                                com.example.myplayer.ui.myplayer.MyPlayerRemoteNotificationManager.highlightDonateSection = false
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = com.example.myplayer.ui.theme.NeonLimePrimary,
-                                contentColor = Color.Black
-                            ),
-                            shape = themeShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                        ) {
-                            Text("Got It 👍", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                            Button(
+                                onClick = {
+                                    com.example.myplayer.ui.myplayer.MyPlayerRemoteNotificationManager.highlightDonateSection = false
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = accentColor,
+                                    contentColor = if (ThemeState.isCrimsonTheme) Color.Black else MaterialTheme.colorScheme.onPrimary
+                                ),
+                                shape = themeShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                            ) {
+                                Text("Got It 👍", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                            }
                         }
                     }
                 }
@@ -2212,7 +2507,12 @@ fun SettingsScreen(
 
         item {
             MyPlayerSettingsCard(
-                border = if (isDonateHighlighted) BorderStroke(2.dp, com.example.myplayer.ui.theme.NeonLimePrimary) else null
+                border = if (isDonateHighlighted) {
+                    BorderStroke(
+                        2.dp,
+                        if (ThemeState.isCrimsonTheme) com.example.myplayer.ui.theme.NeonLimePrimary else MaterialTheme.colorScheme.primary
+                    )
+                } else null
             ) {
                 MyPlayerSettingsNavigationRow(
                     icon = Icons.Filled.LocalCafe,
@@ -2227,7 +2527,8 @@ fun SettingsScreen(
         }
 
         // Section: Contact Developer
-
+        }
+        if (matchesSection("contact", "developer", "complaint", "bug", "report", "feedback", "email")) {
         item { MyPlayerSectionHeader(title = "Contact Developer") }
 
         item {
@@ -2287,7 +2588,8 @@ fun SettingsScreen(
 
 
         // Section: About
-
+        }
+        if (matchesSection("about", "update", "version", "website", "what's new", "changelog", "powered")) {
         item { MyPlayerSectionHeader(title = "About") }
 
         item {
@@ -2359,6 +2661,72 @@ fun SettingsScreen(
             }
 
         }
+        }
+
+        // Empty search state
+        if (!isCrimsonSettings && normalizedSettingsQuery.isNotEmpty() &&
+            !matchesSection(
+                "profile", "display name", "account email", "email", "telemetry", "sync",
+                "appearance", "theme", "dark", "light", "system", "full screen", "simple", "glassy", "ui", "crimson", "player styles", "colors",
+                "playback", "audio", "equalizer", "eq", "dac", "bit-perfect", "stem", "ai", "autoplay", "volume", "bluetooth", "sleep timer", "fade", "schedule", "streaming",
+                "desktop", "floating", "widget", "mini-player", "tray", "pin", "minimize", "close",
+                "history", "replay", "listening", "songs played", "vibe",
+                "help", "manual", "guide", "tour", "tutorial", "walkthrough",
+                "local", "music", "folder", "download", "storage", "scan", "mp3", "flac", "m4a", "wav", "path",
+                "spotify", "account", "integrations", "taste", "playlists", "disconnect", "connect",
+                "youtube", "ytm", "import",
+                "backup", "restore", "export", "json", "library",
+                "experimental", "sync play", "dual bud", "earbuds", "listen together", "rooms", "wifi",
+                "support", "donate", "coffee", "upi", "gpay", "development",
+                "contact", "developer", "complaint", "bug", "report", "feedback",
+                "about", "update", "version", "website", "what's new", "changelog", "powered"
+            )
+        ) {
+            item(key = "settings_no_matches") {
+                CenteredSettingsSlot {
+                    Text(
+                        text = "No settings match “${settingsQuery.trim()}”",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 44.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+            }
+        }
+
+        // BitChord Colophon Footer
+        if (!isCrimsonSettings && normalizedSettingsQuery.isEmpty()) {
+            item(key = "settings_colophon_footer") {
+                CenteredSettingsSlot {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 24.dp, bottom = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "MyPlayer Desktop v${com.example.myplayer.BuildConfig.VERSION_NAME} (vc${com.example.myplayer.BuildConfig.VERSION_CODE})",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .pointerHoverIcon(PointerIcon.Hand)
+                                .clickable { showWhatsNewDialog = true }
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                        Text(
+                            text = "FlexFly Company Pvt Ltd",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                        )
+                    }
+                }
+            }
+        }
 
     }
 
@@ -2370,17 +2738,40 @@ fun SettingsScreen(
 
 private fun MyPlayerSectionHeader(title: String) {
     val isCrimson = ThemeState.isCrimsonTheme
-    Text(
-        text = title.uppercase(),
-        style = MaterialTheme.typography.labelSmall.copy(
-            fontWeight = if (isCrimson) FontWeight.Black else FontWeight.Bold,
-            letterSpacing = if (isCrimson) 1.6.sp else 1.2.sp
-        ),
-        color = if (isCrimson) CrimsonDayInk else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 6.dp)
-    )
+    if (isCrimson) {
+        Text(
+            text = title.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.6.sp
+            ),
+            color = CrimsonDayInk,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 6.dp)
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Text(
+                text = title.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.2.sp
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.80f),
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, top = 22.dp, bottom = 8.dp)
+            )
+        }
+    }
 }
 
 
@@ -2392,22 +2783,45 @@ private fun MyPlayerSettingsCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isCrimson = ThemeState.isCrimsonTheme
-    val resolvedShape = if (isCrimson) RectangleShape else themeShape(24.dp)
-    val resolvedBorder = border ?: if (isCrimson) BorderStroke(2.dp, CrimsonDayInk) else null
-    Surface(
-        shape = resolvedShape,
-        color = if (isCrimson) CrimsonDaySurface else MaterialTheme.colorScheme.surface,
-        border = resolvedBorder,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = if (isCrimson) 6.dp else 4.dp)
-            .then(if (isCrimson) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
-    ) {
-
-        Column(content = content)
-
+    val isDark = ThemeState.effectiveDarkMode
+    val resolvedShape = if (isCrimson) RectangleShape else RoundedCornerShape(14.dp)
+    val resolvedBorder = border ?: if (isCrimson) BorderStroke(2.dp, CrimsonDayInk)
+        else BorderStroke(
+            0.5.dp,
+            if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
+        )
+    if (isCrimson) {
+        Surface(
+            shape = resolvedShape,
+            color = CrimsonDaySurface,
+            border = resolvedBorder,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .brutalistShadow(offsetX = 4.dp, offsetY = 4.dp)
+        ) {
+            Column(content = content)
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Surface(
+                shape = resolvedShape,
+                color = if (isDark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.03f),
+                border = resolvedBorder,
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp)
+            ) {
+                Column(content = content)
+            }
+        }
     }
-
 }
 
 
@@ -2446,17 +2860,21 @@ private fun MyPlayerSettingsToggleRow(
 
             modifier = Modifier
 
-                .size(40.dp)
+                .size(38.dp)
 
-                .clip(themeShape(12.dp))
+                .clip(themeShape(10.dp))
 
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(
+                    if (ThemeState.isCrimsonTheme) MaterialTheme.colorScheme.surfaceVariant
+                    else if (ThemeState.effectiveDarkMode) Color.White.copy(alpha = 0.07f)
+                    else Color.Black.copy(alpha = 0.05f)
+                ),
 
             contentAlignment = Alignment.Center
 
         ) {
 
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = if (ThemeState.isCrimsonTheme) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
 
         }
 
@@ -2494,29 +2912,25 @@ private fun MyPlayerSettingsToggleRow(
 
         Spacer(Modifier.width(8.dp))
 
-        Switch(
-
-            checked = checked,
-
-            onCheckedChange = onCheckedChange,
-
-            colors = SwitchDefaults.colors(
-
-                checkedThumbColor = MaterialTheme.colorScheme.surface,
-
-                checkedTrackColor = MaterialTheme.colorScheme.onSurface,
-
-                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-
-                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-
-                uncheckedBorderColor = Color.Transparent,
-
-                checkedBorderColor = Color.Transparent
-
+        if (ThemeState.isCrimsonTheme) {
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = MaterialTheme.colorScheme.surface,
+                    checkedTrackColor = MaterialTheme.colorScheme.onSurface,
+                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    uncheckedBorderColor = Color.Transparent,
+                    checkedBorderColor = Color.Transparent
+                )
             )
-
-        )
+        } else {
+            BitChordSettingsLiquidSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange
+            )
+        }
 
     }
 
@@ -2556,17 +2970,21 @@ private fun MyPlayerSettingsNavigationRow(
 
             modifier = Modifier
 
-                .size(40.dp)
+                .size(38.dp)
 
-                .clip(themeShape(12.dp))
+                .clip(themeShape(10.dp))
 
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(
+                    if (ThemeState.isCrimsonTheme) MaterialTheme.colorScheme.surfaceVariant
+                    else if (ThemeState.effectiveDarkMode) Color.White.copy(alpha = 0.07f)
+                    else Color.Black.copy(alpha = 0.05f)
+                ),
 
             contentAlignment = Alignment.Center
 
         ) {
 
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = if (ThemeState.isCrimsonTheme) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
 
         }
 
@@ -2648,11 +3066,15 @@ private fun MyPlayerSettingsInfoRow(
 
             modifier = Modifier
 
-                .size(40.dp)
+                .size(38.dp)
 
-                .clip(themeShape(12.dp))
+                .clip(themeShape(10.dp))
 
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(
+                    if (ThemeState.isCrimsonTheme) MaterialTheme.colorScheme.surfaceVariant
+                    else if (ThemeState.effectiveDarkMode) Color.White.copy(alpha = 0.07f)
+                    else Color.Black.copy(alpha = 0.05f)
+                ),
 
             contentAlignment = Alignment.Center
 
@@ -2699,17 +3121,137 @@ private fun MyPlayerSettingsInfoRow(
 @Composable
 
 private fun MyPlayerSettingsDivider() {
-
+    val isCrimson = ThemeState.isCrimsonTheme
     HorizontalDivider(
-
         modifier = Modifier.padding(start = 70.dp, end = 16.dp),
-
-        color = MaterialTheme.colorScheme.surfaceVariant,
-
-        thickness = 0.8.dp
-
+        color = if (isCrimson) MaterialTheme.colorScheme.surfaceVariant
+            else if (ThemeState.effectiveDarkMode) Color.White.copy(alpha = 0.10f)
+            else Color.Black.copy(alpha = 0.08f),
+        thickness = if (isCrimson) 0.8.dp else 0.5.dp
     )
+}
 
+/**
+ * BitChord-PC `LiquidSwitch` lookalike (52×28.dp): Apple green ON track
+ * (`#32D74B` dark / `#28CD41` light), crisp white pill thumb with spring travel.
+ */
+@Composable
+private fun BitChordSettingsLiquidSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = ThemeState.effectiveDarkMode
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val trackColor by animateColorAsState(
+        targetValue = when {
+            checked && isDark -> BitChordGreenDark
+            checked && !isDark -> BitChordGreenLight
+            isDark -> Color.White.copy(alpha = 0.14f)
+            else -> Color.Black.copy(alpha = 0.12f)
+        },
+        animationSpec = tween(200),
+        label = "liquidSwitchTrack"
+    )
+    val thumbWidth by animateDpAsState(
+        targetValue = if (isPressed) 34.dp else 30.dp,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "liquidSwitchThumbW"
+    )
+    val thumbOffsetX by animateDpAsState(
+        targetValue = if (checked) (52.dp - 2.dp - thumbWidth) else 2.dp,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "liquidSwitchThumbX"
+    )
+    Box(
+        modifier = modifier
+            .size(width = 52.dp, height = 28.dp)
+            .clip(RoundedCornerShape(1000.dp))
+            .background(trackColor)
+            .pointerHoverIcon(PointerIcon.Hand)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = { onCheckedChange(!checked) }
+            ),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffsetX)
+                .size(width = thumbWidth, height = 24.dp)
+                .shadow(
+                    elevation = if (isPressed) 5.dp else 3.dp,
+                    shape = RoundedCornerShape(1000.dp),
+                    ambientColor = Color.Black.copy(alpha = 0.24f),
+                    spotColor = Color.Black.copy(alpha = 0.24f)
+                )
+                .clip(RoundedCornerShape(1000.dp))
+                .background(Color.White)
+        )
+    }
+}
+
+/**
+ * BitChord-PC `SegmentedPills` control for Theme & Full Screen Player choices.
+ */
+@Composable
+private fun BitChordSegmentedPills(
+    options: List<Pair<String, String>>,
+    selectedKey: String,
+    onSelect: (String) -> Unit
+) {
+    val isDark = ThemeState.effectiveDarkMode
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(1000.dp))
+            .background(if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        options.forEach { (key, label) ->
+            val active = selectedKey == key
+            val pillBg by animateColorAsState(
+                targetValue = if (active) {
+                    if (isDark) Color(0xFF1F1F1F) else Color.White
+                } else Color.Transparent,
+                animationSpec = tween(150),
+                label = "segPillBg"
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(1000.dp))
+                    .then(
+                        if (active) Modifier.shadow(
+                            elevation = 2.dp,
+                            shape = RoundedCornerShape(1000.dp),
+                            ambientColor = Color.Black.copy(alpha = 0.22f),
+                            spotColor = Color.Black.copy(alpha = 0.22f)
+                        ) else Modifier
+                    )
+                    .background(pillBg)
+                    .pointerHoverIcon(PointerIcon.Hand)
+                    .clickable { onSelect(key) }
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (active) {
+                        MaterialTheme.colorScheme.onBackground
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
 }
 
 

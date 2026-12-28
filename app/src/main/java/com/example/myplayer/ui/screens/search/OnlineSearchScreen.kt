@@ -2,10 +2,15 @@ package com.example.myplayer.ui.screens.search
 
 import android.widget.Toast
 import androidx.compose.animation.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -13,6 +18,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
@@ -360,6 +367,97 @@ fun OnlineSearchScreen(
 }
 
 @Composable
+private fun BitChordSearchCategoryTile(
+    item: MyPlayerMoodGenreItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember(item.title) { MutableInteractionSource() }
+    val isHovered by interaction.collectIsHoveredAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isHovered) 1.015f else 1f,
+        animationSpec = tween(180),
+        label = "bcCatScale"
+    )
+    val tileShape = RoundedCornerShape(10.dp)
+    val coverUrl = item.coverUrl1.takeIf { it.isNotBlank() } ?: item.coverUrl2.takeIf { it.isNotBlank() }
+
+    Box(
+        modifier = modifier
+            .aspectRatio(16f / 9f)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(tileShape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        item.bgColor,
+                        item.bgColor.copy(
+                            red = (item.bgColor.red * 0.55f).coerceIn(0f, 1f),
+                            green = (item.bgColor.green * 0.55f).coerceIn(0f, 1f),
+                            blue = (item.bgColor.blue * 0.55f).coerceIn(0f, 1f)
+                        )
+                    )
+                )
+            )
+            .border(
+                0.5.dp,
+                if (ThemeState.effectiveDarkMode) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.08f),
+                tileShape
+            )
+            .hoverable(interaction)
+            .clickable(onClick = onClick)
+    ) {
+        if (!coverUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = coverUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        // Dark duotone scrim so bold white title always pops
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            item.bgColor.copy(alpha = 0.35f),
+                            Color.Black.copy(alpha = 0.48f),
+                            Color.Black.copy(alpha = 0.78f)
+                        )
+                    )
+                )
+        )
+        // Exact BitChord CategoryTiles solid 10dp left color stripe
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxHeight()
+                .width(10.dp)
+                .background(item.bgColor)
+        )
+        Text(
+            text = item.title,
+            color = Color.White,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.2).sp
+            ),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 20.dp, end = 14.dp, bottom = 12.dp, top = 12.dp)
+        )
+    }
+}
+
+@Composable
 fun SearchHistorySection(
     searches: List<RecentSearchEntity>,
     onSearchClick: (String) -> Unit,
@@ -400,143 +498,251 @@ fun SearchHistorySection(
         )
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = bottomPadding),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        // ── MyPlayer Moods & Moments ──────────────────────────────────────────
-        item {
-            Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Moods & Moments",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "MyPlayer AI",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                ) {
-                    items(MYPLAYER_MOODS.size) { idx ->
-                        val mood = MYPLAYER_MOODS[idx]
-                        MyPlayerMoodGenreCard(
-                            item = mood,
-                            onClick = { onMoodGenreClick(mood.title) },
-                            modifier = Modifier.width(160.dp)
-                        )
-                    }
-                }
-            }
-        }
+    val isCrimsonLanding = ThemeState.isCrimsonTheme
+    val sidePad = if (isCrimsonLanding) 24.dp else 28.dp
 
-        // ── MyPlayer Explore Genres ───────────────────────────────────────────
-        item {
-            Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                Text(
-                    text = "Explore Genres",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
-                )
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                ) {
-                    items(MYPLAYER_GENRES.size) { idx ->
-                        val genre = MYPLAYER_GENRES[idx]
-                        MyPlayerMoodGenreCard(
-                            item = genre,
-                            onClick = { onMoodGenreClick(genre.title) },
-                            modifier = Modifier.width(160.dp)
-                        )
-                    }
-                }
-            }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val gridColumns = when {
+            maxWidth >= 900.dp -> 4
+            maxWidth >= 620.dp -> 3
+            else -> 2
         }
+        val moodRows = remember(gridColumns) { MYPLAYER_MOODS.chunked(gridColumns) }
+        val genreRows = remember(gridColumns) { MYPLAYER_GENRES.chunked(gridColumns) }
 
-        if (searches.isNotEmpty()) {
-            item {
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.History,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "Search History",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Surface(
-                            shape = themeShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.padding(start = 2.dp)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = sidePad, end = sidePad, top = 8.dp, bottom = bottomPadding + 96.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isCrimsonLanding) 10.dp else 14.dp)
+        ) {
+            if (isCrimsonLanding) {
+                // ── Crimson UI preserved horizontal Moods & Genres rows ──
+                item {
+                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "${searches.size}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                text = "Moods & Moments",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.2).sp
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "MyPlayer AI",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            items(MYPLAYER_MOODS.size) { idx ->
+                                val mood = MYPLAYER_MOODS[idx]
+                                MyPlayerMoodGenreCard(
+                                    item = mood,
+                                    onClick = { onMoodGenreClick(mood.title) },
+                                    modifier = Modifier.width(160.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                        Text(
+                            text = "Explore Genres",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.2).sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
+                        )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            items(MYPLAYER_GENRES.size) { idx ->
+                                val genre = MYPLAYER_GENRES[idx]
+                                MyPlayerMoodGenreCard(
+                                    item = genre,
+                                    onClick = { onMoodGenreClick(genre.title) },
+                                    modifier = Modifier.width(160.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                // ── Exact BitChord-PC 4-column adaptive CategoryTiles grid ──
+                item(key = "bc_moods_title") {
+                    Text(
+                        text = "Moods & Moments",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.2).sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                    )
+                }
+
+                itemsIndexed(moodRows, key = { idx, _ -> "bc_mood_row_$idx" }) { _, rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp)
+                    ) {
+                        rowItems.forEach { mood ->
+                            BitChordSearchCategoryTile(
+                                item = mood,
+                                onClick = { onMoodGenreClick(mood.title) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        repeat(gridColumns - rowItems.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                item(key = "bc_genres_title") {
+                    Text(
+                        text = "Browse Categories",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.2).sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(top = 18.dp, bottom = 2.dp)
+                    )
+                }
+
+                itemsIndexed(genreRows, key = { idx, _ -> "bc_genre_row_$idx" }) { _, rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp)
+                    ) {
+                        rowItems.forEach { genre ->
+                            BitChordSearchCategoryTile(
+                                item = genre,
+                                onClick = { onMoodGenreClick(genre.title) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        repeat(gridColumns - rowItems.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            if (searches.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Recent Searches",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Surface(
+                                shape = themeShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.padding(start = 2.dp)
+                            ) {
+                                Text(
+                                    text = "${searches.size}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+
+                        TextButton(
+                            onClick = { showClearConfirmDialog = true },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                        ) {
+                            Text(
+                                text = "Clear all",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.error
                             )
                         }
                     }
-
-                    TextButton(
-                        onClick = { showClearConfirmDialog = true },
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                    ) {
-                        Text(
-                            text = "Clear all",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
                 }
-            }
-            items(searches.size, key = { i -> "search_${searches[i].query}_${i}" }) { i ->
-                val s = searches[i]
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .slidePopIn(i)
-                        .claySurface(borderRadius = 16.dp, backgroundColor = MaterialTheme.colorScheme.surface)
-                        .bouncyPopClick { onSearchClick(s.query) }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Filled.History, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(16.dp))
-                    Text(
-                        s.query,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = { onDeleteSearchClick(s.query) }, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Filled.Close, contentDescription = "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                items(searches.size, key = { i -> "search_${searches[i].query}_${i}" }) { i ->
+                    val s = searches[i]
+                    val isDarkHist = ThemeState.effectiveDarkMode
+                    val histInteraction = remember(s.query) { MutableInteractionSource() }
+                    val histHovered by histInteraction.collectIsHoveredAsState()
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .slidePopIn(i)
+                                .then(
+                                    if (ThemeState.isCrimsonTheme) {
+                                        Modifier.claySurface(borderRadius = 16.dp, backgroundColor = MaterialTheme.colorScheme.surface)
+                                    } else {
+                                        Modifier
+                                            .clip(themeShape(6.dp))
+                                            .background(
+                                                if (histHovered) {
+                                                    if (isDarkHist) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f)
+                                                } else Color.Transparent
+                                            )
+                                    }
+                                )
+                                .hoverable(histInteraction)
+                                .bouncyPopClick { onSearchClick(s.query) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.History, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                s.query,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = { onDeleteSearchClick(s.query) }, modifier = Modifier.size(24.dp)) {
+                                Icon(Icons.Filled.Close, contentDescription = "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                        if (!ThemeState.isCrimsonTheme && i < searches.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 42.dp, end = 8.dp),
+                                thickness = 0.5.dp,
+                                color = if (isDarkHist) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.10f)
+                            )
+                        }
                     }
                 }
             }
@@ -580,35 +786,66 @@ fun OnlineResultsList(
     isLinkSearch: Boolean = false
 ) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
-        contentPadding = PaddingValues(bottom = bottomPadding, top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize().padding(horizontal = if (ThemeState.isCrimsonTheme) 24.dp else 28.dp),
+        contentPadding = PaddingValues(bottom = bottomPadding + 96.dp, top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(if (ThemeState.isCrimsonTheme) 12.dp else 0.dp)
     ) {
         // Dedicated Artist Hub section when searching by artist name
         if (matchingArtists.isNotEmpty() && !isLinkSearch) {
             item(key = "artist_hub_matches") {
                 val topArtist = matchingArtists.first()
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val topInteraction = remember(topArtist.name) { MutableInteractionSource() }
+                val topHovered by topInteraction.collectIsHoveredAsState()
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(bottom = if (ThemeState.isCrimsonTheme) 0.dp else 20.dp)
+                ) {
                     Text(
-                        text = "Artist Hub",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary
+                        text = if (ThemeState.isCrimsonTheme) "Artist Hub" else "Top Results",
+                        style = if (ThemeState.isCrimsonTheme) MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                            else MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
+                        color = if (ThemeState.isCrimsonTheme) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                     )
-                    // Prominent Top Artist Card -> opens Artist-Only Catalog
+                    // Prominent Top Artist / Top Result Card (BitChord 90dp art, 12dp rounded, subtle 5% surface)
+                    val isDarkArtist = ThemeState.effectiveDarkMode
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .claySurface(borderRadius = 20.dp, backgroundColor = MaterialTheme.colorScheme.surface)
+                            .then(
+                                if (ThemeState.isCrimsonTheme) {
+                                    Modifier.claySurface(borderRadius = 20.dp, backgroundColor = MaterialTheme.colorScheme.surface)
+                                } else {
+                                    Modifier
+                                        .widthIn(max = 520.dp)
+                                        .heightIn(min = 114.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            when {
+                                                topHovered && isDarkArtist -> Color.White.copy(alpha = 0.10f)
+                                                topHovered && !isDarkArtist -> Color.Black.copy(alpha = 0.08f)
+                                                isDarkArtist -> Color.White.copy(alpha = 0.05f)
+                                                else -> Color.Black.copy(alpha = 0.04f)
+                                            }
+                                        )
+                                        .hoverable(topInteraction)
+                                }
+                            )
                             .clickable { onArtistClick(topArtist) }
-                            .padding(14.dp),
+                            .padding(if (ThemeState.isCrimsonTheme) 14.dp else 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val artistArtSize = if (ThemeState.isCrimsonTheme) 56.dp else 90.dp
                         Box(
                             modifier = Modifier
-                                .size(56.dp)
+                                .size(artistArtSize)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), CircleShape),
+                                .border(
+                                    if (ThemeState.isCrimsonTheme) 1.5.dp else 0.5.dp,
+                                    if (ThemeState.isCrimsonTheme) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                                    else if (isDarkArtist) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.10f),
+                                    CircleShape
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             if (!topArtist.imageUrl.isNullOrBlank()) {
@@ -623,7 +860,7 @@ fun OnlineResultsList(
                                     imageVector = Icons.Filled.Person,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(26.dp)
+                                    modifier = Modifier.size(if (ThemeState.isCrimsonTheme) 26.dp else 36.dp)
                                 )
                             }
                         }
@@ -631,15 +868,19 @@ fun OnlineResultsList(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = topArtist.name,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = if (ThemeState.isCrimsonTheme) 16.sp else 17.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "Open Artist Hub • Only ${topArtist.name}'s songs",
-                                style = MaterialTheme.typography.bodySmall,
+                                text = if (ThemeState.isCrimsonTheme) "Open Artist Hub • Only ${topArtist.name}'s songs"
+                                    else "Artist · Open Artist Hub",
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -648,7 +889,7 @@ fun OnlineResultsList(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = "Open Artist Hub",
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = if (ThemeState.isCrimsonTheme) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -772,7 +1013,7 @@ fun OnlineResultsList(
             }
         }
 
-        items(results.itemCount, key = { index -> "${results[index]?.videoId ?: index}_${index}" }) { index ->
+        items(results.itemCount, key = { index -> "${results.peek(index)?.videoId ?: index}_${index}" }) { index ->
             val song = results[index] ?: return@items
             val isDownloaded = song.videoId in downloadedIds
             val isStreaming = isLoadingStream == song.videoId
@@ -834,156 +1075,213 @@ fun OnlineSongCard(
     onViewArtistClick: (() -> Unit)? = null
 ) {
     var showMenu by remember { mutableStateOf(false) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .slidePopIn(index)
-            .bouncyPopClick(onClick = onPlayClick)
-            .claySurface(borderRadius = 20.dp, backgroundColor = MaterialTheme.colorScheme.surface)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
+    val isCrimsonCard = ThemeState.isCrimsonTheme
+    val isDarkCard = ThemeState.effectiveDarkMode
+    val rowInteraction = remember(song.videoId) { MutableInteractionSource() }
+    val isHovered by rowInteraction.collectIsHoveredAsState()
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (!isCrimsonCard && index > 0) {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = if (isHovered) Color.Transparent else {
+                    if (isDarkCard) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.15f)
+                }
+            )
+        }
+        Row(
             modifier = Modifier
-                .size(52.dp)
-                .clayConcave(borderRadius = 14.dp)
-                .padding(2.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            val smallThumbUrl = remember(song.thumbnailUrl) {
-                song.thumbnailUrl
-                    .replace("=w800-h800-l90-rj", "=w226-h226-l90-rj")
-                    .replace("w800-h800", "w226-h226")
-            }
-            AsyncImage(
-                model = smallThumbUrl.ifBlank {
-                    com.example.myplayer.data.artwork.model.ArtworkModel(
-                        title = song.title,
-                        artist = song.artist,
-                        localUri = song.thumbnailUrl
-                    )
-                },
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize().clip(themeShape(12.dp)),
-                contentScale = ContentScale.Crop
-            )
-            // Play loading overlay
-            if (isStreaming) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(themeShape(12.dp))
-                        .background(Color.Black.copy(alpha = 0.5f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                }
-            }
-        }
-        
-        Spacer(Modifier.width(16.dp))
-        
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                song.title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    song.artist,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (song.durationText.isNotBlank()) {
-                    Text(
-                        " • ${song.durationText}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (isLinkMatch) {
-                    Surface(
-                        border = if (ThemeState.isCrimsonTheme) BorderStroke(2.dp, CrimsonDayInk) else null,
-                        shape = themeShape(4.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                        modifier = Modifier.padding(start = 6.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                        ) {
-                            Icon(Icons.Filled.Link, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(10.dp))
-                            Spacer(Modifier.width(2.dp))
-                            Text(
-                                text = "Link Match",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
+                .fillMaxWidth()
+                .heightIn(min = if (isCrimsonCard) 68.dp else 54.dp)
+                .slidePopIn(index)
+                .hoverable(rowInteraction)
+                .bouncyPopClick(onClick = onPlayClick)
+                .then(
+                    if (isCrimsonCard) {
+                        Modifier.claySurface(borderRadius = 20.dp, backgroundColor = MaterialTheme.colorScheme.surface)
+                    } else {
+                        Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(
+                                if (isHovered) {
+                                    if (isDarkCard) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.06f)
+                                } else Color.Transparent
                             )
-                        }
                     }
+                )
+                .padding(horizontal = if (isCrimsonCard) 10.dp else 8.dp, vertical = if (isCrimsonCard) 9.dp else 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val artSize = if (isCrimsonCard) 50.dp else 40.dp
+            val artRadius = if (isCrimsonCard) 12.dp else 5.dp
+            Box(
+                modifier = Modifier
+                    .size(artSize)
+                    .then(
+                        if (isCrimsonCard) {
+                            Modifier.clayConcave(borderRadius = 14.dp).padding(2.dp)
+                        } else {
+                            Modifier
+                                .clip(RoundedCornerShape(artRadius))
+                                .border(
+                                    BorderStroke(0.5.dp, if (isDarkCard) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.10f)),
+                                    RoundedCornerShape(artRadius)
+                                )
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                val smallThumbUrl = remember(song.thumbnailUrl) {
+                    song.thumbnailUrl
+                        .replace("=w800-h800-l90-rj", "=w226-h226-l90-rj")
+                        .replace("w800-h800", "w226-h226")
                 }
-            }
-        }
-
-        Spacer(Modifier.width(8.dp))
-
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Download button
-            when {
-                isDownloaded -> {
-                    Icon(
-                        Icons.Filled.CheckCircle,
-                        contentDescription = "Downloaded",
-                        tint = ClayPrimary,
-                        modifier = Modifier.size(20.dp).padding(2.dp)
-                    )
-                }
-                isDownloading -> {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = ClayPrimary)
-                }
-                else -> {
-                    ClayIconButton(onClick = onDownloadClick, size = 36.dp) {
+                AsyncImage(
+                    model = smallThumbUrl.ifBlank {
+                        com.example.myplayer.data.artwork.model.ArtworkModel(
+                            title = song.title,
+                            artist = song.artist,
+                            localUri = song.thumbnailUrl
+                        )
+                    },
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize().clip(themeShape(artRadius)),
+                    contentScale = ContentScale.Crop
+                )
+                if (isStreaming) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(themeShape(artRadius))
+                            .background(Color.Black.copy(alpha = 0.5f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                    }
+                } else if (!isCrimsonCard && isHovered) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(artRadius))
+                            .background(Color(0x66000000)),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Icon(
-                            Icons.Filled.Download,
-                            contentDescription = "Download",
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = "Play",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             }
-            
-            // Play button
-            if (!isStreaming) {
-                ClayIconButton(onClick = onPlayClick, size = 40.dp) {
-                    Icon(
-                        Icons.Filled.PlayArrow,
-                        contentDescription = "Stream",
-                        tint = ClayPrimary,
-                        modifier = Modifier.size(22.dp)
+
+            Spacer(Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    song.title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = if (isCrimsonCard) 14.sp else 13.sp,
+                        fontWeight = if (isCrimsonCard) FontWeight.Medium else FontWeight.Normal
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(1.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        song.artist,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (song.durationText.isNotBlank()) {
+                        Text(
+                            " • ${song.durationText}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (isLinkMatch) {
+                        Surface(
+                            border = if (ThemeState.isCrimsonTheme) BorderStroke(2.dp, CrimsonDayInk) else null,
+                            shape = themeShape(4.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                            modifier = Modifier.padding(start = 6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                            ) {
+                                Icon(Icons.Filled.Link, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(10.dp))
+                                Spacer(Modifier.width(2.dp))
+                                Text(
+                                    text = "Link Match",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
-            // More Options (Add to Playlist) Dropdown
-            Box {
-                ClayIconButton(onClick = { showMenu = true }, size = 36.dp) {
-                    Icon(
-                        Icons.Filled.MoreVert,
-                        contentDescription = "More",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
+            Spacer(Modifier.width(8.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (isCrimsonCard) 8.dp else 4.dp)) {
+                when {
+                    isDownloaded -> {
+                        Icon(
+                            Icons.Filled.CheckCircle,
+                            contentDescription = "Downloaded",
+                            tint = ClayPrimary,
+                            modifier = Modifier.size(20.dp).padding(2.dp)
+                        )
+                    }
+                    isDownloading -> {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = ClayPrimary)
+                    }
+                    else -> {
+                        if (isCrimsonCard) {
+                            ClayIconButton(onClick = onDownloadClick, size = 36.dp) {
+                                Icon(Icons.Filled.Download, contentDescription = "Download", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        } else {
+                            IconButton(onClick = onDownloadClick, modifier = Modifier.size(30.dp)) {
+                                Icon(Icons.Filled.Download, contentDescription = "Download", modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
                 }
-                if (showMenu) {
+
+                if (!isStreaming) {
+                    if (isCrimsonCard) {
+                        ClayIconButton(onClick = onPlayClick, size = 40.dp) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = "Stream", tint = ClayPrimary, modifier = Modifier.size(22.dp))
+                        }
+                    } else if (isHovered) {
+                        IconButton(onClick = onPlayClick, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = "Stream", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+
+                Box {
+                    if (isCrimsonCard) {
+                        ClayIconButton(onClick = { showMenu = true }, size = 36.dp) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                        }
+                    } else {
+                        IconButton(onClick = { showMenu = true }, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = if (isHovered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(17.dp))
+                        }
+                    }
+                    if (showMenu) {
                     DropdownMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
@@ -1065,6 +1363,7 @@ fun OnlineSongCard(
                     }
                 }
             }
+        }
         }
     }
 }

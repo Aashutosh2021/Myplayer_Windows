@@ -6,20 +6,43 @@ import com.example.myplayer.ui.theme.CrimsonDaySurface
 import com.example.myplayer.ui.theme.brutalistShadow
 
 import android.content.Context
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Speaker
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.example.myplayer.playback.AudioQualityInfo
 import java.awt.Desktop
 import java.awt.Font
@@ -31,7 +54,9 @@ import java.io.File
 import javax.imageio.ImageIO
 
 /**
- * 1. Desktop Audiophile Signal Path Inspector Dialog for MyPlayer Windows.
+ * 1. BitChord-styled Frosted Glass Audiophile Signal Path Inspector Dialog for MyPlayer Windows.
+ * Displays 5 vertical stages connected by an animated signal bus with a traveling photon dot
+ * and reports honest Bit-Perfect vs Shared-Mode PCM output status.
  */
 @Composable
 fun SignalPathInspectorDialog(
@@ -44,93 +69,373 @@ fun SignalPathInspectorDialog(
     outputDeviceName: String = "Windows JavaSound SourceDataLine (WASAPI / DirectSound)",
     onDismiss: () -> Unit
 ) {
-    val effectiveRate = qualityInfo.sampleRateHz ?: activeSampleRateHz.takeIf { it > 0 } ?: 48000
-    val bitrateText = qualityInfo.bitrateKbps?.let { " ($it kbps)" }.orEmpty()
-    val sampleRateText = "$effectiveRate Hz"
-    val bitDepthText = qualityInfo.bitDepth?.let { "$it-bit" } ?: "16-bit"
+    val sourceRateHz = qualityInfo.sampleRateHz?.takeIf { it > 0 } ?: activeSampleRateHz.takeIf { it > 0 } ?: 48000
+    val outputRateHz = activeSampleRateHz.takeIf { it > 0 } ?: sourceRateHz
+    val bitrateText = qualityInfo.bitrateKbps?.let { " • $it kbps" }.orEmpty()
+    val bitDepth = qualityInfo.bitDepth ?: 16
+    val bitDepthText = "$bitDepth-bit"
+    val sourceRateText = formatSampleRateKhz(sourceRateHz)
+    val outputRateText = formatSampleRateKhz(outputRateHz)
+    val rateMatched = sourceRateHz == outputRateHz
 
-    val accent = com.example.myplayer.ui.myplayer.MyPlayerAppearanceThemeBridge.accentOption.color
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF14161F),
-        titleContentColor = Color.White,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.GraphicEq, contentDescription = null, tint = accent)
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text("Audio Signal Path", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text(
-                        text = if (bitPerfectActive) "Bit-Perfect Lossless Desktop Pipeline" else "Windows 64-Bit Dual-Deck DSP Pipeline",
-                        color = accent,
-                        fontSize = 12.sp
+    val isLosslessBitPerfect = bitPerfectActive && !eqEnabled && !spatialEnabled && autoEqModel.isNullOrBlank()
+    val accentColor = when {
+        isLosslessBitPerfect -> Color(0xFF34D399) // emerald bit-perfect
+        qualityInfo.isLossless -> Color(0xFF38BDF8) // cyan lossless
+        else -> Color(0xFFF59E0B) // amber standard / shared PCM
+    }
+    val statusBadgeText = if (isLosslessBitPerfect) "Bit-Perfect" else "Shared-Mode PCM"
+
+    val dspSummary = if (isLosslessBitPerfect) {
+        "Direct Bypass (0 dB Bit-Transparent)"
+    } else {
+        val active = buildList {
+            if (eqEnabled) add("15-Band EQ")
+            if (!autoEqModel.isNullOrBlank()) add("AutoEq ($autoEqModel)")
+            if (spatialEnabled) add("3D Spatial Audio")
+        }
+        if (active.isEmpty()) "Unity Gain • Limiter Ready" else active.joinToString(" + ")
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "signalBusPhoton")
+    val photonProgress by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "photonDot"
+    )
+
+    val stages = listOf(
+        SignalStage(
+            icon = Icons.Default.MusicNote,
+            label = "Source Track",
+            title = "${qualityInfo.format.ifBlank { "AUTO" }.uppercase()}$bitrateText",
+            subtitle = if (qualityInfo.isLossless) {
+                "Verified Lossless • ${qualityInfo.sourceName}"
+            } else {
+                "${qualityInfo.sourceName} • ${qualityInfo.displayBadge}"
+            },
+            badge = bitDepthText
+        ),
+        SignalStage(
+            icon = Icons.Default.Memory,
+            label = "Decoder",
+            title = "VLCJ / LibVLC Audio Decoder",
+            subtitle = "$bitDepthText Stereo PCM • $sourceRateText",
+            badge = null
+        ),
+        SignalStage(
+            icon = Icons.Default.Speed,
+            label = "Sample Rate",
+            title = if (rateMatched) {
+                "$outputRateText (Rate Matched)"
+            } else {
+                "$sourceRateText → $outputRateText (Resampled)"
+            },
+            subtitle = "Source: $sourceRateHz Hz • Pipeline: $outputRateHz Hz",
+            badge = if (rateMatched) "1:1" else "SRC"
+        ),
+        SignalStage(
+            icon = Icons.Default.Tune,
+            label = "DSP & Mixer",
+            title = dspSummary,
+            subtitle = if (isLosslessBitPerfect) {
+                "EQ, Spatial, ReplayGain & Crossfade bypassed"
+            } else {
+                "64-bit DesktopMyPlayerDspPipeline • Soft-Clip Limiter"
+            },
+            badge = if (isLosslessBitPerfect) "BYPASS" else "DSP"
+        ),
+        SignalStage(
+            icon = Icons.Default.Speaker,
+            label = "Output Device",
+            title = outputDeviceName,
+            subtitle = if (isLosslessBitPerfect) {
+                "Direct SourceDataLine • $bitDepthText / $outputRateText bit-exact"
+            } else {
+                "Shared-Mode SourceDataLine • $bitDepthText / $outputRateText (150ms buffer)"
+            },
+            badge = statusBadgeText
+        )
+    )
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .border(0.5.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(26.dp)),
+            shape = RoundedCornerShape(26.dp),
+            color = Color(0xE018181C),
+            tonalElevation = 0.dp,
+            shadowElevation = 24.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                accentColor.copy(alpha = 0.12f),
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.18f)
+                            )
+                        )
                     )
+                    .padding(horizontal = 22.dp, vertical = 20.dp)
+            ) {
+                // Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(accentColor.copy(alpha = 0.18f))
+                            .border(0.5.dp, accentColor.copy(alpha = 0.45f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.GraphicEq,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Signal Path",
+                            color = Color.White.copy(alpha = 0.94f),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 18.sp
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(accentColor)
+                            )
+                            Text(
+                                text = "$statusBadgeText • $bitDepthText / $outputRateText",
+                                color = accentColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .pointerHoverIcon(PointerIcon.Hand)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = Color.White.copy(alpha = 0.78f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(18.dp))
+
+                // 5-Stage vertical signal bus with animated traveling photon dot
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Canvas(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .padding(start = 17.dp, top = 26.dp, bottom = 26.dp)
+                    ) {
+                        val lineX = 0f
+                        val h = size.height
+                        // Base bus rail
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.16f),
+                            start = Offset(lineX, 0f),
+                            end = Offset(lineX, h),
+                            strokeWidth = 2.dp.toPx()
+                        )
+                        // Active energy trail
+                        val photonY = photonProgress * h
+                        drawLine(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    accentColor.copy(alpha = 0.85f),
+                                    Color.Transparent
+                                ),
+                                startY = (photonY - 46.dp.toPx()).coerceAtLeast(0f),
+                                endY = (photonY + 46.dp.toPx()).coerceAtMost(h)
+                            ),
+                            start = Offset(lineX, (photonY - 46.dp.toPx()).coerceAtLeast(0f)),
+                            end = Offset(lineX, (photonY + 46.dp.toPx()).coerceAtMost(h)),
+                            strokeWidth = 3.dp.toPx()
+                        )
+                        // Traveling photon dot glow + core
+                        drawCircle(
+                            color = accentColor.copy(alpha = 0.35f),
+                            radius = 9.dp.toPx(),
+                            center = Offset(lineX, photonY)
+                        )
+                        drawCircle(
+                            color = Color.White,
+                            radius = 3.5.dp.toPx(),
+                            center = Offset(lineX, photonY)
+                        )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        stages.forEachIndexed { idx, stage ->
+                            val isEndpoint = idx == 0 || idx == stages.lastIndex
+                            SignalNodeRow(
+                                stage = stage,
+                                accentColor = accentColor,
+                                highlight = isEndpoint
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                // Footer honest summary
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.White.copy(alpha = 0.06f),
+                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.12f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (isLosslessBitPerfect) {
+                                "Hardware receives unmodified source samples"
+                            } else {
+                                "Output passes through Windows shared mixer"
+                            },
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 11.5.sp
+                        )
+                        Text(
+                            text = "$outputRateHz Hz",
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SignalNodeRow(
-                    step = "1. Source Stream",
-                    title = "${qualityInfo.format.ifBlank { "AUTO" }}$bitrateText",
-                    subtitle = if (qualityInfo.isLossless) "Verified Lossless Stream (${qualityInfo.sourceName})" else "${qualityInfo.sourceName} (Desktop Chunk Stream Proxy)"
-                )
-                SignalNodeRow(
-                    step = "2. Audio Decoder",
-                    title = "VLCJ / LibVLC SoXR Decoder",
-                    subtitle = "$sampleRateText • $bitDepthText Stereo PCM"
-                )
-                SignalNodeRow(
-                    step = "3. MyPlayer DSP Engine",
-                    title = if (bitPerfectActive) {
-                        "Bit-Perfect Bypass (0 dB Bit-Transparent)"
-                    } else {
-                        buildString {
-                            val active = mutableListOf<String>()
-                            if (eqEnabled) active.add("15-Band Rainbow EQ")
-                            if (!autoEqModel.isNullOrBlank()) active.add("AutoEq ($autoEqModel)")
-                            if (spatialEnabled) active.add("3D Spatial Audio")
-                            if (active.isEmpty()) append("Direct Bypass (0 dB Bit-Transparent)") else append(active.joinToString(" + "))
-                        }
-                    },
-                    subtitle = if (bitPerfectActive) {
-                        "DSP, EQ, Speed & Crossfade Bypassed"
-                    } else {
-                        "DesktopMyPlayerDspPipeline + ReplayGain + Soft-Clip Limiter"
-                    }
-                )
-                SignalNodeRow(
-                    step = "4. Hardware Output",
-                    title = outputDeviceName,
-                    subtitle = if (bitPerfectActive) {
-                        "Direct SourceDataLine • Source Sample Rate Matched ($activeSampleRateHz Hz)"
-                    } else {
-                        "Low-Latency 150ms SourceDataLine Buffer ($activeSampleRateHz Hz) + Dual-Deck Crossfade"
-                    }
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close", color = accent)
-            }
         }
-    )
+    }
+}
+
+private data class SignalStage(
+    val icon: ImageVector,
+    val label: String,
+    val title: String,
+    val subtitle: String,
+    val badge: String?
+)
+
+private fun formatSampleRateKhz(hz: Int): String {
+    val khz = hz / 1000.0
+    return if (khz % 1.0 == 0.0) "${khz.toInt()} kHz" else "${"%.1f".format(khz)} kHz"
 }
 
 @Composable
-private fun SignalNodeRow(step: String, title: String, subtitle: String) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(themeShape(12.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .padding(12.dp)
+private fun SignalNodeRow(
+    stage: SignalStage,
+    accentColor: Color,
+    highlight: Boolean
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(step, color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(2.dp))
-        Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Text(subtitle, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(if (highlight) accentColor.copy(alpha = 0.22f) else Color(0xFF232329))
+                .border(
+                    width = 0.8.dp,
+                    color = if (highlight) accentColor.copy(alpha = 0.60f) else Color.White.copy(alpha = 0.18f),
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = stage.icon,
+                contentDescription = null,
+                tint = if (highlight) accentColor else Color.White.copy(alpha = 0.78f),
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White.copy(alpha = 0.06f))
+                .border(0.5.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                .padding(horizontal = 12.dp, vertical = 9.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stage.label.uppercase(),
+                    color = Color.White.copy(alpha = 0.48f),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.6.sp
+                )
+                if (stage.badge != null) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = accentColor.copy(alpha = 0.18f),
+                        border = BorderStroke(0.5.dp, accentColor.copy(alpha = 0.40f))
+                    ) {
+                        Text(
+                            text = stage.badge,
+                            color = accentColor,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stage.title,
+                color = Color.White.copy(alpha = 0.94f),
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = stage.subtitle,
+                color = Color.White.copy(alpha = 0.58f),
+                fontSize = 11.5.sp
+            )
+        }
     }
 }
 

@@ -33,21 +33,27 @@ class WindowsThemeAndAccentTest {
     }
 
     @Test
-    fun nightColorScheme_hasBrightPrimaryAndDarkOnPrimaryEvenInDarkMode() {
+    fun nightColorScheme_matchesBitChordDarkTokensWithReadableContrast() {
         ThemeState.isDarkMode = true
         ThemeState.uiTheme = AppUiTheme.ORIGINAL
 
-        assertTrue(
-            "Night primary must be bright white for button/label readability",
-            MyPlayerNightColorScheme.primary.luminance() > 0.8f
+        assertEquals(
+            "Night primary must match BitChord dark key accent (#FA586A)",
+            BitChordKeyColorDark,
+            MyPlayerNightColorScheme.primary
+        )
+        assertEquals(
+            "Night background must match BitChord dark page surface (#1F1F1F)",
+            BitChordPageDark,
+            MyPlayerNightColorScheme.background
         )
         assertTrue(
-            "Night onPrimary must be dark charcoal on white primary pills",
-            MyPlayerNightColorScheme.onPrimary.luminance() < 0.2f
+            "Night onPrimary must be bright white for button/label readability on key color",
+            MyPlayerNightColorScheme.onPrimary.luminance() > 0.8f
         )
         assertTrue(
-            "Night onSecondary must be dark ink",
-            MyPlayerNightColorScheme.onSecondary.luminance() < 0.2f
+            "Night onBackground must be bright legible text on #1F1F1F",
+            MyPlayerNightColorScheme.onBackground.luminance() > 0.7f
         )
         assertTrue(
             "Night onError must be bright white",

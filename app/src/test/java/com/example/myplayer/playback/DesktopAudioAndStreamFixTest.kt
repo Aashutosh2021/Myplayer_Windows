@@ -203,4 +203,64 @@ class DesktopAudioAndStreamFixTest {
             )
         )
     }
+
+    @Test
+    fun resolveTargetSampleRateHz_matchesSourceRatesWithoutFake96kUpsampling() {
+        val allSupported: (Int) -> Boolean = { true }
+        val only441: (Int) -> Boolean = { it == 44_100 }
+
+        assertEquals(
+            44_100,
+            DesktopAudioBackend.resolveTargetSampleRateHz(44_100, isOnline = true, wantsBitPerfect = true, allSupported)
+        )
+        assertEquals(
+            48_000,
+            DesktopAudioBackend.resolveTargetSampleRateHz(48_000, isOnline = true, wantsBitPerfect = true, allSupported)
+        )
+        assertEquals(
+            88_200,
+            DesktopAudioBackend.resolveTargetSampleRateHz(88_200, isOnline = false, wantsBitPerfect = true, allSupported)
+        )
+        assertEquals(
+            96_000,
+            DesktopAudioBackend.resolveTargetSampleRateHz(96_000, isOnline = true, wantsBitPerfect = true, allSupported)
+        )
+        assertEquals(
+            192_000,
+            DesktopAudioBackend.resolveTargetSampleRateHz(192_000, isOnline = false, wantsBitPerfect = true, allSupported)
+        )
+        // Unknown online rate defaults to 48 kHz (not fake 96 kHz upsampling), or 44.1 kHz if 48 kHz unsupported.
+        assertEquals(
+            48_000,
+            DesktopAudioBackend.resolveTargetSampleRateHz(null, isOnline = true, wantsBitPerfect = true, allSupported)
+        )
+        assertEquals(
+            44_100,
+            DesktopAudioBackend.resolveTargetSampleRateHz(null, isOnline = true, wantsBitPerfect = true, only441)
+        )
+        assertEquals(
+            DesktopAudioBackend.DEFAULT_CALLBACK_RATE,
+            DesktopAudioBackend.resolveTargetSampleRateHz(96_000, isOnline = false, wantsBitPerfect = false, allSupported)
+        )
+    }
+
+    @Test
+    fun resolveTargetBitDepth_negotiates16_24_32WhenBitPerfect() {
+        assertEquals(16, DesktopAudioBackend.resolveTargetBitDepth(null, wantsBitPerfect = true))
+        assertEquals(16, DesktopAudioBackend.resolveTargetBitDepth(16, wantsBitPerfect = true))
+        assertEquals(24, DesktopAudioBackend.resolveTargetBitDepth(24, wantsBitPerfect = true))
+        assertEquals(32, DesktopAudioBackend.resolveTargetBitDepth(32, wantsBitPerfect = true))
+        assertEquals(16, DesktopAudioBackend.resolveTargetBitDepth(24, wantsBitPerfect = false))
+        assertEquals(16, DesktopAudioBackend.resolveTargetBitDepth(32, wantsBitPerfect = false))
+    }
+
+    @Test
+    fun isDrcFormat_filtersDrcWhileKeepingCleanOpusAndAac() {
+        assertTrue(InnertubeApi.isDrcFormat("251-drc", null, isDrcFlag = false))
+        assertTrue(InnertubeApi.isDrcFormat("140", "en.DRC", isDrcFlag = false))
+        assertTrue(InnertubeApi.isDrcFormat("251", null, isDrcFlag = true))
+        assertFalse(InnertubeApi.isDrcFormat("251", "en.4", isDrcFlag = false))
+        assertFalse(InnertubeApi.isDrcFormat("774", null, isDrcFlag = false))
+        assertFalse(InnertubeApi.isDrcFormat("140", "en.4", isDrcFlag = false))
+    }
 }

@@ -551,6 +551,60 @@ fun NowPlayingScreen(
         }
     }
 
+    // ── BITCHORD FULL-SCREEN NOW PLAYING (Default in Original UI) ──
+    if (!ThemeState.isCrimsonTheme && myplayerState.playerStyle == PlayerStyleMode.BITCHORD) {
+        BitChordNowPlayingScreen(
+            title = title,
+            artist = artist,
+            artUri = artUri,
+            durationMs = duration,
+            isPlaying = isPlaying,
+            positionState = positionState,
+            onPlayPauseClick = onPlayPauseClick,
+            onNextClick = onNextClick,
+            onPreviousClick = onPreviousClick,
+            onSeek = onSeek,
+            onBackClick = onBackClick,
+            sleepTimerRemaining = sleepTimerRemaining,
+            isFavorite = isFavorite,
+            onToggleFavorite = onToggleFavorite,
+            isShuffleOn = isShuffleOn,
+            onToggleShuffle = onToggleShuffle,
+            repeatMode = repeatMode,
+            onCycleRepeatMode = onCycleRepeatMode,
+            canDownload = canDownload,
+            isDownloaded = isDownloaded,
+            isDownloading = isDownloading,
+            onDownloadClick = onDownloadClick,
+            onRemoveDownloadClick = { showRemoveConfirm = true },
+            onExportAudioFileClick = onExportAudioFileClick,
+            audioQuality = audioQuality,
+            automixTelemetry = automixTelemetry,
+            lyricsViewModel = lyricsViewModel,
+            sideTracks = sideTracks,
+            sideTrackTitle = sideTrackTitle,
+            onSideTrackClick = onSideTrackClick,
+            onContextChange = onContextChange,
+            playerVolume = playerVolume,
+            onVolumeChange = onVolumeChange,
+            onToggleMute = onToggleMute,
+            onOpenSleepTimer = { showSleepTimer = true },
+            onOpenAddToPlaylist = { showAddToPlaylistDialog = true },
+            onOpenStemStudio = onOpenStemStudio,
+            onOpenSignalPath = { showQualityDetails = true },
+            onOpenAutoMix = { showAutoMixPopup = true },
+            onOpenCustomLyrics = { showCustomLyricsDialog = true },
+            onOpenCustomizeStyles = onOpenCustomizeStyles,
+            onNavigateToSettings = onNavigateToSettings,
+            onOpenQueueSheet = { showQueueSheet = true },
+            bitPerfectActive = com.example.myplayer.playback.DesktopAudioBackend.bitPerfectActive,
+            eqEnabled = myplayerState.eqEnabled,
+            spatialEnabled = myplayerState.spatialAudioEnabled,
+            autoEqModel = myplayerState.selectedAutoEqModel
+        )
+        return
+    }
+
     // ── ALWAYS 2-PANE HALF-SCREEN SPLIT ON WINDOWS FOR ALL 6 PLAYER STYLES ──
     Box(
         modifier = Modifier

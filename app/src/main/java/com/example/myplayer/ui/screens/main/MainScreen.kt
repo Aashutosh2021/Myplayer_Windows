@@ -22,10 +22,19 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import com.example.myplayer.playback.automix.AutoMixPhase
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -47,7 +56,8 @@ import com.example.myplayer.ui.screens.library.PlaylistDetailScreen
 import com.example.myplayer.ui.screens.nowplaying.NowPlayingScreen
 import com.example.myplayer.ui.screens.search.SearchScreen
 import com.example.myplayer.ui.screens.settings.SettingsScreen
-import com.example.myplayer.ui.theme.CloudBlueBackground
+import com.example.myplayer.ui.theme.BitChordPageDark
+import com.example.myplayer.ui.theme.BitChordPageLight
 import com.example.myplayer.ui.theme.CrimsonDayBg
 import com.example.myplayer.ui.theme.ThemeState
 
@@ -88,17 +98,54 @@ fun MainScreen(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val currentRoute = currentDestination?.route
-    LaunchedEffect(currentRoute) {
-        com.example.myplayer.telemetry.MyPlayerTelemetry.setActiveScreen(currentRoute ?: "Home")
+    var sidePanelMode by remember { mutableStateOf(BitChordSidePanelMode.NONE) }
+    var isBitChordPlayerOpen by remember { mutableStateOf(false) }
+
+    val openNowPlaying: () -> Unit = {
+        if (!ThemeState.isCrimsonTheme) {
+            isBitChordPlayerOpen = true
+        } else {
+            navController.navigate(Screen.NowPlaying.route) { launchSingleTop = true }
+        }
+    }
+
+    // Intercept any direct NavController navigation (e.g. deep links) to NowPlaying while in BitChord mode
+    // so it opens as a full-window overlay over the pushed-back shell instead of replacing the route.
+    LaunchedEffect(currentRoute, ThemeState.isCrimsonTheme) {
+        if (currentRoute == Screen.NowPlaying.route && !ThemeState.isCrimsonTheme) {
+            navController.popBackStack()
+            isBitChordPlayerOpen = true
+        }
+        if (ThemeState.isCrimsonTheme) {
+            sidePanelMode = BitChordSidePanelMode.NONE
+            if (isBitChordPlayerOpen) {
+                isBitChordPlayerOpen = false
+                navController.navigate(Screen.NowPlaying.route) { launchSingleTop = true }
+            }
+        }
+    }
+
+    val isOnNowPlaying = (currentRoute == Screen.NowPlaying.route) || isBitChordPlayerOpen
+    LaunchedEffect(isOnNowPlaying) {
+        if (isOnNowPlaying) sidePanelMode = BitChordSidePanelMode.NONE
+    }
+    LaunchedEffect(currentRoute, isBitChordPlayerOpen) {
+        com.example.myplayer.telemetry.MyPlayerTelemetry.setActiveScreen(
+            if (isBitChordPlayerOpen) Screen.NowPlaying.route else (currentRoute ?: "Home")
+        )
     }
 
     val currentSong by viewModel.currentSong.collectAsStateWithLifecycle()
     val currentOnlineSong by viewModel.currentOnlineSong.collectAsStateWithLifecycle()
     val isPlaying by viewModel.isPlaying.collectAsStateWithLifecycle()
     val playerVolume by viewModel.playerVolume.collectAsStateWithLifecycle()
+    val allPlaylists by viewModel.allPlaylists.collectAsStateWithLifecycle()
+    val automixTelemetry by viewModel.automixTelemetry.collectAsStateWithLifecycle()
+    val sideTracks by viewModel.sideTracks.collectAsStateWithLifecycle()
+    val sideTrackContextTitle by viewModel.contextTitle.collectAsStateWithLifecycle()
+    val positionState = viewModel.currentPosition.collectAsStateWithLifecycle()
     var lastNonZeroVolume by remember { mutableFloatStateOf(if (playerVolume > 0f) playerVolume else 1.0f) }
 
-    val isOnNowPlaying = currentRoute == Screen.NowPlaying.route
     val hasActiveMainModal = showStylePicker ||
         MyPlayerVibeCheckManager.activePopup != null ||
         (shortcutState?.hasNowPlayingModal == true)
@@ -151,7 +198,7 @@ fun MainScreen(
         }
     }
 
-    LaunchedEffect(shortcutState, isOnNowPlaying, hasActiveMainModal, showStylePicker) {
+    LaunchedEffect(shortcutState, isOnNowPlaying, hasActiveMainModal, showStylePicker, sidePanelMode, isBitChordPlayerOpen) {
         if (shortcutState != null) {
             shortcutState.isOnNowPlaying = isOnNowPlaying
             shortcutState.hasActiveModal = hasActiveMainModal
@@ -166,8 +213,16 @@ fun MainScreen(
                         true
                     }
                     shortcutState.onNowPlayingEscape?.invoke() == true -> true
+                    isBitChordPlayerOpen -> {
+                        isBitChordPlayerOpen = false
+                        true
+                    }
                     currentRoute == Screen.NowPlaying.route -> {
                         navController.popBackStack()
+                        true
+                    }
+                    !ThemeState.isCrimsonTheme && sidePanelMode != BitChordSidePanelMode.NONE -> {
+                        sidePanelMode = BitChordSidePanelMode.NONE
                         true
                     }
                     else -> false
@@ -325,8 +380,56 @@ fun MainScreen(
         )
     }
 
-    val mainCanvasBg = if (ThemeState.isCrimsonTheme) CrimsonDayBg else CloudBlueBackground
-    Row(modifier = Modifier.fillMaxSize().background(mainCanvasBg)) {
+    val mainCanvasBg = when {
+        ThemeState.isCrimsonTheme -> CrimsonDayBg
+        ThemeState.isDarkMode -> BitChordPageDark
+        else -> BitChordPageLight
+    }
+    val depthActive = isBitChordPlayerOpen && !ThemeState.isCrimsonTheme
+    val depthEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+    val shellScale by animateFloatAsState(
+        targetValue = if (depthActive) 0.92f else 1f,
+        animationSpec = tween(durationMillis = if (depthActive) 480 else 420, easing = depthEasing),
+        label = "bitChordShellScale"
+    )
+    val shellAlpha by animateFloatAsState(
+        targetValue = if (depthActive) 0.55f else 1f,
+        animationSpec = tween(durationMillis = if (depthActive) 360 else 320),
+        label = "bitChordShellAlpha"
+    )
+    val shellCorner by animateDpAsState(
+        targetValue = if (depthActive) 22.dp else 0.dp,
+        animationSpec = tween(durationMillis = if (depthActive) 420 else 360, easing = depthEasing),
+        label = "bitChordShellCorner"
+    )
+    val sidePanelVisible = !isOnNowPlaying && !ThemeState.isCrimsonTheme && sidePanelMode != BitChordSidePanelMode.NONE
+    val pillEndShift by animateDpAsState(
+        targetValue = if (sidePanelVisible) 300.dp else 0.dp,
+        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        label = "miniPlayerPanelShift"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(if (depthActive || shellCorner > 0.5.dp) Color.Black else mainCanvasBg)
+    ) {
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                scaleX = shellScale
+                scaleY = shellScale
+                alpha = shellAlpha
+                if (shellCorner > 0.5.dp) {
+                    shape = RoundedCornerShape(shellCorner)
+                    clip = true
+                } else {
+                    clip = false
+                }
+            }
+            .background(mainCanvasBg)
+    ) {
         FloatingNavBar(
             currentRoute = currentRoute,
             onNavigate = { route ->
@@ -350,20 +453,30 @@ fun MainScreen(
                         restoreState = true
                     }
                 }
-            }
+            },
+            playlists = allPlaylists,
+            onPlaylistClick = { playlistId ->
+                navController.navigate("playlist_detail/$playlistId") {
+                    launchSingleTop = true
+                }
+            },
+            userName = accountDisplayName.ifBlank { myplayerState.username },
+            isPlaying = isPlaying
         )
 
         val density = androidx.compose.ui.platform.LocalDensity.current
         var barHeight by remember { mutableStateOf(0.dp) }
 
+        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
         Scaffold(
-            modifier = Modifier.weight(1f).fillMaxHeight(),
+            modifier = Modifier.fillMaxSize(),
             containerColor = mainCanvasBg,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(end = pillEndShift)
                         .onGloballyPositioned { barHeight = with(density) { it.size.height.toDp() } }
                         .background(androidx.compose.ui.graphics.Color.Transparent),
                     contentAlignment = Alignment.BottomCenter
@@ -403,9 +516,24 @@ fun MainScreen(
                             onPlayPauseClick = { viewModel.playPause() },
                             onNextClick = { viewModel.skipToNext() },
                             onPreviousClick = { viewModel.skipToPrevious() },
-                            onPlayerClick = {
-                                navController.navigate(Screen.NowPlaying.route) { launchSingleTop = true }
-                            }
+                            onPlayerClick = openNowPlaying,
+                            onLyricsClick = {
+                                sidePanelMode = if (sidePanelMode == BitChordSidePanelMode.LYRICS) {
+                                    BitChordSidePanelMode.NONE
+                                } else {
+                                    BitChordSidePanelMode.LYRICS
+                                }
+                            },
+                            isLyricsOpen = sidePanelMode == BitChordSidePanelMode.LYRICS,
+                            onUpNextClick = {
+                                sidePanelMode = if (sidePanelMode == BitChordSidePanelMode.UP_NEXT) {
+                                    BitChordSidePanelMode.NONE
+                                } else {
+                                    BitChordSidePanelMode.UP_NEXT
+                                }
+                            },
+                            isUpNextOpen = sidePanelMode == BitChordSidePanelMode.UP_NEXT,
+                            isMixing = automixTelemetry.phase == AutoMixPhase.BLENDING
                         )
                     }
                 }
@@ -452,9 +580,7 @@ fun MainScreen(
             ) {
                 composable(Screen.Home.route) {
                     HomeScreen(
-                        onNavigateToNowPlaying = {
-                            navController.navigate(Screen.NowPlaying.route) { launchSingleTop = true }
-                        },
+                        onNavigateToNowPlaying = openNowPlaying,
                         onNavigateToSettings = {
                             navController.navigate(Screen.Settings.route) { launchSingleTop = true }
                         },
@@ -463,26 +589,20 @@ fun MainScreen(
                 }
                 composable(Screen.Search.route) {
                     SearchScreen(
-                        onNavigateToNowPlaying = {
-                            navController.navigate(Screen.NowPlaying.route) { launchSingleTop = true }
-                        },
+                        onNavigateToNowPlaying = openNowPlaying,
                         bottomPadding = effectiveBottomPadding
                     )
                 }
                 composable(Screen.Trending.route) {
                     com.example.myplayer.ui.screens.trending.TrendingScreen(
-                        onNavigateToNowPlaying = {
-                            navController.navigate(Screen.NowPlaying.route) { launchSingleTop = true }
-                        },
+                        onNavigateToNowPlaying = openNowPlaying,
                         bottomPadding = effectiveBottomPadding,
                         viewModel = homeViewModel
                     )
                 }
                 composable(Screen.Downloads.route) {
                     DownloadsScreen(
-                        onNavigateToNowPlaying = {
-                            navController.navigate(Screen.NowPlaying.route) { launchSingleTop = true }
-                        },
+                        onNavigateToNowPlaying = openNowPlaying,
                         bottomPadding = effectiveBottomPadding
                     )
                 }
@@ -494,7 +614,7 @@ fun MainScreen(
                         onPlaySong = { songs, index ->
                             viewModel.setPlaylistMixContext(null, false)
                             viewModel.playPlaylist(songs, index)
-                            navController.navigate(Screen.NowPlaying.route) { launchSingleTop = true }
+                            openNowPlaying()
                         },
                         onNavigateToSettings = {
                             navController.navigate(Screen.Settings.route)
@@ -515,7 +635,7 @@ fun MainScreen(
                         onBack = { navController.popBackStack() },
                         onPlaySong = { songs: List<com.example.myplayer.data.repository.PlayableSong>, index: Int ->
                             viewModel.playPlaylist(songs, index)
-                            navController.navigate(Screen.NowPlaying.route) { launchSingleTop = true }
+                            openNowPlaying()
                         }
                     )
                 }
@@ -539,77 +659,16 @@ fun MainScreen(
                             fadeOut()
                     }
                 ) {
-                    val sleepTimerRemaining by viewModel.sleepTimerRemainingSeconds.collectAsStateWithLifecycle()
-                    val sleepTimerPauseWhenSongEnd by viewModel.sleepTimerPauseWhenSongEnd.collectAsStateWithLifecycle()
-                    val sleepTimerFadeSeconds by viewModel.sleepTimerFadeSeconds.collectAsStateWithLifecycle()
-                    val sleepTimerStopAfterSong by viewModel.sleepTimerStopAfterSong.collectAsStateWithLifecycle()
-                    val btCodecTelemetry by viewModel.bluetoothCodecTelemetry.collectAsStateWithLifecycle()
-                    val isFavorite by viewModel.isFavorite.collectAsStateWithLifecycle()
-                    val isShuffleOn by viewModel.isShuffleOn.collectAsStateWithLifecycle()
-                    val repeatMode by viewModel.repeatMode.collectAsStateWithLifecycle()
-                    val liveDurationMs by viewModel.currentDuration.collectAsStateWithLifecycle()
-                    val durationMs = liveDurationMs.takeIf { it > 0L } ?: currentSong?.duration?.takeIf { it > 0L } ?: 0L
-                    val canDownload by viewModel.isCurrentSongOnline.collectAsStateWithLifecycle()
-                    val isDownloaded by viewModel.isCurrentSongDownloaded.collectAsStateWithLifecycle()
-                    val isDownloading by viewModel.isCurrentSongDownloading.collectAsStateWithLifecycle()
-                    val currentAudioQuality by viewModel.currentAudioQuality.collectAsStateWithLifecycle()
-                    val automixTelemetry by viewModel.automixTelemetry.collectAsStateWithLifecycle()
-                    val positionState = viewModel.currentPosition.collectAsStateWithLifecycle()
-                    val sideTracks by viewModel.sideTracks.collectAsStateWithLifecycle()
-                    val sideTrackTitle by viewModel.contextTitle.collectAsStateWithLifecycle()
-                    val playbackContext by viewModel.playbackSourceContext.collectAsStateWithLifecycle()
-                    val playlists by viewModel.allPlaylists.collectAsStateWithLifecycle()
-                    val playerVolume by viewModel.playerVolume.collectAsStateWithLifecycle()
-
-                    NowPlayingScreen(
+                    NowPlayingHostContent(
+                        viewModel = viewModel,
                         myplayerState = myplayerState,
-                        canDownload = canDownload,
-                        isDownloaded = isDownloaded,
-                        isDownloading = isDownloading,
-                        onDownloadClick = { viewModel.downloadCurrentSong() },
-                        onRemoveDownloadClick = { viewModel.removeCurrentSongDownload() },
-                        onExportAudioFileClick = { fmt -> viewModel.exportCurrentSongAsFile(fmt) },
-                        audioQuality = currentAudioQuality,
-                        btCodecTelemetry = btCodecTelemetry,
-                        automixTelemetry = automixTelemetry,
-                        title = displayTitle,
-                        artist = displayArtist,
-                        artUri = currentSong?.albumArt ?: currentOnlineSong?.thumbnailUrl,
-                        durationMs = durationMs,
+                        currentSong = currentSong,
+                        currentOnlineSong = currentOnlineSong,
+                        displayTitle = displayTitle,
+                        displayArtist = displayArtist,
                         isPlaying = isPlaying,
-                        positionState = positionState,
-                        onPlayPauseClick = { viewModel.playPause() },
-                        onNextClick = { viewModel.skipToNext() },
-                        onPreviousClick = { viewModel.skipToPrevious() },
-                        onSeek = { viewModel.seekTo(it) },
                         onBackClick = { navController.popBackStack() },
-                        isFavorite = isFavorite,
-                        onToggleFavorite = { viewModel.toggleFavorite() },
-                        sleepTimerRemaining = sleepTimerRemaining,
-                        sleepTimerPauseWhenSongEnd = sleepTimerPauseWhenSongEnd,
-                        sleepTimerFadeSeconds = sleepTimerFadeSeconds,
-                        sleepTimerStopAfterSong = sleepTimerStopAfterSong,
-                        onSleepTimerFadeSecondsChange = { viewModel.setSleepTimerFadeSeconds(it) },
-                        onSleepTimerStopAfterSongChange = { viewModel.setSleepTimerStopAfterSong(it) },
-                        onStartEndOfTrackSleepTimer = { viewModel.startEndOfTrackSleepTimer() },
-                        onStartSleepTimer = { viewModel.startSleepTimer(it) },
-                        onCancelSleepTimer = { viewModel.cancelSleepTimer() },
-                        isShuffleOn = isShuffleOn,
-                        onToggleShuffle = { viewModel.toggleShuffle() },
-                        repeatMode = repeatMode,
-                        onCycleRepeatMode = { viewModel.cycleRepeatMode() },
                         onNavigateToSettings = { navController.navigate(Screen.Settings.route) { launchSingleTop = true } },
-                        sideTracks = sideTracks,
-                        sideTrackTitle = sideTrackTitle,
-                        playbackContext = playbackContext,
-                        onSideTrackClick = { viewModel.playSideTrack(it) },
-                        onContextChange = { viewModel.setSideTrackContext(it) },
-                        playlists = playlists,
-                        onAddToPlaylist = { viewModel.addCurrentSongToPlaylist(it) },
-                        onAddTrackToPlaylist = { playlistId, track -> viewModel.addSongToPlaylist(playlistId, track) },
-                        onCreatePlaylistAndAdd = { viewModel.createPlaylistAndAdd(it) },
-                        playerVolume = playerVolume,
-                        onVolumeChange = { viewModel.setPlayerVolume(it) },
                         onOpenCustomizeStyles = { showStylePicker = true },
                         onOpenStemStudio = { navController.navigate(Screen.StemStudio.route) { launchSingleTop = true } }
                     )
@@ -687,7 +746,7 @@ fun MainScreen(
                 composable(Screen.SyncPlay.route) {
                     com.example.myplayer.sync.ui.SyncPlayScreen(
                         onBack = { navController.popBackStack() },
-                        onNavigateToNowPlaying = { navController.navigate(Screen.NowPlaying.route) { launchSingleTop = true } }
+                        onNavigateToNowPlaying = openNowPlaying
                     )
                 }
                 composable(Screen.AudioPlayback.route) {
@@ -709,5 +768,162 @@ fun MainScreen(
                 )
             }
         }
+
+        // Exact BitChord-PC 300.dp right-docked SidePanel (Lyrics & Up Next)
+        androidx.compose.animation.AnimatedVisibility(
+            visible = sidePanelVisible,
+            enter = slideInHorizontally(
+                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                initialOffsetX = { it }
+            ) + fadeIn(tween(180)),
+            exit = slideOutHorizontally(
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                targetOffsetX = { it }
+            ) + fadeOut(tween(140)),
+            modifier = Modifier.align(Alignment.CenterEnd)
+        ) {
+            BitChordSidePanel(
+                mode = sidePanelMode,
+                sideTracks = sideTracks,
+                contextTitle = sideTrackContextTitle,
+                positionState = positionState,
+                isPlaying = isPlaying,
+                onSideTrackClick = { viewModel.playSideTrack(it) },
+                onSeek = { viewModel.seekTo(it) },
+                onClose = { sidePanelMode = BitChordSidePanelMode.NONE }
+            )
+        }
+        }
     }
+
+    // Full-window BitChord NowPlaying overlay rendered above the depth-pushed-back shell
+    AnimatedVisibility(
+        visible = isBitChordPlayerOpen && !ThemeState.isCrimsonTheme,
+        enter = slideInVertically(
+            initialOffsetY = { it / 5 },
+            animationSpec = tween(durationMillis = 380, easing = depthEasing)
+        ) + scaleIn(
+            initialScale = 0.94f,
+            animationSpec = tween(durationMillis = 380, easing = depthEasing)
+        ) + fadeIn(tween(240)),
+        exit = slideOutVertically(
+            targetOffsetY = { it / 5 },
+            animationSpec = tween(durationMillis = 300, easing = depthEasing)
+        ) + scaleOut(
+            targetScale = 0.95f,
+            animationSpec = tween(durationMillis = 300, easing = depthEasing)
+        ) + fadeOut(tween(200)),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        NowPlayingHostContent(
+            viewModel = viewModel,
+            myplayerState = myplayerState,
+            currentSong = currentSong,
+            currentOnlineSong = currentOnlineSong,
+            displayTitle = displayTitle,
+            displayArtist = displayArtist,
+            isPlaying = isPlaying,
+            onBackClick = { isBitChordPlayerOpen = false },
+            onNavigateToSettings = {
+                isBitChordPlayerOpen = false
+                navController.navigate(Screen.Settings.route) { launchSingleTop = true }
+            },
+            onOpenCustomizeStyles = { showStylePicker = true },
+            onOpenStemStudio = {
+                isBitChordPlayerOpen = false
+                navController.navigate(Screen.StemStudio.route) { launchSingleTop = true }
+            }
+        )
+    }
+    }
+}
+
+@Composable
+private fun NowPlayingHostContent(
+    viewModel: MainViewModel,
+    myplayerState: MyPlayerUiStateHolder,
+    currentSong: com.example.myplayer.data.local.entity.SongEntity?,
+    currentOnlineSong: com.example.myplayer.data.online.model.OnlineSong?,
+    displayTitle: String?,
+    displayArtist: String?,
+    isPlaying: Boolean,
+    onBackClick: () -> Unit,
+    onNavigateToSettings: () -> Unit,
+    onOpenCustomizeStyles: () -> Unit,
+    onOpenStemStudio: () -> Unit
+) {
+    val sleepTimerRemaining by viewModel.sleepTimerRemainingSeconds.collectAsStateWithLifecycle()
+    val sleepTimerPauseWhenSongEnd by viewModel.sleepTimerPauseWhenSongEnd.collectAsStateWithLifecycle()
+    val sleepTimerFadeSeconds by viewModel.sleepTimerFadeSeconds.collectAsStateWithLifecycle()
+    val sleepTimerStopAfterSong by viewModel.sleepTimerStopAfterSong.collectAsStateWithLifecycle()
+    val btCodecTelemetry by viewModel.bluetoothCodecTelemetry.collectAsStateWithLifecycle()
+    val isFavorite by viewModel.isFavorite.collectAsStateWithLifecycle()
+    val isShuffleOn by viewModel.isShuffleOn.collectAsStateWithLifecycle()
+    val repeatMode by viewModel.repeatMode.collectAsStateWithLifecycle()
+    val liveDurationMs by viewModel.currentDuration.collectAsStateWithLifecycle()
+    val durationMs = liveDurationMs.takeIf { it > 0L } ?: currentSong?.duration?.takeIf { it > 0L } ?: 0L
+    val canDownload by viewModel.isCurrentSongOnline.collectAsStateWithLifecycle()
+    val isDownloaded by viewModel.isCurrentSongDownloaded.collectAsStateWithLifecycle()
+    val isDownloading by viewModel.isCurrentSongDownloading.collectAsStateWithLifecycle()
+    val currentAudioQuality by viewModel.currentAudioQuality.collectAsStateWithLifecycle()
+    val automixTelemetry by viewModel.automixTelemetry.collectAsStateWithLifecycle()
+    val positionState = viewModel.currentPosition.collectAsStateWithLifecycle()
+    val sideTracks by viewModel.sideTracks.collectAsStateWithLifecycle()
+    val sideTrackTitle by viewModel.contextTitle.collectAsStateWithLifecycle()
+    val playbackContext by viewModel.playbackSourceContext.collectAsStateWithLifecycle()
+    val playlists by viewModel.allPlaylists.collectAsStateWithLifecycle()
+    val playerVolume by viewModel.playerVolume.collectAsStateWithLifecycle()
+
+    NowPlayingScreen(
+        myplayerState = myplayerState,
+        canDownload = canDownload,
+        isDownloaded = isDownloaded,
+        isDownloading = isDownloading,
+        onDownloadClick = { viewModel.downloadCurrentSong() },
+        onRemoveDownloadClick = { viewModel.removeCurrentSongDownload() },
+        onExportAudioFileClick = { fmt -> viewModel.exportCurrentSongAsFile(fmt) },
+        audioQuality = currentAudioQuality,
+        btCodecTelemetry = btCodecTelemetry,
+        automixTelemetry = automixTelemetry,
+        title = displayTitle,
+        artist = displayArtist,
+        artUri = currentSong?.albumArt ?: currentOnlineSong?.thumbnailUrl,
+        durationMs = durationMs,
+        isPlaying = isPlaying,
+        positionState = positionState,
+        onPlayPauseClick = { viewModel.playPause() },
+        onNextClick = { viewModel.skipToNext() },
+        onPreviousClick = { viewModel.skipToPrevious() },
+        onSeek = { viewModel.seekTo(it) },
+        onBackClick = onBackClick,
+        isFavorite = isFavorite,
+        onToggleFavorite = { viewModel.toggleFavorite() },
+        sleepTimerRemaining = sleepTimerRemaining,
+        sleepTimerPauseWhenSongEnd = sleepTimerPauseWhenSongEnd,
+        sleepTimerFadeSeconds = sleepTimerFadeSeconds,
+        sleepTimerStopAfterSong = sleepTimerStopAfterSong,
+        onSleepTimerFadeSecondsChange = { viewModel.setSleepTimerFadeSeconds(it) },
+        onSleepTimerStopAfterSongChange = { viewModel.setSleepTimerStopAfterSong(it) },
+        onStartEndOfTrackSleepTimer = { viewModel.startEndOfTrackSleepTimer() },
+        onStartSleepTimer = { viewModel.startSleepTimer(it) },
+        onCancelSleepTimer = { viewModel.cancelSleepTimer() },
+        isShuffleOn = isShuffleOn,
+        onToggleShuffle = { viewModel.toggleShuffle() },
+        repeatMode = repeatMode,
+        onCycleRepeatMode = { viewModel.cycleRepeatMode() },
+        onNavigateToSettings = onNavigateToSettings,
+        sideTracks = sideTracks,
+        sideTrackTitle = sideTrackTitle,
+        playbackContext = playbackContext,
+        onSideTrackClick = { viewModel.playSideTrack(it) },
+        onContextChange = { viewModel.setSideTrackContext(it) },
+        playlists = playlists,
+        onAddToPlaylist = { viewModel.addCurrentSongToPlaylist(it) },
+        onAddTrackToPlaylist = { playlistId, track -> viewModel.addSongToPlaylist(playlistId, track) },
+        onCreatePlaylistAndAdd = { viewModel.createPlaylistAndAdd(it) },
+        playerVolume = playerVolume,
+        onVolumeChange = { viewModel.setPlayerVolume(it) },
+        onOpenCustomizeStyles = onOpenCustomizeStyles,
+        onOpenStemStudio = onOpenStemStudio
+    )
 }

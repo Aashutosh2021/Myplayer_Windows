@@ -34,17 +34,23 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -60,13 +66,16 @@ import com.example.myplayer.ui.myplayer.MyPlayerAccentGreen
 import com.example.myplayer.ui.myplayer.MyPlayerAccentPurple
 import com.example.myplayer.ui.myplayer.rememberMyPlayerUiStateHolder
 import com.example.myplayer.ui.theme.*
+import kotlinx.coroutines.delay
 import javax.imageio.ImageIO
+import kotlin.math.abs
 
 /**
  * Lyrics tab for NowPlayingScreen.
  * Displays synced lyrics with real-time line highlighting, Lyrics Shader gradient,
  * High Quality Bloom glow, Lyrics Translation / Script dropdown, and PNG Lyric Card share.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun LyricsTab(
     lyricsState: LyricsUiState,
@@ -74,16 +83,22 @@ fun LyricsTab(
     onSeek: (Long) -> Unit = {},
     onAddCustomLyrics: () -> Unit = {},
     onRetryLyrics: () -> Unit = {},
+    isFullScreenDark: Boolean = false,
+    isPlaying: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val isCrimson = ThemeState.isCrimsonTheme
-    val isDark = ThemeState.effectiveDarkMode
+    val isCrimson = ThemeState.isCrimsonTheme && !isFullScreenDark
+    val isDark = ThemeState.effectiveDarkMode || isFullScreenDark
+    var isPanelHovered by remember { mutableStateOf(false) }
+    var isScriptMenuOpen by remember { mutableStateOf(false) }
     val textColor = when {
+        isFullScreenDark -> Color.White
         isCrimson -> CrimsonDayInk
         isDark -> Color.White
         else -> CharcoalPrimary
     }
     val textMuted = when {
+        isFullScreenDark -> Color.White.copy(alpha = 0.64f)
         isCrimson -> CrimsonDayMuted
         isDark -> Color.White.copy(alpha = 0.7f)
         else -> SlateSecondary
@@ -112,7 +127,9 @@ fun LyricsTab(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Transparent),
+            .background(Color.Transparent)
+            .onPointerEvent(PointerEventType.Enter) { isPanelHovered = true }
+            .onPointerEvent(PointerEventType.Exit) { isPanelHovered = false },
         contentAlignment = Alignment.TopCenter
     ) {
         when (lyricsState) {
@@ -224,16 +241,26 @@ fun LyricsTab(
 
             is LyricsUiState.Found -> {
                 val shareContext = LocalContext.current
+                val controlsAlpha by animateFloatAsState(
+                    targetValue = if (!isFullScreenDark || isPanelHovered || isScriptMenuOpen) 1f else 0f,
+                    animationSpec = tween(durationMillis = 200),
+                    label = "lyricsControlsAlpha"
+                )
                 Column(modifier = Modifier.fillMaxSize()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 12.dp, top = 8.dp, end = 8.dp, bottom = 4.dp),
+                            .graphicsLayer { alpha = controlsAlpha }
+                            .padding(start = if (isFullScreenDark) 8.dp else 12.dp, top = 8.dp, end = 8.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        LyricsScriptPicker(modifier = Modifier.weight(1f))
+                        LyricsScriptPicker(
+                            isFullScreenDark = isFullScreenDark,
+                            onMenuExpandedChange = { isScriptMenuOpen = it },
+                            modifier = Modifier.weight(1f)
+                        )
                         Spacer(Modifier.width(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             IconButton(
                                 onClick = {
                                     val lines = if (lyricsState.syncedLines.isNotEmpty()) {
@@ -276,18 +303,43 @@ fun LyricsTab(
                                     modifier = Modifier.size(17.dp)
                                 )
                             }
+                            IconButton(
+                                onClick = onRetryLyrics,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .pointerHoverIcon(PointerIcon.Hand)
+                            ) {
+                                Icon(
+                                    Icons.Filled.Refresh,
+                                    contentDescription = "Retry Lyrics",
+                                    tint = textMuted,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
                         }
                     }
 
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        val fullLyricSizeSp = when {
+                            maxWidth >= 680.dp -> 32f
+                            maxWidth >= 500.dp -> 29f
+                            else -> 26f
+                        }
                         if (lyricsState.syncedLines.isNotEmpty()) {
                             SyncedLyricsView(
                                 lines = lyricsState.syncedLines,
                                 positionMs = positionMs,
-                                onSeek = onSeek
+                                onSeek = onSeek,
+                                isFullScreenDark = isFullScreenDark,
+                                isPlaying = isPlaying,
+                                fullScreenFontSizeSp = fullLyricSizeSp
                             )
                         } else {
-                            PlainLyricsView(text = lyricsState.result.plainLyrics ?: "")
+                            PlainLyricsView(
+                                text = lyricsState.result.plainLyrics ?: "",
+                                isFullScreenDark = isFullScreenDark,
+                                fullScreenFontSizeSp = fullLyricSizeSp
+                            )
                         }
                     }
                 }
@@ -300,12 +352,48 @@ fun LyricsTab(
 private fun SyncedLyricsView(
     lines: List<Pair<Long, String>>,
     positionMs: State<Long>,
-    onSeek: (Long) -> Unit
+    onSeek: (Long) -> Unit,
+    isFullScreenDark: Boolean = false,
+    isPlaying: Boolean = true,
+    fullScreenFontSizeSp: Float = 28f
 ) {
-    val isCrimson = ThemeState.isCrimsonTheme
-    val isDark = ThemeState.effectiveDarkMode
-    val baseColor = if (isCrimson) CrimsonDayInk else if (isDark) Color.White else CharcoalPrimary
+    val isCrimson = ThemeState.isCrimsonTheme && !isFullScreenDark
+    val isDark = ThemeState.effectiveDarkMode || isFullScreenDark
+    val baseColor = if (isFullScreenDark) Color.White else if (isCrimson) CrimsonDayInk else if (isDark) Color.White else CharcoalPrimary
     val myplayerState = rememberMyPlayerUiStateHolder()
+
+    // Steered LyricClock for smooth jitter-free line progression
+    val lyricClock = remember(lines) { LyricClock(positionMs.value.toDouble()) }
+    var smoothedPosMs by remember(lines) { mutableLongStateOf(positionMs.value) }
+    val latestPos by rememberUpdatedState(positionMs.value)
+
+    LaunchedEffect(lines, isPlaying) {
+        var lastRawPos = latestPos
+        if (!isPlaying) {
+            lyricClock.hold(lastRawPos, LyricClock.defaultNowMs())
+            smoothedPosMs = lastRawPos
+            snapshotFlow { latestPos }.collect { pos ->
+                lyricClock.hold(pos, LyricClock.defaultNowMs())
+                smoothedPosMs = pos
+            }
+            return@LaunchedEffect
+        }
+
+        lyricClock.ingest(lastRawPos, LyricClock.defaultNowMs(), LyricClock.defaultNowMs())
+        while (true) {
+            val nowMs = LyricClock.defaultNowMs()
+            val rawPos = latestPos
+            if (abs(rawPos - lastRawPos) > 1200L) {
+                lyricClock.jumpTo(rawPos, nowMs)
+                lastRawPos = rawPos
+            } else if (rawPos != lastRawPos) {
+                lyricClock.ingest(rawPos, sampledAtMs = nowMs, nowMs = nowMs)
+                lastRawPos = rawPos
+            }
+            smoothedPosMs = lyricClock.advance(nowMs).toLong()
+            delay(33L)
+        }
+    }
 
     val infinite = rememberInfiniteTransition(label = "lyricsShaderAnim")
     val shaderShift by infinite.animateFloat(
@@ -320,7 +408,7 @@ private fun SyncedLyricsView(
 
     val activeIndexState = remember(lines) {
         derivedStateOf {
-            val pos = positionMs.value
+            val pos = smoothedPosMs
             var lo = 0
             var hi = lines.size - 1
             var idx = -1
@@ -348,18 +436,56 @@ private fun SyncedLyricsView(
         }
     }
 
+    val topFadeFraction by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 0.12f
+            else (listState.firstVisibleItemScrollOffset / 120f).coerceIn(0f, 1f) * 0.12f
+        }
+    }
+
+    val fadeModifier = if (isFullScreenDark) {
+        Modifier
+            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+            .drawWithContent {
+                drawContent()
+                val topStop = topFadeFraction.coerceIn(0f, 0.2f)
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0f to if (topStop > 0.002f) Color.Transparent else Color.Black,
+                        topStop.coerceAtLeast(0.001f) to Color.Black,
+                        0.76f to Color.Black,
+                        1f to Color.Transparent
+                    ),
+                    blendMode = BlendMode.DstIn
+                )
+            }
+    } else Modifier
+
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .then(fadeModifier),
+        contentPadding = if (isFullScreenDark) {
+            PaddingValues(start = 8.dp, end = 16.dp, top = 40.dp, bottom = 96.dp)
+        } else {
+            PaddingValues(horizontal = 24.dp, vertical = 20.dp)
+        },
+        verticalArrangement = Arrangement.spacedBy(
+            if (isFullScreenDark) (fullScreenFontSizeSp * 0.70f).dp else 16.dp
+        )
     ) {
         itemsIndexed(lines, key = { index, _ -> "synced_$index" }) { index, (timestampMs, lyricLine) ->
             val isActive = index == activeIndex
             val isPast = index < activeIndex
+            val isFar = activeIndex >= 0 && abs(index - activeIndex) > 3
 
             val scale by animateFloatAsState(
-                targetValue = if (isActive) 1.15f else 1f,
+                targetValue = when {
+                    isFullScreenDark -> if (isActive) 1.02f else 1f
+                    isActive -> 1.15f
+                    else -> 1f
+                },
                 animationSpec = if (myplayerState.smoothAnimations) {
                     spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
                 } else {
@@ -369,6 +495,9 @@ private fun SyncedLyricsView(
             )
             val color by animateColorAsState(
                 targetValue = when {
+                    isFullScreenDark && isActive -> Color.White.copy(alpha = 0.94f)
+                    isFullScreenDark && isFar -> Color.White.copy(alpha = 0.32f)
+                    isFullScreenDark -> Color.White.copy(alpha = 0.42f)
                     isActive -> baseColor
                     isPast -> baseColor.copy(alpha = 0.55f)
                     else -> baseColor.copy(alpha = 0.35f)
@@ -386,7 +515,7 @@ private fun SyncedLyricsView(
                                 .brutalistShadow(offsetX = 4.dp, offsetY = 4.dp, shadowColor = CrimsonDayInk, enabled = true)
                                 .background(CrimsonGold, RectangleShape)
                                 .border(BorderStroke(2.dp, CrimsonDayInk), RectangleShape)
-                            !isCrimson && isActive && myplayerState.highQualityBloom -> Modifier
+                            !isFullScreenDark && !isCrimson && isActive && myplayerState.highQualityBloom -> Modifier
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(
                                     Brush.horizontalGradient(
@@ -398,31 +527,54 @@ private fun SyncedLyricsView(
                                         )
                                     )
                                 )
-                            else -> Modifier.clip(themeShape(14.dp))
+                            else -> Modifier.clip(if (isFullScreenDark) RoundedCornerShape(12.dp) else themeShape(14.dp))
                         }
                     )
                     .pointerHoverIcon(PointerIcon.Hand)
-                    .clickable { onSeek(timestampMs) }
-                    .padding(vertical = if (isCrimson && isActive) 10.dp else 6.dp, horizontal = 14.dp),
-                contentAlignment = Alignment.Center
+                    .clickable {
+                        lyricClock.jumpTo(timestampMs, LyricClock.defaultNowMs())
+                        smoothedPosMs = timestampMs
+                        onSeek(timestampMs)
+                    }
+                    .padding(
+                        vertical = when {
+                            isCrimson && isActive -> 10.dp
+                            isFullScreenDark -> 4.dp
+                            else -> 6.dp
+                        },
+                        horizontal = if (isFullScreenDark) 6.dp else 14.dp
+                    ),
+                contentAlignment = if (isFullScreenDark) Alignment.CenterStart else Alignment.Center
             ) {
-                val activeShadow = if (!isCrimson && isActive && myplayerState.highQualityBloom) {
+                val activeShadow = if (!isFullScreenDark && !isCrimson && isActive && myplayerState.highQualityBloom) {
                     Shadow(
                         color = MyPlayerAccentGreen.copy(alpha = 0.72f),
                         offset = Offset.Zero,
                         blurRadius = 26f
                     )
+                } else if (isFullScreenDark && isActive) {
+                    Shadow(
+                        color = Color.White.copy(alpha = 0.22f),
+                        offset = Offset.Zero,
+                        blurRadius = 18f
+                    )
                 } else null
 
-                val textStyle = if (isCrimson && isActive) {
-                    MaterialTheme.typography.bodyLarge.copy(
+                val textStyle = when {
+                    isFullScreenDark -> MaterialTheme.typography.headlineSmall.copy(
+                        color = color,
+                        fontSize = fullScreenFontSizeSp.sp,
+                        lineHeight = (fullScreenFontSizeSp * 1.28f).sp,
+                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+                        shadow = activeShadow
+                    )
+                    isCrimson && isActive -> MaterialTheme.typography.bodyLarge.copy(
                         color = contrastInkFor(CrimsonGold),
                         fontSize = 23.sp,
                         lineHeight = 31.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
-                } else if (!isCrimson && isActive && myplayerState.lyricsShader) {
-                    MaterialTheme.typography.bodyLarge.copy(
+                    !isCrimson && isActive && myplayerState.lyricsShader -> MaterialTheme.typography.bodyLarge.copy(
                         brush = Brush.linearGradient(
                             colors = listOf(
                                 baseColor,
@@ -438,8 +590,7 @@ private fun SyncedLyricsView(
                         lineHeight = 26.sp,
                         shadow = activeShadow
                     )
-                } else {
-                    MaterialTheme.typography.bodyLarge.copy(
+                    else -> MaterialTheme.typography.bodyLarge.copy(
                         color = color,
                         fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Normal,
                         fontSize = 16.sp,
@@ -451,10 +602,14 @@ private fun SyncedLyricsView(
                 Text(
                     text = lyricLine.ifBlank { "\u2022" },
                     style = textStyle,
-                    textAlign = TextAlign.Center,
+                    textAlign = if (isFullScreenDark) TextAlign.Start else TextAlign.Center,
                     modifier = Modifier.graphicsLayer {
                         scaleX = scale
                         scaleY = scale
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
+                            pivotFractionX = if (isFullScreenDark) 0f else 0.5f,
+                            pivotFractionY = 0.5f
+                        )
                     }
                 )
             }
@@ -463,23 +618,53 @@ private fun SyncedLyricsView(
 }
 
 @Composable
-private fun PlainLyricsView(text: String) {
-    val isCrimson = ThemeState.isCrimsonTheme
-    val isDark = ThemeState.effectiveDarkMode
-    val textColor = if (isCrimson) CrimsonDayInk else if (isDark) Color.White else CharcoalPrimary
+private fun PlainLyricsView(
+    text: String,
+    isFullScreenDark: Boolean = false,
+    fullScreenFontSizeSp: Float = 26f
+) {
+    val isCrimson = ThemeState.isCrimsonTheme && !isFullScreenDark
+    val isDark = ThemeState.effectiveDarkMode || isFullScreenDark
+    val textColor = if (isFullScreenDark) Color.White.copy(alpha = 0.86f) else if (isCrimson) CrimsonDayInk else if (isDark) Color.White else CharcoalPrimary
+    val fadeModifier = if (isFullScreenDark) {
+        Modifier
+            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.06f to Color.Black,
+                        0.82f to Color.Black,
+                        1f to Color.Transparent
+                    ),
+                    blendMode = BlendMode.DstIn
+                )
+            }
+    } else Modifier
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .then(fadeModifier),
+        contentPadding = if (isFullScreenDark) {
+            PaddingValues(start = 12.dp, end = 16.dp, top = 36.dp, bottom = 72.dp)
+        } else {
+            PaddingValues(horizontal = 24.dp, vertical = 24.dp)
+        },
+        verticalArrangement = Arrangement.spacedBy(if (isFullScreenDark) 12.dp else 4.dp)
     ) {
         val linesOfText = text.lines()
         items(linesOfText.size, key = { "plain_$it" }) { i ->
             Text(
                 text = linesOfText[i],
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp, lineHeight = 26.sp),
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = if (isFullScreenDark) (fullScreenFontSizeSp * 0.78f).sp else 16.sp,
+                    lineHeight = if (isFullScreenDark) (fullScreenFontSizeSp * 0.78f * 1.28f).sp else 26.sp,
+                    fontWeight = if (isFullScreenDark) FontWeight.Medium else FontWeight.Normal
+                ),
                 color = textColor,
-                textAlign = TextAlign.Center,
+                textAlign = if (isFullScreenDark) TextAlign.Start else TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -488,14 +673,19 @@ private fun PlainLyricsView(text: String) {
 
 /** Dropdown button for selecting lyrics language (Original / English / Hinglish or Romanized / हिन्दी / اردو). */
 @Composable
-private fun LyricsScriptPicker(modifier: Modifier = Modifier, viewModel: LyricsViewModel = hiltViewModel()) {
+private fun LyricsScriptPicker(
+    modifier: Modifier = Modifier,
+    isFullScreenDark: Boolean = false,
+    onMenuExpandedChange: (Boolean) -> Unit = {},
+    viewModel: LyricsViewModel = hiltViewModel()
+) {
     val detected by viewModel.detectedScript.collectAsStateWithLifecycle()
     val mode by viewModel.scriptMode.collectAsStateWithLifecycle()
     val converting by viewModel.converting.collectAsStateWithLifecycle()
-    val isCrimson = ThemeState.isCrimsonTheme
-    val isDark = ThemeState.effectiveDarkMode
-    val fg = if (isCrimson) CrimsonDayInk else if (isDark) Color.White else CharcoalPrimary
-    val chipShape = themeShape(50.dp)
+    val isCrimson = ThemeState.isCrimsonTheme && !isFullScreenDark
+    val isDark = ThemeState.effectiveDarkMode || isFullScreenDark
+    val fg = if (isFullScreenDark) Color.White else if (isCrimson) CrimsonDayInk else if (isDark) Color.White else CharcoalPrimary
+    val chipShape = if (isFullScreenDark) RoundedCornerShape(50) else themeShape(50.dp)
 
     val options = when (detected) {
         DetectedScript.OTHER_NON_LATIN -> listOf(LyricsScript.ORIGINAL, LyricsScript.ENGLISH, LyricsScript.HINGLISH)
@@ -515,6 +705,7 @@ private fun LyricsScriptPicker(modifier: Modifier = Modifier, viewModel: LyricsV
     }
 
     var menuExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(menuExpanded) { onMenuExpandedChange(menuExpanded) }
     val isTranslated = effectiveMode != LyricsScript.ORIGINAL
 
     Row(

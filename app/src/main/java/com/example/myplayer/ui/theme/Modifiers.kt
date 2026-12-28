@@ -650,3 +650,70 @@ fun Modifier.liquidGlassDialogSurface(
     this
 }
 
+// ── BitChord-PC Apple Music-Inspired Frosted Glass Modifiers ─────────────────
+
+/**
+ * Translucent frosted-glass surface with crisp 0.5.dp inset hairline stroke
+ * (white 25% in dark mode / black 10% in light mode) matching BitChord-PC's `glass-material`.
+ */
+fun Modifier.bitChordGlassSurface(
+    shape: Shape = RoundedCornerShape(14.dp),
+    darkMode: Boolean = ThemeState.isDarkMode,
+    backgroundColor: Color = if (darkMode) BitChordGlassDark else BitChordGlassLight,
+    strokeColor: Color = if (darkMode) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f),
+    strokeWidth: Dp = 0.5.dp
+): Modifier = this
+    .clip(shape)
+    .background(backgroundColor, shape)
+    .border(BorderStroke(strokeWidth, strokeColor), shape)
+
+/**
+ * Crisp 0.5.dp inset hairline border for album/playlist artwork (BitChord-PC "Inner stroke").
+ */
+fun Modifier.bitChordArtworkStroke(
+    borderRadius: Dp = 7.dp,
+    darkMode: Boolean = ThemeState.isDarkMode
+): Modifier = this.drawWithCache {
+    val strokePx = 0.5.dp.toPx()
+    val half = strokePx / 2f
+    val r = borderRadius.toPx()
+    val strokeColor = if (darkMode) Color.White.copy(alpha = 0.25f) else Color.Black.copy(alpha = 0.10f)
+    onDrawWithContent {
+        drawContent()
+        drawRoundRect(
+            color = strokeColor,
+            topLeft = Offset(half, half),
+            size = Size(
+                (size.width - strokePx).coerceAtLeast(0f),
+                (size.height - strokePx).coerceAtLeast(0f)
+            ),
+            cornerRadius = CornerRadius(r, r),
+            style = Stroke(width = strokePx)
+        )
+    }
+}
+
+/**
+ * Floating glass pill modifier matching BitChord-PC's `glass-pill` (`#D6262628` dark / `#CCF5F5F7` light).
+ */
+fun Modifier.bitChordGlassPill(
+    darkMode: Boolean = ThemeState.isDarkMode,
+    elevation: Dp = 18.dp,
+    shape: Shape = RoundedCornerShape(1000.dp)
+): Modifier {
+    val bg = if (darkMode) Color(0xD6262628) else Color(0xCCF5F5F7)
+    val stroke = if (darkMode) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.08f)
+    val shadowColor = if (darkMode) Color.Black.copy(alpha = 0.42f) else Color.Black.copy(alpha = 0.14f)
+    return this
+        .shadow(
+            elevation = elevation,
+            shape = shape,
+            clip = false,
+            ambientColor = shadowColor,
+            spotColor = shadowColor
+        )
+        .clip(shape)
+        .background(bg, shape)
+        .border(BorderStroke(0.5.dp, stroke), shape)
+}
+

@@ -6,7 +6,30 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
+
+// ── BitChord-PC Appearance & Full-Screen Player Modes ──
+enum class BitChordThemeMode(val key: String, val label: String) {
+    DARK("dark", "Dark"),
+    SYSTEM("system", "System"),
+    LIGHT("light", "Light");
+
+    companion object {
+        fun fromKey(key: String?): BitChordThemeMode =
+            entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DARK
+    }
+}
+
+enum class BitChordFullScreenTheme(val key: String, val label: String) {
+    SIMPLE("simple", "Simple"),
+    GLASSY("glassy", "Glassy");
+
+    companion object {
+        fun fromKey(key: String?): BitChordFullScreenTheme =
+            entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: SIMPLE
+    }
+}
 
 // ── Tri-Mode UI Themes (Original UI, Neo-Brutalist Crimson Poster UI, Liquid Glass UI) ──
 enum class AppUiTheme(
@@ -92,14 +115,82 @@ object ThemeState {
     /** Temporary feature gate disabling Liquid Glass UI mode across the app without removing code. */
     const val LIQUID_GLASS_UI_ENABLED = false
 
+    private const val SYSTEM_DARK_CACHE_TTL_MS = 10_000L
+    @Volatile private var cachedSystemDarkMode: Boolean = true
+    @Volatile private var cachedSystemDarkModeAtMs: Long = 0L
+
     var isDarkMode by mutableStateOf(true)
+    var themeMode by mutableStateOf(BitChordThemeMode.DARK)
+    var fullScreenTheme by mutableStateOf(BitChordFullScreenTheme.SIMPLE)
     var uiTheme by mutableStateOf(AppUiTheme.ORIGINAL)
     var crimsonPalette by mutableStateOf(CrimsonCustomPalette.Default)
     var liquidGlassBackdrop by mutableStateOf(LiquidGlassBackdrop.EMERALD_SILK)
     var onThemeChanged: ((Boolean) -> Unit)? = null
+    var onThemeModeChanged: ((BitChordThemeMode) -> Unit)? = null
+    var onFullScreenThemeChanged: ((BitChordFullScreenTheme) -> Unit)? = null
     var onUiThemeChanged: ((AppUiTheme) -> Unit)? = null
     var onCrimsonPaletteChanged: ((CrimsonCustomPalette) -> Unit)? = null
     var onLiquidGlassBackdropChanged: ((LiquidGlassBackdrop) -> Unit)? = null
+
+    /**
+     * Checks the Windows registry (`AppsUseLightTheme`) safely with fallback `true` (dark).
+     * Caches the result for 10 seconds to avoid spawning subprocesses during recompositions.
+     */
+    fun detectSystemDarkMode(): Boolean {
+        val now = System.currentTimeMillis()
+        if (cachedSystemDarkModeAtMs != 0L && now - cachedSystemDarkModeAtMs < SYSTEM_DARK_CACHE_TTL_MS) {
+            return cachedSystemDarkMode
+        }
+        val detected = runCatching {
+            val osName = System.getProperty("os.name").orEmpty()
+            if (!osName.contains("win", ignoreCase = true)) {
+                return@runCatching true
+            }
+            val process = ProcessBuilder(
+                "reg", "query",
+                "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                "/v", "AppsUseLightTheme"
+            ).redirectErrorStream(true).start()
+            val finished = process.waitFor(2, TimeUnit.SECONDS)
+            if (!finished) {
+                process.destroyForcibly()
+                return@runCatching true
+            }
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            val match = Regex("""AppsUseLightTheme\s+REG_DWORD\s+0x([0-9a-fA-F]+)""").find(output)
+            val value = match?.groupValues?.getOrNull(1)?.toIntOrNull(16)
+            when (value) {
+                0 -> true
+                1 -> false
+                else -> true
+            }
+        }.getOrDefault(true)
+        cachedSystemDarkMode = detected
+        cachedSystemDarkModeAtMs = now
+        return detected
+    }
+
+    fun applyThemeMode(mode: BitChordThemeMode) {
+        val modeChanged = themeMode != mode
+        themeMode = mode
+        val resolvedDark = when {
+            isCrimsonTheme -> false
+            isLiquidGlassTheme -> true
+            mode == BitChordThemeMode.DARK -> true
+            mode == BitChordThemeMode.LIGHT -> false
+            else -> detectSystemDarkMode()
+        }
+        val darkChanged = isDarkMode != resolvedDark
+        isDarkMode = resolvedDark
+        if (modeChanged) onThemeModeChanged?.invoke(mode)
+        if (darkChanged || modeChanged) onThemeChanged?.invoke(resolvedDark)
+    }
+
+    fun applyFullScreenTheme(mode: BitChordFullScreenTheme) {
+        if (fullScreenTheme == mode) return
+        fullScreenTheme = mode
+        onFullScreenThemeChanged?.invoke(mode)
+    }
 
     val isCrimsonTheme: Boolean
         get() = uiTheme == AppUiTheme.CRIMSON_POSTER
@@ -210,21 +301,54 @@ val PureWhite: Color       get() = if (ThemeState.effectiveDarkMode) Color(0xFF1
 val SoftGraySurface: Color get() = if (ThemeState.effectiveDarkMode) Color(0xFF1F2532) else Color(0xFFF3F5F8)
 val PureBlack: Color       get() = if (ThemeState.effectiveDarkMode) Color(0xFFFFFFFF) else Color(0xFF000000)
 
-// ── Original MyPlayer palettes (mirrors ui.myplayer values; hex hardcoded to avoid a cycle) ──
+// ── BitChord-PC Normal UI Design Tokens (Apple Music-inspired frosted glass) ──
+val BitChordKeyColorDark   = Color(0xFFFA586A)
+val BitChordKeyColorLight  = Color(0xFFD60017)
+val BitChordGlassDark      = Color(0xCC262628)
+val BitChordGlassLight     = Color(0xB8F5F5F7)
+val BitChordPageDark       = Color(0xFF1F1F1F)
+val BitChordPageLight      = Color(0xFFFFFFFF)
+val BitChordShelfDark      = Color(0x0DFFFFFF)
+val BitChordShelfLight     = Color(0x0D000000)
+val BitChordDividerDark    = Color(0x1AFFFFFF)
+val BitChordDividerLight   = Color(0x26000000)
+val BitChordGreenDark      = Color(0xFF32D74B)
+val BitChordGreenLight     = Color(0xFF28CD41)
+val BitChordTertiaryDark   = Color(0x66FFFFFF)
+val BitChordTertiaryLight  = Color(0x7A000000)
+val BitChordQuaternaryDark = Color(0x1AFFFFFF)
+val BitChordQuaternaryLight = Color(0x1A000000)
+val BitChordQuinaryDark    = Color(0x0DFFFFFF)
+val BitChordQuinaryLight   = Color(0x0D000000)
+val BitChordKeyBgDark      = Color(0xFFFA233B)
+val BitChordKeyBgLight     = Color(0xFFD60017)
+val BitChordRedDark        = Color(0xFFFF453A)
+val BitChordRedLight       = Color(0xFFFF3B30)
+val BitChordMenuBgDark     = Color(0xCC28282C)
+val BitChordMenuBgLight    = Color(0xE6FFFFFF)
+val BitChordSegBgDark      = Color(0x3D767680)
+val BitChordSegBgLight     = Color(0x1F767680)
+val BitChordSegSelDark     = Color(0xFF636366)
+val BitChordSegSelLight    = Color(0xFFFFFFFF)
+val BitChordLockupHover    = Color(0x4D333333)
+val BitChordToasterBg      = Color(0xEB1E1E22)
+val BitChordBaseDark       = Color(0xFF121212)
+
+// ── Original MyPlayer palettes (aligned to BitChord-PC exact tokens) ──
 // Night (dark)
-private val MyPlayerBlack         = Color(0xFF070709)
-private val MyPlayerSurface       = Color(0xFF141418)
-private val MyPlayerSurfaceHigh   = Color(0xFF1E1E24)
-private val MyPlayerCardBorder    = Color(0xFF282830)
-private val MyPlayerTextPrimary   = Color(0xFFF5F5F7)
-private val MyPlayerTextSecondary = Color(0xFF9A9AA6)
+private val MyPlayerBlack         = Color(0xFF1F1F1F)
+private val MyPlayerSurface       = Color(0xFF28282C)
+private val MyPlayerSurfaceHigh   = Color(0xFF2C2C2E)
+private val MyPlayerCardBorder    = Color.White.copy(alpha = 0.10f)
+private val MyPlayerTextPrimary   = Color.White.copy(alpha = 0.92f)
+private val MyPlayerTextSecondary = Color.White.copy(alpha = 0.64f)
 // Day (light)
 private val MyPlayerDayBackground = Color(0xFFFFFFFF)
-private val MyPlayerDaySurface    = Color(0xFFF7F7F9)
+private val MyPlayerDaySurface    = Color(0xFFF5F5F7)
 private val MyPlayerDaySurfaceHigh = Color(0xFFEFEFF2)
-private val MyPlayerDayCardBorder = Color(0xFFE2E2E8)
-private val MyPlayerDayTextPrimary = Color(0xFF17171C)
-private val MyPlayerDayTextSecondary = Color(0xFF6B6B76)
+private val MyPlayerDayCardBorder = Color.Black.copy(alpha = 0.10f)
+private val MyPlayerDayTextPrimary = Color.Black.copy(alpha = 0.88f)
+private val MyPlayerDayTextSecondary = Color.Black.copy(alpha = 0.56f)
 
 // ── Crimson Neo-Brutalist Light Poster Palette (Customizable + Strictly Light Mode Only) ──
 val CrimsonBrightRed        = Color(0xFFE8302A) // High-energy accent red
@@ -448,28 +572,28 @@ val Primary: Color
     get() = when {
         ThemeState.isCrimsonTheme -> CrimsonHeroRed
         ThemeState.isLiquidGlassTheme -> ThemeState.liquidGlassBackdrop.primaryAccent
-        else -> if (ThemeState.isDarkMode) Color.White else MyPlayerDayTextPrimary
+        else -> if (ThemeState.isDarkMode) BitChordKeyColorDark else BitChordKeyColorLight
     }
 
 val OnPrimary: Color
     get() = when {
         ThemeState.isCrimsonTheme -> contrastInkFor(CrimsonHeroRed)
         ThemeState.isLiquidGlassTheme -> Color.White
-        else -> if (ThemeState.isDarkMode) Color(0xFF171C26) else Color.White
+        else -> Color.White
     }
 
 val PrimaryContainer: Color
     get() = when {
         ThemeState.isCrimsonTheme -> Color(0xFFFCE2E0)
         ThemeState.isLiquidGlassTheme -> ThemeState.liquidGlassBackdrop.primaryAccent.copy(alpha = 0.28f)
-        else -> if (ThemeState.isDarkMode) Color(0xFF3A3A42) else Color(0xFFEDEDEF)
+        else -> if (ThemeState.isDarkMode) Color(0xFF3A2428) else Color(0xFFFFE5E8)
     }
 
 val OnPrimaryContainer: Color
     get() = when {
         ThemeState.isCrimsonTheme -> CrimsonDayInk
         ThemeState.isLiquidGlassTheme -> Color.White
-        else -> if (ThemeState.isDarkMode) Color.White else MyPlayerDayTextPrimary
+        else -> if (ThemeState.isDarkMode) Color.White else BitChordKeyColorLight
     }
 
 val Secondary: Color
@@ -490,21 +614,21 @@ val SecondaryContainer: Color
     get() = when {
         ThemeState.isCrimsonTheme -> CrimsonGold
         ThemeState.isLiquidGlassTheme -> Color(0x52121D16)
-        else -> if (ThemeState.isDarkMode) Color(0xFF1B1B20) else Color(0xFFF5F5F7)
+        else -> if (ThemeState.isDarkMode) MyPlayerSurfaceHigh else MyPlayerDaySurface
     }
 
 val OnSecondaryContainer: Color
     get() = when {
         ThemeState.isCrimsonTheme -> contrastInkFor(CrimsonGold)
         ThemeState.isLiquidGlassTheme -> Color.White
-        else -> if (ThemeState.isDarkMode) Color.White else MyPlayerDayTextPrimary
+        else -> if (ThemeState.isDarkMode) MyPlayerTextPrimary else MyPlayerDayTextPrimary
     }
 
 val Tertiary: Color
     get() = when {
         ThemeState.isCrimsonTheme -> CrimsonRoyalBlue
         ThemeState.isLiquidGlassTheme -> Color(0xFFA8F568)
-        else -> Color(0xFF8B5CF6)
+        else -> if (ThemeState.isDarkMode) Color(0xFFFA233B) else BitChordKeyColorLight
     }
 
 val OnTertiary: Color
@@ -591,13 +715,13 @@ val SurfaceContainerLow: Color
     get() = when {
         ThemeState.isCrimsonTheme -> CrimsonDaySurfaceLow
         ThemeState.isLiquidGlassTheme -> Color(0x520E1712)
-        else -> if (ThemeState.isDarkMode) Color(0xFF101014) else MyPlayerDaySurface
+        else -> if (ThemeState.isDarkMode) Color(0xFF242426) else MyPlayerDaySurface
     }
 val SurfaceContainer: Color
     get() = when {
         ThemeState.isCrimsonTheme -> CrimsonDaySurface
         ThemeState.isLiquidGlassTheme -> Color(0x66121C16)
-        else -> if (ThemeState.isDarkMode) MyPlayerSurface else Color(0xFFF2F2F4)
+        else -> if (ThemeState.isDarkMode) MyPlayerSurface else Color(0xFFF2F2F7)
     }
 val SurfaceContainerHigh: Color   get() = SurfaceVariant
 val SurfaceContainerHighest: Color

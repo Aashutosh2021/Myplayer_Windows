@@ -55,7 +55,11 @@ object DesktopAudioBackend {
     @Volatile private var currentRate: Float = 1f
     @Volatile var activeSampleRateHz: Int = DEFAULT_CALLBACK_RATE
         private set
+    @Volatile var activeBitDepth: Int = 16
+        private set
     @Volatile var bitPerfectActive: Boolean = false
+        private set
+    @Volatile var isBitPerfectOutputActive: Boolean = false
         private set
     @Volatile var isCurrentTrackOnline: Boolean = false
         private set
@@ -457,8 +461,8 @@ object DesktopAudioBackend {
                         if (mp === mediaPlayer) {
                             val ptsUs = ((activeMediaFrameCursor * 1_000_000.0) / actualDeckRateHz.toDouble()).toLong()
                             activeMediaFrameCursor += frames * currentRate.toDouble()
-                            val frame = DesktopMyPlayerDspPipeline.process(samples, alignedByteCount, ptsUs)
-                            val writeLen = (frame.size / BLOCK_ALIGN) * BLOCK_ALIGN
+                            val frame = DesktopMyPlayerDspPipeline.processReusable(samples, alignedByteCount, ptsUs)
+                            val writeLen = (minOf(frame.size, alignedByteCount) / BLOCK_ALIGN) * BLOCK_ALIGN
                             if (writeLen > 0) {
                                 writeWithRecover(mp, frame, writeLen)
                             }
@@ -497,8 +501,10 @@ object DesktopAudioBackend {
                                 outHpfInR = inR; outHpfOutR = hpfR
                                 inL = inL * (1.0 - cut) + hpfL * cut
                                 inR = inR * (1.0 - cut) + hpfR * cut
-                                val outL = (tanh(inL * gain) * 32767.0).roundToInt().coerceIn(-32768, 32767)
-                                val outR = (tanh(inR * gain) * 32767.0).roundToInt().coerceIn(-32768, 32767)
+                                val scaledL = inL * gain
+                                val scaledR = inR * gain
+                                val outL = ((if (gain <= 1.0) scaledL else tanh(scaledL)) * 32767.0).roundToInt().coerceIn(-32768, 32767)
+                                val outR = ((if (gain <= 1.0) scaledR else tanh(scaledR)) * 32767.0).roundToInt().coerceIn(-32768, 32767)
                                 frame[i] = (outL and 0xFF).toByte()
                                 frame[i + 1] = (outL shr 8).toByte()
                                 frame[i + 2] = (outR and 0xFF).toByte()
@@ -536,14 +542,23 @@ object DesktopAudioBackend {
                     }
                 }
             }
+            // Keep S16N 16-bit callback guaranteed so DesktopMyPlayerDspPipeline's 16-bit ByteBuffer
+            // indexing, volume/seek, and MyPlayerAudioTap stay exact and distortion-free.
+            // Report activeBitDepth honestly as 16 for the S16N callback path.
             player.audio().callback("S16N", actualDeckRateHz, CALLBACK_CHANNELS, adapter)
             DesktopMyPlayerDspPipeline.beginStream(actualDeckRateHz, CALLBACK_CHANNELS)
             DesktopMyPlayerDspPipeline.markCallbackMode()
+            if (isPrimary) {
+                activeBitDepth = 16
+                isBitPerfectOutputActive = bitPerfectActive
+            }
         } catch (t: Throwable) {
             println("[DesktopAudioBackend] Callback audio fallback on deck: ${t.message}")
             try { deckLine?.stop(); deckLine?.close() } catch (_: Throwable) {}
             deckLine = null
             if (isPrimary) {
+                activeBitDepth = 16
+                isBitPerfectOutputActive = false
                 DesktopMyPlayerDspPipeline.setCallbackMode(false)
             }
         }
@@ -625,9 +640,22 @@ object DesktopAudioBackend {
             if (!managedExternally) {
                 val totalFadeMs = fadeDurationMs.coerceIn(800L, 28_000L)
                 val startEnv = outgoingEnvelope
+                val steps = 36
+                val stepDelay = (totalFadeMs / steps).coerceAtLeast(30L)
+                manualCrossfadeRampInJob?.cancel()
+                manualCrossfadeRampInJob = backendScope.launch {
+                    for (step in 1..steps) {
+                        if (!isActive) break
+                        val progress = step.toFloat() / steps.toFloat()
+                        crossfadeEnvelope = sin(progress * (PI / 2.0)).toFloat().coerceIn(0.04f, 1f)
+                        applyEffectiveVolume()
+                        delay(stepDelay)
+                    }
+                    crossfadeEnvelope = 1.0f
+                    applyEffectiveVolume()
+                    manualCrossfadeRampInJob = null
+                }
                 outgoingFadeJob = backendScope.launch {
-                    val steps = 36
-                    val stepDelay = (totalFadeMs / steps).coerceAtLeast(30L)
                     for (step in 1..steps) {
                         if (!isActive) break
                         val progress = step.toFloat() / steps.toFloat()
@@ -804,9 +832,11 @@ object DesktopAudioBackend {
         candidateHz: Int?,
         lineSupportCheck: (Int) -> Boolean = ::isSampleRateSupported
     ): Int {
-        val rate = candidateHz?.takeIf { it in 8000..384000 } ?: return DEFAULT_CALLBACK_RATE
-        if (rate == DEFAULT_CALLBACK_RATE) return rate
-        return if (lineSupportCheck(rate)) rate else DEFAULT_CALLBACK_RATE
+        val rate = candidateHz?.takeIf { it in 8000..384000 }
+        if (rate != null && lineSupportCheck(rate)) return rate
+        if (lineSupportCheck(DEFAULT_CALLBACK_RATE)) return DEFAULT_CALLBACK_RATE
+        if (lineSupportCheck(44_100)) return 44_100
+        return DEFAULT_CALLBACK_RATE
     }
 
     internal fun resolveTargetSampleRateHz(
@@ -817,10 +847,21 @@ object DesktopAudioBackend {
     ): Int {
         if (!wantsBitPerfect) return DEFAULT_CALLBACK_RATE
         val baseRate = inputSampleRateHz?.takeIf { it in 8000..384000 }
-        if (isOnline && (baseRate == null || baseRate < HI_RES_ONLINE_RATE)) {
-            if (lineSupportCheck(HI_RES_ONLINE_RATE)) return HI_RES_ONLINE_RATE
-        }
+        // True bit-perfect matches the source sample rate (44.1 / 48 / 88.2 / 96 / 192 kHz)
+        // with no artificial 96 kHz upsampling for online streams.
         return resolvePlayableSampleRateHz(baseRate, lineSupportCheck)
+    }
+
+    internal fun resolveTargetBitDepth(
+        sourceBitDepth: Int?,
+        wantsBitPerfect: Boolean
+    ): Int {
+        if (!wantsBitPerfect) return 16
+        return when (sourceBitDepth) {
+            32 -> 32
+            24 -> 24
+            else -> 16
+        }
     }
 
     @Synchronized
@@ -873,14 +914,19 @@ object DesktopAudioBackend {
         val wantsBitPerfect = audioFx?.bitPerfectBypass == true
         val wantsHighResDirect = wantsBitPerfect || (masterDsp?.isDirectOutputRequested() == true)
         bitPerfectActive = wantsBitPerfect
+        isBitPerfectOutputActive = wantsBitPerfect && isVlcAvailable && DesktopMyPlayerDspPipeline.isCallbackMode
         val trackIsOnline = if (localFile != null) false else (isCurrentTrackOnline || isOnlineUri(pathOrUri))
         isCurrentTrackOnline = trackIsOnline
         var deckSwitched = false
         if (!isCrossfading && isVlcAvailable && mediaPlayerFactory != null) {
+            val inspectedLocal = if (wantsHighResDirect && localFile != null) {
+                AudioHeaderInspector.inspect(Context.DEFAULT, localFile.absolutePath)
+            } else {
+                null
+            }
             val targetRate = if (wantsHighResDirect) {
                 if (localFile != null) {
-                    val inspected = AudioHeaderInspector.inspect(Context.DEFAULT, localFile.absolutePath)
-                    val targetPcmHz = if (inspected?.isDsd == true) inspected.dsdOutputRateHz else inspected?.sampleRateHz
+                    val targetPcmHz = if (inspectedLocal?.isDsd == true) inspectedLocal.dsdOutputRateHz else inspectedLocal?.sampleRateHz
                     resolveTargetSampleRateHz(
                         inputSampleRateHz = targetPcmHz,
                         isOnline = false,
@@ -905,6 +951,9 @@ object DesktopAudioBackend {
                 deckSwitched = true
             }
         }
+        // Callback pipeline uses S16N 16-bit PCM to keep DesktopMyPlayerDspPipeline safe and consistent.
+        activeBitDepth = 16
+        isBitPerfectOutputActive = wantsBitPerfect && isVlcAvailable && DesktopMyPlayerDspPipeline.isCallbackMode
 
         if (!deckSwitched && cleanPath == currentPath && isPaused && resolvedStartMs <= 0L) {
             resume()

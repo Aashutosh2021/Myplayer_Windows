@@ -402,15 +402,15 @@ class WindowsParityDspTest {
     }
 
     @Test
-    fun `desktop audio backend targets 96 kHz for online streams in bit-perfect mode`() {
+    fun `desktop audio backend matches source sample rate for online streams in bit-perfect mode`() {
         assertTrue(DesktopAudioBackend.isOnlineUri("https://example.com/audio.webm"))
         assertTrue(DesktopAudioBackend.isOnlineUri("http://example.com/audio.m4a"))
         assertTrue(DesktopAudioBackend.isOnlineUri("online://abc12345678"))
         assertFalse(DesktopAudioBackend.isOnlineUri("C:\\Music\\track.flac"))
 
-        // Online < 96 kHz -> 96 kHz when device supports 96 kHz
+        // True bit-perfect matches the source sample rate (no fake 96 kHz upsampling)
         assertEquals(
-            96_000,
+            48_000,
             DesktopAudioBackend.resolveTargetSampleRateHz(
                 inputSampleRateHz = 48_000,
                 isOnline = true,
@@ -419,7 +419,7 @@ class WindowsParityDspTest {
             )
         )
         assertEquals(
-            96_000,
+            44_100,
             DesktopAudioBackend.resolveTargetSampleRateHz(
                 inputSampleRateHz = 44_100,
                 isOnline = true,
@@ -427,15 +427,24 @@ class WindowsParityDspTest {
                 lineSupportCheck = { it == 96_000 || it == 44_100 }
             )
         )
-
-        // Fallback when 96 kHz not supported
         assertEquals(
-            44_100,
+            96_000,
+            DesktopAudioBackend.resolveTargetSampleRateHz(
+                inputSampleRateHz = 96_000,
+                isOnline = true,
+                wantsBitPerfect = true,
+                lineSupportCheck = { it == 96_000 || it == 48_000 }
+            )
+        )
+
+        // Fallback when source rate not supported
+        assertEquals(
+            48_000,
             DesktopAudioBackend.resolveTargetSampleRateHz(
                 inputSampleRateHz = 44_100,
                 isOnline = true,
                 wantsBitPerfect = true,
-                lineSupportCheck = { it == 44_100 || it == 48_000 }
+                lineSupportCheck = { it == 48_000 }
             )
         )
 

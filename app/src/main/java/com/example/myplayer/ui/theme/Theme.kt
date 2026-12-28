@@ -32,61 +32,61 @@ import kotlin.math.sin
  * - Liquid Glass: Optical Skiko glass over animated silk/prism backdrop
  */
 internal val MyPlayerNightColorScheme = darkColorScheme(
-    primary                 = Color(0xFFFFFFFF),         // crisp white accent on dark
-    onPrimary               = Color(0xFF171C26),         // dark text/icon on white
-    primaryContainer        = Color(0xFF3A3A42),         // MyPlayer primary pill
-    onPrimaryContainer      = Color(0xFFFFFFFF),
-    secondary               = Color(0xFF9A9AA6),         // MyPlayer secondary text
-    onSecondary             = Color(0xFF171C26),
-    secondaryContainer      = Color(0xFF1B1B20),         // MyPlayer secondary pill
-    onSecondaryContainer    = Color(0xFFFFFFFF),
-    tertiary                = Color(0xFF8B5CF6),         // MyPlayer accent purple
-    onTertiary              = Color(0xFFFFFFFF),
-    background              = Color(0xFF070709),         // MyPlayerBlack
-    onBackground            = Color(0xFFF5F5F7),         // MyPlayerTextPrimary
-    surface                 = Color(0xFF141418),         // MyPlayerSurface
-    onSurface               = Color(0xFFF5F5F7),
-    surfaceVariant          = Color(0xFF1E1E24),         // MyPlayerSurfaceHigh
-    onSurfaceVariant        = Color(0xFF9A9AA6),         // MyPlayerTextSecondary
-    surfaceContainerLowest  = Color(0xFF070709),
-    surfaceContainerLow     = Color(0xFF101014),
-    surfaceContainer        = Color(0xFF141418),
-    surfaceContainerHigh    = Color(0xFF1E1E24),
-    surfaceContainerHighest = Color(0xFF282830),
-    outline                 = Color(0xFF282830),         // MyPlayerCardBorder
-    outlineVariant          = Color(0xFF282830),
-    error                   = Color(0xFFFF5252),
-    onError                 = Color(0xFFFFFFFF),
+    primary                 = BitChordKeyColorDark,      // #FA586A
+    onPrimary               = Color.White,
+    primaryContainer        = Color(0x33FA586A),
+    onPrimaryContainer      = Color.White,
+    secondary               = Color.White.copy(alpha = 0.64f),
+    onSecondary             = Color.White,
+    secondaryContainer      = Color(0xFF2C2C2E),
+    onSecondaryContainer    = Color.White.copy(alpha = 0.92f),
+    tertiary                = Color(0xFFFA233B),
+    onTertiary              = Color.White,
+    background              = BitChordPageDark,          // #1F1F1F
+    onBackground            = Color.White.copy(alpha = 0.92f),
+    surface                 = Color(0xFF262628),
+    onSurface               = Color.White.copy(alpha = 0.92f),
+    surfaceVariant          = Color(0xFF2C2C2E),
+    onSurfaceVariant        = Color.White.copy(alpha = 0.64f),
+    surfaceContainerLowest  = BitChordPageDark,
+    surfaceContainerLow     = Color(0xFF242426),
+    surfaceContainer        = Color(0xFF28282C),
+    surfaceContainerHigh    = Color(0xFF2C2C2E),
+    surfaceContainerHighest = Color(0xFF3A3A3C),
+    outline                 = Color.White.copy(alpha = 0.10f),
+    outlineVariant          = Color.White.copy(alpha = 0.10f),
+    error                   = Color(0xFFFF453A),
+    onError                 = Color.White,
     errorContainer          = Color(0xFF3A1A1C),
     onErrorContainer        = Color(0xFFFFB4AB)
 )
 
 private val MyPlayerDayColorScheme = lightColorScheme(
-    primary                 = Color(0xFF17171C),         // near-black accent on light
-    onPrimary               = Color(0xFFFFFFFF),
-    primaryContainer        = Color(0xFFEDEDEF),         // light primary pill
-    onPrimaryContainer      = Color(0xFF17171C),
-    secondary               = Color(0xFF6B6B76),         // light secondary text
-    onSecondary             = Color(0xFFFFFFFF),
-    secondaryContainer      = Color(0xFFF5F5F7),         // light secondary pill
-    onSecondaryContainer    = Color(0xFF17171C),
-    tertiary                = Color(0xFF8B5CF6),
-    onTertiary              = Color(0xFFFFFFFF),
-    background              = Color(0xFFFFFFFF),
-    onBackground            = Color(0xFF17171C),
-    surface                 = Color(0xFFF7F7F9),
-    onSurface               = Color(0xFF17171C),
+    primary                 = BitChordKeyColorLight,     // #D60017
+    onPrimary               = Color.White,
+    primaryContainer        = Color(0x1FD60017),
+    onPrimaryContainer      = BitChordKeyColorLight,
+    secondary               = Color.Black.copy(alpha = 0.56f),
+    onSecondary             = Color.White,
+    secondaryContainer      = Color(0xFFF2F2F7),
+    onSecondaryContainer    = Color.Black.copy(alpha = 0.88f),
+    tertiary                = BitChordKeyColorLight,
+    onTertiary              = Color.White,
+    background              = BitChordPageLight,         // #FFFFFF
+    onBackground            = Color.Black.copy(alpha = 0.88f),
+    surface                 = Color(0xFFF5F5F7),
+    onSurface               = Color.Black.copy(alpha = 0.88f),
     surfaceVariant          = Color(0xFFEFEFF2),
-    onSurfaceVariant        = Color(0xFF6B6B76),
-    surfaceContainerLowest  = Color(0xFFFFFFFF),
-    surfaceContainerLow     = Color(0xFFF7F7F9),
-    surfaceContainer        = Color(0xFFF2F2F4),
+    onSurfaceVariant        = Color.Black.copy(alpha = 0.56f),
+    surfaceContainerLowest  = BitChordPageLight,
+    surfaceContainerLow     = Color(0xFFF5F5F7),
+    surfaceContainer        = Color(0xFFF2F2F7),
     surfaceContainerHigh    = Color(0xFFEFEFF2),
-    surfaceContainerHighest = Color(0xFFE2E2E8),
-    outline                 = Color(0xFFE2E2E8),
-    outlineVariant          = Color(0xFFE2E2E8),
-    error                   = Color(0xFFD32F2F),
-    onError                 = Color(0xFFFFFFFF),
+    surfaceContainerHighest = Color(0xFFE5E5EA),
+    outline                 = Color.Black.copy(alpha = 0.10f),
+    outlineVariant          = Color.Black.copy(alpha = 0.10f),
+    error                   = Color(0xFFFF3B30),
+    onError                 = Color.White,
     errorContainer          = Color(0xFFFFDAD6),
     onErrorContainer        = Color(0xFF93000A)
 )

@@ -1,12 +1,16 @@
 package com.example.myplayer.ui.screens.library
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -396,7 +400,12 @@ fun LibraryScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(
+                        start = if (ThemeState.isCrimsonTheme) 16.dp else 24.dp,
+                        end = if (ThemeState.isCrimsonTheme) 16.dp else 24.dp,
+                        top = if (ThemeState.isCrimsonTheme) 12.dp else 28.dp,
+                        bottom = 12.dp
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -410,7 +419,15 @@ fun LibraryScreen(
                     }
                     Text(
                         text = activeSubPage.title,
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        style = if (ThemeState.isCrimsonTheme) {
+                            MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold)
+                        } else {
+                            MaterialTheme.typography.headlineLarge.copy(
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.5).sp
+                            )
+                        },
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -512,39 +529,57 @@ fun LibraryScreen(
         return
     }
 
-    val badgeContainerColor = if (ThemeState.isDarkMode) Color(0xFFD6B966) else MaterialTheme.colorScheme.primaryContainer
-    val badgeIconTint = if (ThemeState.isDarkMode) Color(0xFF1F1B10) else MaterialTheme.colorScheme.onPrimaryContainer
-    val tileSurfaceColor = if (ThemeState.isDarkMode) Color(0xFF1B1A1E) else MaterialTheme.colorScheme.surfaceContainer
+    val isDark = ThemeState.effectiveDarkMode
+    val badgeContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.16f else 0.11f)
+    val badgeIconTint = MaterialTheme.colorScheme.primary
+    val tileSurfaceColor = if (ThemeState.isCrimsonTheme) CrimsonDaySurface
+        else if (isDark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.04f)
 
     LazyColumn(
-        contentPadding = PaddingValues(bottom = bottomPadding + 28.dp),
+        contentPadding = PaddingValues(
+            top = if (ThemeState.isCrimsonTheme) 0.dp else 28.dp,
+            bottom = bottomPadding + 96.dp
+        ),
         modifier = Modifier
             .fillMaxSize()
             .background(if (ThemeState.isCrimsonTheme) CrimsonDayBg else MaterialTheme.colorScheme.background)
             .statusBarsPadding()
     ) {
-        // ── OpenTune Library PageHeader ─────────────────────────────────────
+        // ── BitChord / OpenTune Library PageHeader ──────────────────────────
         item(key = "opentune_library_header") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .padding(
+                        horizontal = if (ThemeState.isCrimsonTheme) 20.dp else 24.dp,
+                        vertical = if (ThemeState.isCrimsonTheme) 14.dp else 12.dp
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     text = "Library",
                     fontSize = 34.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.6).sp,
+                    fontWeight = if (ThemeState.isCrimsonTheme) FontWeight.ExtraBold else FontWeight.Bold,
+                    letterSpacing = if (ThemeState.isCrimsonTheme) (-0.6).sp else (-0.5).sp,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Row(
                     modifier = Modifier
-                        .height(50.dp)
+                        .height(48.dp)
                         .clip(themeCircleOrSquare())
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .border(if (ThemeState.isCrimsonTheme) 2.dp else 1.dp, if (ThemeState.isCrimsonTheme) CrimsonDayInk else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), themeCircleOrSquare())
+                        .background(
+                            if (ThemeState.isCrimsonTheme) MaterialTheme.colorScheme.surfaceContainerHigh
+                            else if (isDark) Color.White.copy(alpha = 0.05f)
+                            else Color.Black.copy(alpha = 0.04f)
+                        )
+                        .border(
+                            if (ThemeState.isCrimsonTheme) 2.dp else 0.5.dp,
+                            if (ThemeState.isCrimsonTheme) CrimsonDayInk
+                            else if (isDark) Color.White.copy(alpha = 0.14f)
+                            else Color.Black.copy(alpha = 0.08f),
+                            themeCircleOrSquare()
+                        )
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -756,7 +791,7 @@ fun LibraryScreen(
                     Text(
                         text = "Show all",
                         fontWeight = FontWeight.SemiBold,
-                        color = if (ThemeState.isDarkMode) Color(0xFFD6B966) else MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
@@ -872,7 +907,7 @@ fun LibraryScreen(
                         Text(
                             text = "Show all",
                             fontWeight = FontWeight.SemiBold,
-                            color = if (ThemeState.isDarkMode) Color(0xFFD6B966) else MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -990,7 +1025,7 @@ fun LibraryScreen(
                         Text(
                             text = "Show all",
                             fontWeight = FontWeight.SemiBold,
-                            color = if (ThemeState.isDarkMode) Color(0xFFD6B966) else MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -1264,13 +1299,37 @@ private fun OpenTuneLibraryShortcut(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = ThemeState.effectiveDarkMode
+    val isCrimson = ThemeState.isCrimsonTheme
+    val cardShape = themeShape(12.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val resolvedBg by animateColorAsState(
+        targetValue = when {
+            isCrimson -> cardColor
+            isHovered && isDark -> Color.White.copy(alpha = 0.09f)
+            isHovered && !isDark -> Color.Black.copy(alpha = 0.07f)
+            else -> cardColor
+        },
+        animationSpec = tween(140),
+        label = "shortcutHoverBg"
+    )
     Row(
         modifier = modifier
-            .height(72.dp)
-            .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
-            .clip(themeShape(20.dp))
-            .background(cardColor)
-                .then(if (ThemeState.isCrimsonTheme) Modifier.border(2.dp, CrimsonDayInk) else Modifier)
+            .height(68.dp)
+            .then(if (isCrimson) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
+            .clip(cardShape)
+            .background(resolvedBg)
+            .border(
+                BorderStroke(
+                    if (isCrimson) 2.dp else 0.5.dp,
+                    if (isCrimson) CrimsonDayInk
+                    else if (isDark) Color.White.copy(alpha = if (isHovered) 0.18f else 0.10f)
+                    else Color.Black.copy(alpha = if (isHovered) 0.12f else 0.07f)
+                ),
+                cardShape
+            )
+            .hoverable(interactionSource)
             .pointerHoverIcon(PointerIcon.Hand)
             .bouncyPopClick(onClick = onClick)
             .padding(horizontal = 14.dp),
@@ -1278,8 +1337,8 @@ private fun OpenTuneLibraryShortcut(
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(themeShape(13.dp))
+                .size(38.dp)
+                .clip(themeShape(10.dp))
                 .background(badgeColor),
             contentAlignment = Alignment.Center
         ) {
@@ -1319,10 +1378,28 @@ private fun OpenTunePlaylistTile(
     onClick: () -> Unit,
     art: @Composable () -> Unit
 ) {
+    val isDark = ThemeState.effectiveDarkMode
+    val isCrimson = ThemeState.isCrimsonTheme
+    val tileArtShape = themeShape(10.dp)
+    val tileInteraction = remember { MutableInteractionSource() }
+    val isTileHovered by tileInteraction.collectIsHoveredAsState()
+    val playInteraction = remember { MutableInteractionSource() }
+    val isPlayHovered by playInteraction.collectIsHoveredAsState()
+    val hoverOverlayAlpha by animateFloatAsState(
+        targetValue = if (!isCrimson && isTileHovered) 1f else 0f,
+        animationSpec = tween(150),
+        label = "playlistTileHover"
+    )
+    val playCircleColor by animateColorAsState(
+        targetValue = if (isPlayHovered) Color(0xFFFA233B) else Color(0xB81C1C1E),
+        animationSpec = tween(130),
+        label = "playlistTilePlayColor"
+    )
     Column(
         modifier = Modifier
             .width(164.dp)
-            .clip(themeShape(20.dp))
+            .clip(themeShape(12.dp))
+            .hoverable(tileInteraction)
             .pointerHoverIcon(PointerIcon.Hand)
             .bouncyPopClick(onClick = onClick)
             .padding(4.dp)
@@ -1331,14 +1408,50 @@ private fun OpenTunePlaylistTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(themeShape(20.dp))
+                .clip(tileArtShape)
                 .then(
                     if (background != null) Modifier.background(background)
                     else Modifier.background(cardColor)
+                )
+                .then(
+                    if (!isCrimson) Modifier.border(
+                        BorderStroke(
+                            0.5.dp,
+                            if (isDark) Color.White.copy(alpha = if (isTileHovered) 0.28f else 0.18f)
+                            else Color.Black.copy(alpha = if (isTileHovered) 0.16f else 0.08f)
+                        ),
+                        tileArtShape
+                    ) else Modifier
                 ),
             contentAlignment = Alignment.Center
         ) {
             art()
+            if (!isCrimson && hoverOverlayAlpha > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.24f * hoverOverlayAlpha))
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(10.dp)
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(playCircleColor.copy(alpha = playCircleColor.alpha * hoverOverlayAlpha))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.22f * hoverOverlayAlpha), CircleShape)
+                        .hoverable(playInteraction)
+                        .clickable(onClick = onClick),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = "Play $title",
+                        tint = Color.White.copy(alpha = hoverOverlayAlpha),
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
         }
         Text(
             text = title,
@@ -1670,7 +1783,7 @@ fun HybridSongsTab(
     val heroSong = songs.first()
 
     LazyColumn(
-        contentPadding = PaddingValues(bottom = bottomPadding + 24.dp, top = 8.dp),
+        contentPadding = PaddingValues(bottom = bottomPadding + 96.dp, top = 8.dp),
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 24.dp)
@@ -1685,17 +1798,26 @@ fun HybridSongsTab(
                 Box(
                     modifier = Modifier
                         .size(112.dp)
-                        .shadow(12.dp, themeShape(22.dp), spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
                         .then(if (ThemeState.isCrimsonTheme) Modifier.brutalistShadow(offsetX = 4.dp, offsetY = 4.dp) else Modifier)
-                        .clip(themeShape(22.dp))
+                        .clip(themeShape(10.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .then(
+                            if (!ThemeState.isCrimsonTheme) Modifier.border(
+                                BorderStroke(
+                                    0.5.dp,
+                                    if (ThemeState.effectiveDarkMode) Color.White.copy(alpha = 0.16f)
+                                    else Color.Black.copy(alpha = 0.08f)
+                                ),
+                                themeShape(10.dp)
+                            ) else Modifier
+                        )
                 ) {
                     AlbumArtImage(
                         uri = heroSong.thumbnailUrl,
                         title = heroSong.title,
                         artist = heroSong.artist,
                         size = 112.dp,
-                        shape = themeShape(22.dp),
+                        shape = themeShape(10.dp),
                         iconSize = 40.dp
                     )
                 }
@@ -1734,43 +1856,80 @@ fun HybridSongsTab(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                val isDarkBtn = ThemeState.effectiveDarkMode
+                val isCrimsonBtn = ThemeState.isCrimsonTheme
+                val pillBg = when {
+                    isCrimsonBtn -> MaterialTheme.colorScheme.primary
+                    isDarkBtn -> Color.White
+                    else -> Color.Black
+                }
+                val pillFg = when {
+                    isCrimsonBtn -> MaterialTheme.colorScheme.onPrimary
+                    isDarkBtn -> Color.Black
+                    else -> Color.White
+                }
                 Button(
                     onClick = { onPlaySong(songs, 0) },
                     modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                    shape = themeShape(14.dp),
+                        .then(if (isCrimsonBtn) Modifier.weight(1f).height(46.dp) else Modifier.widthIn(min = 150.dp).height(36.dp)),
+                    shape = if (isCrimsonBtn) themeShape(10.dp) else RoundedCornerShape(1000.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        containerColor = pillBg,
+                        contentColor = pillFg
                     ),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                 ) {
-                    Icon(Icons.Filled.PlayCircleOutline, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Play", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onPrimary)
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Play", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = pillFg)
                 }
 
-                Button(
-                    onClick = {
-                        val shuffled = songs.shuffled()
-                        onPlaySong(shuffled, 0)
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                    shape = themeShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
-                ) {
-                    Icon(Icons.Filled.Shuffle, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Shuffle", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+                if (isCrimsonBtn) {
+                    Button(
+                        onClick = {
+                            val shuffled = songs.shuffled()
+                            onPlaySong(shuffled, 0)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp),
+                        shape = themeShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+                    ) {
+                        Icon(Icons.Filled.Shuffle, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Shuffle", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(if (isDarkBtn) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
+                            .border(
+                                0.75.dp,
+                                if (isDarkBtn) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.12f),
+                                CircleShape
+                            )
+                            .pointerHoverIcon(PointerIcon.Hand)
+                            .clickable { onPlaySong(songs.shuffled(), 0) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.Shuffle,
+                            contentDescription = "Shuffle",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
 
@@ -1786,6 +1945,13 @@ fun HybridSongsTab(
                 onRemoveDownload = { onRemoveDownload(song) },
                 onExportFile = { fmt -> onExportFile(song, fmt) }
             )
+            if (index < songs.lastIndex && !ThemeState.isCrimsonTheme) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 42.dp, end = 8.dp),
+                    thickness = 0.5.dp,
+                    color = if (ThemeState.effectiveDarkMode) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
+                )
+            }
         }
     }
 }
@@ -1800,6 +1966,20 @@ fun HybridSongItem(
     onExportFile: (String) -> Unit = {}
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    val isDark = ThemeState.effectiveDarkMode
+    val isCrimson = ThemeState.isCrimsonTheme
+    val rowInteraction = remember { MutableInteractionSource() }
+    val isHovered by rowInteraction.collectIsHoveredAsState()
+    val hoverBg by animateColorAsState(
+        targetValue = when {
+            isCrimson -> Color.Transparent
+            isHovered && isDark -> Color.White.copy(alpha = 0.06f)
+            isHovered && !isDark -> Color.Black.copy(alpha = 0.06f)
+            else -> Color.Transparent
+        },
+        animationSpec = tween(120),
+        label = "hybridRowHover"
+    )
     val trackNum = "%02d".format(index + 1)
     val durationSec = (song.durationMs / 1000).coerceAtLeast(0L)
     val durationFormatted = if (durationSec > 0) " • %d:%02d".format(durationSec / 60, durationSec % 60) else ""
@@ -1807,11 +1987,14 @@ fun HybridSongItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = if (isCrimson) 0.dp else 54.dp)
             .slidePopIn(index)
-            .clip(themeShape(16.dp))
+            .clip(themeShape(if (isCrimson) 16.dp else 12.dp))
+            .background(hoverBg)
+            .hoverable(rowInteraction)
             .pointerHoverIcon(PointerIcon.Hand)
             .bouncyPopClick(onClick = onPlaySong)
-            .padding(vertical = 12.dp, horizontal = 8.dp),
+            .padding(vertical = if (isCrimson) 12.dp else 8.dp, horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -1931,7 +2114,7 @@ fun PlaylistsTab(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(bottom = bottomPadding + 20.dp, top = 8.dp),
+        contentPadding = PaddingValues(bottom = bottomPadding + 96.dp, top = 8.dp),
         modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

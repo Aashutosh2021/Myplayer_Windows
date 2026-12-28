@@ -1,9 +1,9 @@
-# 🎵 MyPlayer for Windows (v7.5-vc76)
+# 🎵 MyPlayer for Windows (v7.5-vc77)
 
 <div align="center">
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/Version-v7.5--vc76-brightgreen?style=for-the-badge)
+![Version](https://img.shields.io/badge/Version-v7.5--vc77-brightgreen?style=for-the-badge)
 ![Kotlin](https://img.shields.io/badge/Kotlin-100%25-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
 ![Compose Multiplatform](https://img.shields.io/badge/UI-Compose%20Multiplatform-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)
 ![Audio Engine](https://img.shields.io/badge/Audio-JavaSound%20%2B%20VLCJ-E95420?style=for-the-badge)
@@ -16,10 +16,10 @@
 
 <p align="center">
   <a href="https://github.com/Aashutosh2021/Myplayer_Windows/releases/latest">
-    <img src="https://img.shields.io/badge/Download-Windows%20(v7.5--vc76)-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows Release" />
+    <img src="https://img.shields.io/badge/Download-Windows%20(v7.5--vc77)-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows Release" />
   </a>
   <a href="https://github.com/Aashutosh2021/MyPlayer_Android">
-    <img src="https://img.shields.io/badge/Android%20Mobile-MyPlayer%20v7.5%20(vc80)-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="MyPlayer for Android" />
+    <img src="https://img.shields.io/badge/Android%20Mobile-MyPlayer%20v7.5%20(vc81)-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="MyPlayer for Android" />
   </a>
 </p>
 
@@ -67,7 +67,14 @@
 
 ---
 
-## 🌟 What's New in v7.5-vc76
+## 🌟 What's New in v7.5-vc77
+
+- **✨ Complete BitChord-PC Desktop UI Redesign (`Original` Theme)**: Frameless `1280×820` window with custom drag strip and window controls, `260.dp` frosted sidebar with scrollable Playlists section, `300.dp` right-docked `Lyrics` / `Up Next` drawer (`Esc` to close), floating `668×56.dp` PlayerBar pill with AutoMix glow & hover-blur LCD scrubber, and redesigned Home, Search, Trending, Library, Playlist Detail, Downloads, and Settings pages (`640.dp` grouped cards + live search).
+- **🎨 New Appearance Modes (`Dark | System | Light` & `Simple | Glassy` Player)**: Added Windows registry-backed `System` theme mode alongside `Dark` and `Light`, plus `Simple` (3-pool mesh + arch) and `Glassy` (blurred overscanned artwork) full-screen Now Playing modes with responsive fade-masked lyrics, animated quality badges, and the dual-deck `AutomixOverviewDialog`.
+- **🎧 True Source-Rate Audio Matching & Bit-Perfect Bypass**: Matched audio output sample rates honestly to source streams (`activeBitDepth` reporting without synthetic upsampling), fixed equal-power crossfade handoff, added zero-mutation bit-perfect DSP bypass, and flagged DRC formats (`isDrcFormat`).
+- **⚡ Faster Database, DSP & Startup Performance**: Enabled SQLite WAL/memory pragmas (`synchronous=NORMAL`, `temp_store=MEMORY`, 16 MB cache), zero-allocation DSP processing (`processReusable`), cached palette artwork thumbnails (`w120-h120`), and faster startup splash transition.
+
+### Previous v7.5-vc76 Highlights (Retained)
 
 - **📥 Full Spotify Playlist Import (>100 Tracks, Fixes #2)**: Removed the 100-track embed short-circuit and added paginated GraphQL/REST fetching (including anonymous TOTP tokens for public URL imports) plus pagination for Liked Songs (up to 2,000) and User Playlists (up to 500).
 - **▶️ Queue & Playlist Mid-Song Pause/Skip Fix (Fixes #2)**: Prevented `autoMixProEnabled` from forcing crossfade/dual-VLC transitions when Crossfade is Off, preserved 11-char YouTube `videoId`s through playlist playback/retry/proxy renewal, blocked expired URLs from overwriting renewed ones, invalidated stale `itag`/`clen` chunk caches, and turned mid-stream proxy failures into auto-recovery instead of skipping to the next track.
@@ -104,8 +111,8 @@
   - Windows `.msi` and `.exe` installers feature an interactive checkbox allowing users to choose whether to create desktop and start menu shortcuts upon installation (`--win-shortcut-prompt`).
 - **🔗 Search via YouTube / YouTube Music Link**:
   - Direct URL search bar pasting: paste any YouTube or YouTube Music link to immediately resolve, stream, and match metadata.
-- **🚀 "What's New in v7.5 (Build 76)" In-App Dialog**:
-  - Automatic startup changelog highlighting the bundled 64-bit VLC audio recovery, fast `VISIONOS` streaming, mouse & keyboard UI switching, live Desktop toasts, and same-version `vc76` update detection.
+- **🚀 "What's New in v7.5 (Build 77)" In-App Dialog**:
+  - Automatic startup changelog highlighting the BitChord-PC desktop UI redesign, `Dark/System/Light` and `Simple/Glassy` player themes, source-rate audio matching, and faster SQLite/DSP startup performance.
 - **☕ In-App Developer Support (UPI / Coffee)**:
   - Support ad-free open-source development directly via GPay, PhonePe, or UPI QR code.
 - **🎧 Dual Bud Mode (Split Earbud Playback)**:

@@ -8,12 +8,20 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CropSquare
+import androidx.compose.material.icons.rounded.FilterNone
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.example.myplayer.data.local.datastore.SettingsDataStore
@@ -66,6 +75,8 @@ import com.example.myplayer.ui.screens.main.DesktopShortcutState
 import com.example.myplayer.ui.screens.main.FloatingMiniPlayerWindow
 import com.example.myplayer.ui.screens.main.LocalDesktopShortcutState
 import com.example.myplayer.ui.screens.main.MainScreen
+import com.example.myplayer.ui.theme.BitChordFullScreenTheme
+import com.example.myplayer.ui.theme.BitChordThemeMode
 import com.example.myplayer.ui.theme.LiquidGlassBackdropLayer
 import com.example.myplayer.ui.theme.MyPlayerTheme
 import com.example.myplayer.ui.theme.ThemeState
@@ -75,6 +86,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.awt.Dimension
 import java.awt.Frame
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
@@ -116,7 +128,7 @@ fun main(args: Array<String> = emptyArray()) {
 
     application {
         val shortcutState = remember { DesktopShortcutState() }
-        val mainWindowState = rememberWindowState(width = 1200.dp, height = 800.dp)
+        val mainWindowState = rememberWindowState(width = 1280.dp, height = 820.dp)
         var isMainWindowMinimized by remember { mutableStateOf(false) }
         var isHiddenToTray by remember { mutableStateOf(false) }
         var popupDismissedForMinimize by remember { mutableStateOf(false) }
@@ -199,21 +211,25 @@ fun main(args: Array<String> = emptyArray()) {
             }
         )
 
+        val handleWindowCloseRequest: () -> Unit = {
+            if (minimizeToTray) {
+                isHiddenToTray = true
+                mainWindowState.isMinimized = true
+                isMainWindowMinimized = true
+                popupDismissedForMinimize = false
+            } else {
+                performCleanExit()
+            }
+        }
+
         Window(
-            onCloseRequest = {
-                if (minimizeToTray) {
-                    isHiddenToTray = true
-                    mainWindowState.isMinimized = true
-                    isMainWindowMinimized = true
-                    popupDismissedForMinimize = false
-                } else {
-                    performCleanExit()
-                }
-            },
+            onCloseRequest = handleWindowCloseRequest,
             visible = !isHiddenToTray,
             title = "MyPlayer",
             icon = painterResource(R.drawable.app_icon_spark),
             state = mainWindowState,
+            undecorated = true,
+            resizable = true,
             onPreviewKeyEvent = { event ->
                 if (event.type != KeyEventType.KeyDown) {
                     false
@@ -328,6 +344,7 @@ fun main(args: Array<String> = emptyArray()) {
         ) {
             DisposableEffect(window) {
                 mainAwtWindow = window
+                runCatching { window.minimumSize = Dimension(960, 620) }
                 val stateListener = WindowStateListener { e ->
                     val minimized = (e.newState and Frame.ICONIFIED) != 0
                     isMainWindowMinimized = minimized
@@ -384,7 +401,48 @@ fun main(args: Array<String> = emptyArray()) {
                         }
                     }
 
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    val context = LocalContext.current
+                    remember(context) {
+                        val prefs = context.getSharedPreferences(
+                            "bitchord_ui_prefs",
+                            android.content.Context.MODE_PRIVATE
+                        )
+                        if (ThemeState.uiTheme == com.example.myplayer.ui.theme.AppUiTheme.ORIGINAL) {
+                            if (prefs.contains("theme_mode")) {
+                                val savedMode = BitChordThemeMode.fromKey(prefs.getString("theme_mode", null))
+                                ThemeState.applyThemeMode(savedMode)
+                            }
+                            if (prefs.contains("full_screen_theme")) {
+                                val savedFullScreen = BitChordFullScreenTheme.fromKey(
+                                    prefs.getString("full_screen_theme", null)
+                                )
+                                ThemeState.applyFullScreenTheme(savedFullScreen)
+                            }
+                        }
+                        ThemeState.onThemeModeChanged = { mode ->
+                            prefs.edit().putString("theme_mode", mode.key).apply()
+                        }
+                        ThemeState.onFullScreenThemeChanged = { mode ->
+                            prefs.edit().putString("full_screen_theme", mode.key).apply()
+                        }
+                        true
+                    }
+
+                    val isMaximized = mainWindowState.placement == WindowPlacement.Maximized
+                    val windowBorderColor = when {
+                        ThemeState.isCrimsonTheme -> com.example.myplayer.ui.theme.CrimsonDayInk
+                        ThemeState.effectiveDarkMode -> Color.White.copy(alpha = 0.12f)
+                        else -> Color.Black.copy(alpha = 0.14f)
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (!isMaximized) Modifier.border(1.dp, windowBorderColor)
+                                else Modifier
+                            )
+                    ) {
                         if (ThemeState.isLiquidGlassTheme) {
                             LiquidGlassBackdropLayer(
                                 backdrop = ThemeState.liquidGlassBackdrop,
@@ -393,7 +451,35 @@ fun main(args: Array<String> = emptyArray()) {
                         }
                         MainScreen(shortcutState = shortcutState)
 
-                        val context = LocalContext.current
+                        // Frameless top horizontal drag strip (leaves top-right 132.dp clear for WindowControls)
+                        WindowDraggableArea(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .fillMaxWidth()
+                                .padding(end = 132.dp)
+                                .height(32.dp)
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize())
+                        }
+
+                        // Exact BitChord-PC top-right frameless WindowControls (3 × 44×44.dp)
+                        BitChordWindowControls(
+                            isMaximized = isMaximized,
+                            onMinimize = {
+                                mainWindowState.isMinimized = true
+                                isMainWindowMinimized = true
+                                popupDismissedForMinimize = false
+                            },
+                            onToggleMaximize = {
+                                mainWindowState.placement = if (isMaximized) {
+                                    WindowPlacement.Floating
+                                } else {
+                                    WindowPlacement.Maximized
+                                }
+                            },
+                            onClose = handleWindowCloseRequest,
+                            modifier = Modifier.align(Alignment.TopEnd)
+                        )
 
                         // Remote Push Notifications Background Poller (delayed slightly so UI renders first):
                         LaunchedEffect(Unit) {
@@ -485,7 +571,7 @@ fun main(args: Array<String> = emptyArray()) {
                             Surface(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(18.dp)
+                                    .padding(top = 50.dp, end = 18.dp)
                                     .widthIn(max = 380.dp),
                                 shape = themeShape(14.dp),
                                 color = MaterialTheme.colorScheme.surface,
@@ -534,36 +620,41 @@ fun main(args: Array<String> = emptyArray()) {
                             }
                         }
 
-                        // In-app Toast pill overlay
+                        // In-app Toast pill overlay (exact BitChord Toaster in Original UI)
                         android.widget.Toast.activeToast?.let { toast ->
                             LaunchedEffect(toast.first) {
                                 delay(2600L)
                                 android.widget.Toast.dismiss()
                             }
+                            val isCrimson = ThemeState.isCrimsonTheme
                             Surface(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .padding(bottom = 28.dp, start = 24.dp, end = 24.dp)
-                                    .widthIn(max = 520.dp)
+                                    .padding(bottom = 92.dp, start = 24.dp, end = 24.dp)
+                                    .widthIn(max = 480.dp)
                                     .pointerHoverIcon(PointerIcon.Hand)
                                     .clickable { android.widget.Toast.dismiss() },
-                                shape = themeShape(999.dp),
-                                color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.96f),
+                                shape = if (isCrimson) themeShape(999.dp) else RoundedCornerShape(999.dp),
+                                color = if (isCrimson) {
+                                    MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.96f)
+                                } else {
+                                    Color(0xEB1E1E22)
+                                },
                                 border = BorderStroke(
-                                    if (ThemeState.isCrimsonTheme) 2.dp else 1.dp,
-                                    if (ThemeState.isCrimsonTheme) com.example.myplayer.ui.theme.CrimsonDayInk
-                                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                    if (isCrimson) 2.dp else 1.dp,
+                                    if (isCrimson) com.example.myplayer.ui.theme.CrimsonDayInk
+                                    else Color.White.copy(alpha = 0.10f)
                                 ),
-                                shadowElevation = 10.dp
+                                shadowElevation = 18.dp
                             ) {
                                 Text(
                                     text = toast.second,
-                                    color = MaterialTheme.colorScheme.inverseOnSurface,
-                                    fontSize = 13.sp,
+                                    color = if (isCrimson) MaterialTheme.colorScheme.inverseOnSurface else Color.White,
+                                    fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
                                 )
                             }
                         }
@@ -605,6 +696,82 @@ fun main(args: Array<String> = emptyArray()) {
 }
 
 @Composable
+private fun BitChordWindowControls(
+    isMaximized: Boolean,
+    onMinimize: () -> Unit,
+    onToggleMaximize: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = ThemeState.effectiveDarkMode
+    val iconColor = if (isDark) Color.White.copy(alpha = 0.64f) else Color.Black.copy(alpha = 0.56f)
+    val hoverIconColor = if (isDark) Color.White.copy(alpha = 0.92f) else Color.Black.copy(alpha = 0.88f)
+    val hoverBg = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+
+    Row(modifier = modifier) {
+        WindowCaptionButton(
+            icon = Icons.Rounded.Remove,
+            contentDescription = "Minimize",
+            iconSize = 16.dp,
+            normalIconColor = iconColor,
+            hoverIconColor = hoverIconColor,
+            hoverBackground = hoverBg,
+            onClick = onMinimize
+        )
+        WindowCaptionButton(
+            icon = if (isMaximized) Icons.Rounded.FilterNone else Icons.Rounded.CropSquare,
+            contentDescription = if (isMaximized) "Restore" else "Maximize",
+            iconSize = 13.dp,
+            normalIconColor = iconColor,
+            hoverIconColor = hoverIconColor,
+            hoverBackground = hoverBg,
+            onClick = onToggleMaximize
+        )
+        WindowCaptionButton(
+            icon = Icons.Rounded.Close,
+            contentDescription = "Close",
+            iconSize = 16.dp,
+            normalIconColor = iconColor,
+            hoverIconColor = Color.White,
+            hoverBackground = Color(0xFFFF453A),
+            onClick = onClose
+        )
+    }
+}
+
+@Composable
+private fun WindowCaptionButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    iconSize: androidx.compose.ui.unit.Dp,
+    normalIconColor: Color,
+    hoverIconColor: Color,
+    hoverBackground: Color,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val isHovered by interaction.collectIsHoveredAsState()
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .background(if (isHovered) hoverBackground else Color.Transparent)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (isHovered) hoverIconColor else normalIconColor,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+@Composable
 private fun MyPlayerStartupSplash(onFinished: () -> Unit) {
     val badgeScale = remember { Animatable(0.72f) }
     val badgeAlpha = remember { Animatable(0f) }
@@ -614,19 +781,17 @@ private fun MyPlayerStartupSplash(onFinished: () -> Unit) {
 
     LaunchedEffect(Unit) {
         launch {
-            badgeAlpha.animateTo(1f, tween(durationMillis = 260, easing = FastOutSlowInEasing))
+            badgeAlpha.animateTo(1f, tween(durationMillis = 140, easing = FastOutSlowInEasing))
         }
-        badgeScale.animateTo(1f, tween(durationMillis = 360, easing = FastOutSlowInEasing))
+        badgeScale.animateTo(1f, tween(durationMillis = 180, easing = FastOutSlowInEasing))
 
-        delay(40L)
         launch {
             ringAlpha.snapTo(0.55f)
-            ringAlpha.animateTo(0f, tween(durationMillis = 620, easing = FastOutSlowInEasing))
+            ringAlpha.animateTo(0f, tween(durationMillis = 220, easing = FastOutSlowInEasing))
         }
-        ringScale.animateTo(2.15f, tween(durationMillis = 620, easing = FastOutSlowInEasing))
+        ringScale.animateTo(2.15f, tween(durationMillis = 220, easing = FastOutSlowInEasing))
 
-        delay(140L)
-        overlayAlpha.animateTo(0f, tween(durationMillis = 260, easing = FastOutSlowInEasing))
+        overlayAlpha.animateTo(0f, tween(durationMillis = 160, easing = FastOutSlowInEasing))
         onFinished()
     }
 

@@ -485,6 +485,10 @@ enum class PlayerStyleMode(val title: String, val subtitle: String) {
 
 
 
+    BITCHORD("BitChord", "Apple Music-inspired full-screen player"),
+
+
+
     RADIAL_MYPLAYER("Radial (MyPlayer)", "Signature Neon Radial Dial + 3D Tilt Art + Synced Lyrics"),
 
 
@@ -691,11 +695,47 @@ class MyPlayerUiStateHolder(context: Context) {
 
 
 
-            PlayerStyleMode.valueOf(prefs.getString("player_style", PlayerStyleMode.RADIAL_MYPLAYER.name)!!)
+            val migratedKey = "bitchord_np_default_v1"
 
 
 
-        }.getOrDefault(PlayerStyleMode.RADIAL_MYPLAYER)
+            if (!prefs.getBoolean(migratedKey, false)) {
+
+
+
+                prefs.edit()
+
+
+
+                    .putBoolean(migratedKey, true)
+
+
+
+                    .putString("player_style", PlayerStyleMode.BITCHORD.name)
+
+
+
+                    .apply()
+
+
+
+                PlayerStyleMode.BITCHORD
+
+
+
+            } else {
+
+
+
+                PlayerStyleMode.valueOf(prefs.getString("player_style", PlayerStyleMode.BITCHORD.name)!!)
+
+
+
+            }
+
+
+
+        }.getOrDefault(PlayerStyleMode.BITCHORD)
 
 
 
@@ -9412,6 +9452,42 @@ fun MyPlayerMultiStyleNowPlayingScreen(
 
 
 
+        // ── STYLE 0: BITCHORD FULL-SCREEN MESH PLAYER PREVIEW ─────────────────
+
+
+
+        PlayerStyleMode.BITCHORD -> {
+
+
+
+            com.example.myplayer.ui.screens.nowplaying.BitChordNowPlayingPreviewCard(
+
+
+
+                title = title,
+
+
+
+                artist = artist,
+
+
+
+                artUri = artUri,
+
+
+
+                isPlaying = isPlaying
+
+
+
+            )
+
+
+
+        }
+
+
+
         // ── STYLE 1: YOUR COMPLETE SIGNATURE MYPLAYER RADIAL SCREEN ──────────
 
 
@@ -14974,24 +15050,30 @@ fun MyPlayerSecondaryPillButton(
 
 
 @Composable
-fun MyPlayerFormatBadge(formatText: String, sampleRateHz: Int? = null) {
+fun MyPlayerFormatBadge(formatText: String, sampleRateHz: Int? = null, bitDepth: Int? = null) {
     val myplayerState = rememberMyPlayerUiStateHolder()
     if (!myplayerState.audioFormatBadge) return
     val isDark = ThemeState.isDarkMode
     val cleanFormat = formatText.ifBlank { "AAC" }.uppercase()
-    val rateSuffix = if (myplayerState.showSampleRate) {
+    val depthPrefix = bitDepth?.takeIf { it > 0 }?.let { "$it-bit • " }.orEmpty()
+    val rateText = if (myplayerState.showSampleRate) {
         val hz = sampleRateHz?.takeIf { it > 0 } ?: 48000
         val khz = hz / 1000.0
-        val khzStr = if (khz % 1.0 == 0.0) "${khz.toInt()} kHz" else "${"%.1f".format(khz)} kHz"
-        " • $khzStr"
+        if (khz % 1.0 == 0.0) "${khz.toInt()} kHz" else "${"%.1f".format(khz)} kHz"
     } else ""
+    val badgeText = when {
+        depthPrefix.isNotEmpty() && rateText.isNotEmpty() -> "$cleanFormat • $depthPrefix$rateText"
+        rateText.isNotEmpty() -> "$cleanFormat • $rateText"
+        depthPrefix.isNotEmpty() -> "$cleanFormat • ${bitDepth}-bit"
+        else -> cleanFormat
+    }
     Surface(
         shape = themeShape(6.dp),
         color = if (isDark) MyPlayerAccentGreen.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.10f),
         border = BorderStroke(0.8.dp, MyPlayerAccentGreen.copy(alpha = 0.45f))
     ) {
         Text(
-            text = "$cleanFormat$rateSuffix",
+            text = badgeText,
             fontSize = 10.sp,
             fontWeight = FontWeight.ExtraBold,
             color = if (isDark) MyPlayerAccentGreen else CharcoalPrimary,

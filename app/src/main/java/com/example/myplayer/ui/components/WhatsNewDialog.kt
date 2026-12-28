@@ -50,6 +50,26 @@ object WhatsNewRepository {
 
     fun getCurrentFeatures(): List<WhatsNewFeature> = listOf(
         WhatsNewFeature(
+            icon = Icons.Filled.Palette,
+            title = "Complete BitChord-PC Desktop UI & Themes",
+            description = "Redesigned frameless desktop shell with frosted 260dp sidebar, right-docked Lyrics/Up Next drawer, floating PlayerBar pill with LCD scrubber, grouped Settings with search, and Dark/System/Light theme modes."
+        ),
+        WhatsNewFeature(
+            icon = Icons.Filled.AutoAwesome,
+            title = "Simple & Glassy Full-Screen Now Playing",
+            description = "Switch between 3-pool ambient mesh (Simple) and blurred overscanned album art (Glassy), complete with responsive fade-masked lyrics, animated quality badges, and the dual-deck AutoMix overview."
+        ),
+        WhatsNewFeature(
+            icon = Icons.Filled.GraphicEq,
+            title = "True Source-Rate Audio & Bit-Perfect Bypass",
+            description = "Matches output sample rates directly to source streams with honest bit-depth reporting, zero-mutation bit-perfect DSP bypass, and improved equal-power crossfade handoff."
+        ),
+        WhatsNewFeature(
+            icon = Icons.Filled.Bolt,
+            title = "Faster Startup, SQLite WAL & Zero-Alloc DSP",
+            description = "Dramatically faster library writes with SQLite WAL/memory pragmas, zero-allocation DSP processing, smaller palette artwork fetches, and a quicker splash launch."
+        ),
+        WhatsNewFeature(
             icon = Icons.Filled.QueueMusic,
             title = "Full Spotify Playlist Import (>100 Tracks)",
             description = "Removed the 100-track embed cap with paginated GraphQL/REST fetching (including public playlist URL imports without login), plus pagination for Liked Songs and User Playlists."
@@ -65,24 +85,9 @@ object WhatsNewRepository {
             description = "Ships with bundled 64-bit VLC audio runtime for clean PCs, forwards playback errors for auto-retry, removes fake 3:00 duration drift, and auto-reopens audio output lines on device switches."
         ),
         WhatsNewFeature(
-            icon = Icons.Filled.Bolt,
-            title = "Fast VISIONOS Streaming & Client Alignment",
-            description = "Switched primary YouTube stream lookup to VISIONOS with cached visitorData, aligned chunk-proxy User-Agent headers, upgraded NewPipeExtractor to v0.26.5, and defaulted Crossfade to Off."
-        ),
-        WhatsNewFeature(
-            icon = Icons.Filled.Palette,
-            title = "Fixed Mouse & Keyboard UI Switching + Live Toasts",
-            description = "Added visible in-app Desktop toasts, Ctrl+Shift+U UI toggle shortcut, Enter/Space/focus support on theme switchers, clickable Player Style cards & dots with arrow keys, and Escape/Enter in the Dual UI tour."
-        ),
-        WhatsNewFeature(
             icon = Icons.Filled.SystemUpdate,
-            title = "Same-Version Build Update Detection (vc76)",
-            description = "Matches Android's updater by detecting newer versionCode builds under the same versionName (e.g. v7.5-vc76), disambiguates cached installer filenames (-b76), and tracks snooze per build."
-        ),
-        WhatsNewFeature(
-            icon = Icons.Filled.GraphicEq,
-            title = "On-Device 4-Stem AI Separation & 3D Stage (Retained)",
-            description = "HTDemucs ONNX local 4-stem separation with Manual 3D Stage, recordable gesture paths, WAV export, and 1-Click Automatic Browser Sign-In for Spotify & YouTube Music."
+            title = "Same-Version Build Update Detection (vc77)",
+            description = "Detects newer versionCode builds under the same versionName (e.g. v7.5-vc77), disambiguates cached installer filenames, and tracks snooze per build."
         )
     )
 }
